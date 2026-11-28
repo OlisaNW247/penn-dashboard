@@ -27,27 +27,27 @@ enum StairVoiceOver {
 
 enum StairTileArt {
     /// The gap between tiles, in points: the grout.
-    static let grout: CGFloat = 1.5
+    static let grout: CGFloat = 1.2
 
     /// Draws one yellow tile in `rect`, leaving half the grout on each side.
     static func draw(in rect: CGRect, into ctx: inout GraphicsContext) {
         let r = rect.insetBy(dx: grout / 2, dy: grout / 2)
         guard r.width > 0.3, r.height > 0.3 else { return }
-        ctx.fill(Path(roundedRect: r, cornerRadius: min(1.5, min(r.width, r.height) / 2)), with: .color(.smoothLemon))
+        ctx.fill(Path(roundedRect: r, cornerRadius: min(1, min(r.width, r.height) / 2)), with: .color(.smoothLemon))
     }
 
-    /// The outline of a step still ahead.
-    static func outlineColor(dark: Bool) -> Color {
-        dark ? .smoothLemon : Color.smoothLemonInk.opacity(0.55)
-    }
+    /// The outline of a step still ahead: the same lemon as the filled tiles,
+    /// as in the mockup Olisa chose (2026-11-28). A darker olive outline was
+    /// tried for contrast on white and read as a different, browner stair.
+    static func outlineColor(dark: Bool) -> Color { .smoothLemon }
 
 
     /// One tile of a step still ahead: the same rectangle as a filled tile,
     /// outlined.
     static func strokeTile(_ rect: CGRect, dark: Bool, into ctx: inout GraphicsContext) {
-        let r = rect.insetBy(dx: grout / 2 + 0.5, dy: grout / 2 + 0.5)
+        let r = rect.insetBy(dx: 1, dy: 1)
         guard r.width > 1, r.height > 1 else { return }
-        ctx.stroke(Path(roundedRect: r, cornerRadius: min(1.5, min(r.width, r.height) / 2)),
+        ctx.stroke(Path(roundedRect: r, cornerRadius: min(1, min(r.width, r.height) / 2)),
                    with: .color(outlineColor(dark: dark)), lineWidth: 1)
     }
 
@@ -81,27 +81,29 @@ struct StairTilesView: View {
                 let headroom = position == nil ? 0 : ball + 1
                 let stairH = max(1, size.height - headroom)
                 let stepW = size.width / CGFloat(steps)
-                // Two columns of near-square tiles per step. Three columns at
-                // this size made 3.5 pt slivers that read as dots on the phone
-                // (Olisa's screenshot of 2026-11-28), and a step ahead stroked
-                // as one rectangle read as an empty box towering over the
-                // tiled ones; every step is tiles, filled or outlined.
-                let columns = 2
-                let colW = stepW / CGFloat(columns)
+                // The mockup's own rule (`stairsSVG` in
+                // docs/selaron-entry/degree-chat-mockups.html), which Olisa
+                // picked from a screenshot: square tiles about stepW / 2.2
+                // wide (5 to 12 pt), as many columns and rows as fit, so a
+                // low step is one thin row and a tall one a few square rows.
+                // Every step is tiles, filled up to the ball, outlined after.
+                let tile = max(5, min(stepW / 2.2, 12))
                 let unit = stairH / CGFloat(steps)
                 for step in 0..<steps {
                     let h = unit * CGFloat(step + 1)
-                    let rows = max(1, Int((h / colW).rounded()))
+                    let columns = max(1, Int((stepW / tile).rounded()))
+                    let rows = max(1, Int((h / tile).rounded()))
+                    let colW = stepW / CGFloat(columns)
                     let rowH = h / CGFloat(rows)
                     for row in 0..<rows {
                         for col in 0..<columns {
-                            let tile = CGRect(
+                            let rect = CGRect(
                                 x: CGFloat(step) * stepW + CGFloat(col) * colW,
                                 y: size.height - CGFloat(row + 1) * rowH, width: colW, height: rowH)
                             if step < solid {
-                                StairTileArt.draw(in: tile, into: &ctx)
+                                StairTileArt.draw(in: rect, into: &ctx)
                             } else {
-                                StairTileArt.strokeTile(tile, dark: dark, into: &ctx)
+                                StairTileArt.strokeTile(rect, dark: dark, into: &ctx)
                             }
                         }
                     }
@@ -109,7 +111,7 @@ struct StairTilesView: View {
                 if let position {
                     let top = size.height - unit * CGFloat(position.current)
                     StairTileArt.drawBall(
-                        center: CGPoint(x: (CGFloat(position.current) - 0.5) * stepW, y: top - ball / 2),
+                        center: CGPoint(x: (CGFloat(position.current) - 0.5) * stepW, y: top - ball / 2 - 1),
                         diameter: ball, into: &ctx)
                 }
             case .band:

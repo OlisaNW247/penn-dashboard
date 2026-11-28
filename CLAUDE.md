@@ -1179,6 +1179,13 @@ Keep this current. It is the fastest way for a new session to know what exists.
     his word: rise 1.3 s, a hop 0.48 s, hold 0.8 s, fade 0.6 s (4.6 s at step
     5, capped at 5.5); later entries rise 0.25, hop 0.24, hold and fade 0.45
     (capped at 2.8). On his phone; not yet looked at.
+    Then, from his next screenshot ("still not what I sent you"), the stairs
+    follow the mockup's own drawing rule exactly (`stairsSVG` in
+    `degree-chat-mockups.html`): square tiles about a step's width / 2.2 (5
+    to 12 pt), as many columns and rows as fit, outlines in the same lemon as
+    the filled tiles (the olive outline read as a browner stair), card stairs
+    120×34, quiet 140×30. The ledger rehearsal flake (Test baseline) failed
+    once in that full run and passed alone.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a
