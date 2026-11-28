@@ -442,6 +442,10 @@ extension AppState {
         // this feature kept, the student's sample course load included, and the
         // loaded flag resets so the next sign-in starts from an empty plan.
         degreePlanStore.clear()
+        degreeConversationStore.clear()
+        degreeAdvisorMessages = []
+        DegreeGoalStore.clear(UserDefaults.lhf)
+        degreeGoalTerm = nil
         degreePlan = .empty
         degreeAdvisorPendingPrompt = nil
         degreePlanLoaded = false

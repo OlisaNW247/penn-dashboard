@@ -1144,6 +1144,33 @@ Keep this current. It is the fastest way for a new session to know what exists.
     header and what-ifs as two staircases).
     `docs/selaron-entry/DEGREE_CHAT_IDEAS.md` and `degree-chat-mockups.html`.
     Not built; waiting on his pick.
+  - **Degree mode as a conversation, built** (2026-11-28,
+    `design/selaron-entry`, at Olisa's "redesign entire page based of what I
+    said earlier as well as all your conversation based suggestions"; spec
+    and "As built" in `docs/selaron-entry/CONVERSATION_PAGE_SPEC.md`;
+    4888/508 green, iOS build green, on his iPhone 17, not yet looked at).
+    First the ball on the stairs (`StairPosition`, pure): the dashboard foot
+    shows the stairs solid to now, outlined ahead, a ball on the current step
+    and "step 5 of 8 · ⚑ spring 2028", no forecast; the entry climbs the ball
+    step by step to now (about 3 s the first time each term, capped at 4;
+    under 2 s after). The goal is the student's (`degreeGoalTermV1`, set from
+    the page or from a target the planner reads in their words), else the
+    plan's target, else the eighth fall or spring semester. The degree page
+    (`DegreeProgressView` → `DegreeConversationView`) is now: a top bar with
+    the status line and a ⋯ menu (the whole plan, what's left, try another
+    major, official audit, the Selarón credit); a stair header (tap a step to
+    ask about it, the goal to change it, the degree name for what's left); a
+    briefing written on the phone (`DegreeConversation.briefing`, no model
+    call) with reply chips; the conversation; a docked composer with
+    on-device dictation. What-ifs answer with two staircases; AI edits still
+    apply at once, each as a card with keep and undo (his earlier rule; the
+    accept-first idea was not built). The conversation is kept on the phone
+    for the term (`degree-conversation.json`, deleted on disconnect;
+    `docs/PRIVACY.md` says so). Near Penn's registration windows (Oct 20 to
+    Nov 20, Mar 20 to Apr 20, an approximation) the foot reads "plan spring
+    2027 ↑" and the briefing says so. The old road, bars and planner buttons
+    live behind "the whole plan", unchanged; the old chat sheet is gone
+    (`DegreeAdvisorView` is a namespace of pure helpers now).
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a
@@ -3384,7 +3411,7 @@ Plus 9 for the worker's collection run (throttle, back-offs, persistence
 on a stop, follow-up calls). `node --test` takes
 a quoted glob (`"test/*.test.js"`), not a directory, on node 22.
 
-**Current on `design/selaron-entry` (2026-11-28, the foot of the stairs, pure yellow revision): 4848 tests / 503 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39 s), and the unsigned iOS Debug build succeeded.** +17 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests` (the revision rewrote the frame and tile tests for the new model and added four). One run during the revision had a single unidentified failure that did not recur in two full reruns.
+**Current on `design/selaron-entry` (2026-11-28, the conversation page): 4888 tests / 508 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39 s), and the unsigned iOS Debug build succeeded.** Before it, the pure-yellow revision was 4848 / 503 and the ball 4853 / 504; the conversation page added `DegreeConversationTests` and `DegreeConversationWiringTests` and re-pointed seven existing degree tests from the old sheet and road to where those things now live (listed in that commit). +17 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests` (the revision rewrote the frame and tile tests for the new model and added four). One run during the revision had a single unidentified failure that did not recur in two full reruns.
 
 **Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
 501 suites, all green, `swift test --no-parallel` on the GitHub macOS runner

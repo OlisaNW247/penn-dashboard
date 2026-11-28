@@ -310,6 +310,11 @@ extension AppState {
                 break
             }
         }
+        // A term the student named in words becomes their goal, so the stairs
+        // move with the conversation (the planner only reads a fall or spring).
+        if let named = current.plan?.targetTerm, DegreeGoalStore.isValid(named) {
+            setDegreeGoalTerm(named)
+        }
         let changedOverall = degreePlan != planBefore
         if let note = DegreeAdvisor.skippedNote(applied: appliedEdits, skipped: skippedEdits) {
             answer = answer.isEmpty ? note : answer + "\n\n" + note

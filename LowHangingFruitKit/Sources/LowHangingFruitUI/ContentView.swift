@@ -84,6 +84,8 @@ struct ContentView: View {
     /// a computation like that in `body` is the freeze of 2026-10-20 again.
     /// Where the student is on the stairs; computed in `.task`, never in `body`.
     @State private var stairPosition: StairPosition?
+    /// The term whose registration is near (`DegreeConversation.registrationTerm`), for the foot's nudge.
+    @State private var registrationTerm: String?
     /// The scroll view's visible height, so a short list leaves the foot at the
     /// bottom of the screen.
     @State private var scrollHeight: CGFloat = 0
@@ -240,7 +242,7 @@ struct ContentView: View {
                         }
                     }
                     .onPreferenceChange(StairScrollHeightKey.self) { scrollHeight = $0 }
-                    .task(id: StairPositionKey(plan: state.degreePlan, history: state.degree.history)) {
+                    .task(id: StairPositionKey(plan: state.degreePlan, history: state.degree.history, goal: state.degreeGoalTerm)) {
                         await refreshStairPosition()
                     }
                     .ignoresSafeArea(edges: .bottom)
@@ -1399,7 +1401,9 @@ struct ContentView: View {
             awaitingCanvasCheck: !state.awaitingCanvasCheck.isEmpty)
         if placement != .none {
             Spacer(minLength: 16)
-            DegreeStairFootView(placement: placement, position: stairPosition, open: openDegreeFromFoot)
+            DegreeStairFootView(
+                placement: placement, position: stairPosition, registrationTerm: registrationTerm,
+                open: openDegreeFromFoot)
                 .padding(.top, 4)
         }
     }
@@ -1422,11 +1426,10 @@ struct ContentView: View {
     /// already; nothing is fetched) and works out the ball's step. The history is
     /// loaded at launch with the saved snapshot, so no Path@Penn read is needed.
     private func refreshStairPosition() async {
-        guard state.degreeFeatureAvailable else { stairPosition = nil; return }
+        guard state.degreeFeatureAvailable else { stairPosition = nil; registrationTerm = nil; return }
         state.loadDegreePlanIfNeeded()
-        stairPosition = StairPosition.make(
-            history: state.degree.history, targetTermCode: state.degreePlan.summary?.targetTerm,
-            now: Date(), calendar: .current)
+        stairPosition = state.degreeStairPosition(now: Date(), calendar: .current)
+        registrationTerm = DegreeConversation.registrationTerm(now: Date(), calendar: .current)
     }
 
     // MARK: Class filter
@@ -2165,4 +2168,5 @@ private struct StairScrollHeightKey: PreferenceKey {
 private struct StairPositionKey: Equatable {
     let plan: DegreePlan
     let history: [String: [String]]
+    let goal: String?
 }

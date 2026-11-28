@@ -180,8 +180,8 @@ audit.
   Nothing about your degree goes to a paired laptop, to iCloud or to "the
   tree", and nothing goes to our server unless you use "plan with ai"
   (next).
-- **Plan with AI (the one time degree data leaves the phone):** the sparkle
-  button on the degree screen opens a chat that can answer questions about
+- **Plan with AI (the one time degree data leaves the phone):** the degree
+  screen is a conversation that can answer questions about
   your audit and add, move or remove courses in your plan. Each message you
   send there goes to our server with a text summary of what the screen
   shows: your degrees (program and major codes and names), Penn's
@@ -197,13 +197,13 @@ audit.
   passes it to a language model to write the answer and **stores none of
   it**: not the question, the summary or the answer; only the per-day
   request count every "tree" question also adds to. Nothing is sent until
-  you send a message, and the chat says so before your first one. Since
+  you send a message, or tap a chip or a step on the stairs, which asks the same way; the page's first lines (where you are, what is open) are written on the phone. Since
   2026-11-27 it is also sent when you tap "plan the rest" or "check with the planner" on the degree screen, and when
   you close the advisor questions after changing an answer (the planner
   then runs again with your answers); in those cases no message is
   typed, and what is sent is the same as for a message. If you
   never use it, nothing about your degree leaves the phone. Changes the
-  chat makes to your plan can be undone with one tap. When the chat picks a
+  chat makes to your plan can be undone with one tap. The conversation is kept on this phone until the term ends or you disconnect canvas. When the chat picks a
   course for a requirement Penn describes only in words, our server checks
   that the course exists by asking Penn Labs' public course catalogue
   (penncoursereview.com) for that course code alone; nothing about you goes

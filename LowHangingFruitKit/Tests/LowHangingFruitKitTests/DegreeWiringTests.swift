@@ -390,8 +390,13 @@ struct DegreeAppStateTests {
         for _ in 0..<3 { url.deleteLastPathComponent() }
         let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeProgressView.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
-        #expect(source.contains("DegreeAdvisorView("))
-        #expect(source.contains("degreeAdvisorAvailable"))
+        // The sparkle sheet became the page's own conversation: it is built from
+        // the page, and its composer and chips wait for the advisor.
+        #expect(source.contains("DegreeConversationView("))
+        let conversation = try String(
+            contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeConversationView.swift"),
+            encoding: .utf8)
+        #expect(conversation.contains("degreeAdvisorAvailable"))
     }
 
     @Test("the advisor's source reads the what-if once and cannot loop")

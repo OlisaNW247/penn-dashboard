@@ -195,7 +195,7 @@ struct DegreeSignInSourceTests {
         for words in ["duo: push sent", "duo: trust tapped", "duo: approved"] {
             #expect(portal.contains(words))
         }
-        for file in ["PathPortal.swift", "AppState+DegreeAdvisor.swift", "DegreeAdvisorView.swift"] {
+        for file in ["PathPortal.swift", "AppState+DegreeAdvisor.swift", "DegreeAdvisorView.swift", "DegreeConversationView.swift"] {
             let text = try sourceText(file).lowercased()
             #expect(!text.contains("recommend"))
             #expect(!text.contains("average"))
@@ -343,11 +343,12 @@ struct DegreeInteractiveSignInTests {
         #expect(!dismantle.contains("stopLoading"))
         #expect(!dismantle.contains(".load("))
         #expect(dismantle.contains("hosted.removeFromSuperview()"))
-        for file in ["DegreeAdvisorView.swift", "DegreeWhatIfSheet.swift", "DegreeProgressView.swift"] {
+        // The chat is the page now, so the page presents the sign-in for it.
+        for file in ["DegreeWhatIfSheet.swift", "DegreeProgressView.swift"] {
             #expect(try sourceText(file).contains("pathSignInSheet("))
         }
         #expect(sheet.contains("degreeInteractiveSignIn"))
-        #expect(try sourceText("DegreeAdvisorView.swift").contains("degreeInteractiveSignIn"))
+        #expect(try sourceText("DegreeConversationView.swift").contains("degreeInteractiveSignIn"))
         let portal = try sourceText("PathPortal.swift")
         for words in ["interactive: shown", "interactive: finished", "interactive: closed"] {
             #expect(portal.contains(words))

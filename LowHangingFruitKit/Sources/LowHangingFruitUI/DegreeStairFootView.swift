@@ -13,6 +13,10 @@ import LowHangingFruitKit
 struct DegreeStairFootView: View {
     let placement: StairFootPlacement
     let position: StairPosition?
+    /// The term whose registration is near, when it is: the card's line then
+    /// reads "plan spring 2027 ↑" in place of the step line. The quiet form
+    /// under "go enjoy life" is unchanged.
+    var registrationTerm: String? = nil
     let open: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,7 +59,7 @@ struct DegreeStairFootView: View {
                 Text("degree")
                     .font(.lhfSans(13, weight: .semibold))
                     .foregroundStyle(Color.smoothInk)
-                if let line = StairFoot.cardLine(position) {
+                if let line = registrationTerm.map({ DegreeConversation.footNudge($0) }) ?? StairFoot.cardLine(position) {
                     Text(line)
                         .font(.lhfMono(10.5))
                         .foregroundStyle(Color.smoothMuted)

@@ -235,73 +235,54 @@ enum DegreeRoadSheetTarget: Identifiable, Equatable {
     }
 }
 
-/// The pushed degree page: one screen, "the road" (`DegreeRoadView`).
+/// The pushed degree page: a conversation (`DegreeConversationView`) under the
+/// stair header. The road, the bars and the sheets that edit the plan moved to
+/// "the whole plan" (`DegreeWholePlanPage`), one menu item away, unchanged.
 ///
 /// Reads only `state.degree`, `state.degreeStatus` and the plan; the one thing
 /// it asks of the world is `refreshDegreeAudit`. Copy is the status words from
 /// `DegreeStatus.line` and a handful of fixed lowercase labels, never a
 /// sentence, and never a verdict: the page reports what Degree Works says
-/// and links the official audit for anything that matters. This view owns every
-/// sheet the road opens, because a sheet cannot present over another
-/// presenter's sheet.
+/// and links the official audit for anything that matters. This view owns the
+/// sheets the menu and the chips open, because a sheet cannot present over
+/// another presenter's sheet.
 struct DegreeProgressView: View {
     @EnvironmentObject var state: AppState
 
     @State private var showWhatIf = false
-    @State private var showAdvisor = false
     @State private var showAdvisorQuestions = false
-    @State private var roadSheet: DegreeRoadSheetTarget?
     @State private var showCredit = false
-    /// The moment playing over the road, and how many steps it raises. Set once
+    @State private var showWholePlan = false
+    @State private var showWhatsLeft = false
+    /// The moment playing over the page, and how many steps it raises. Set once
     /// in `onAppear` from the dashboard's hand-off; nil on every other way in.
     @State private var moment: StairMomentVariant?
     @State private var momentPosition: StairPosition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var descriptions: [String: String] { state.degreeDescriptions }
-
     private var hasAudit: Bool { state.degree.current != nil || !state.degreeAudits.isEmpty }
 
+    /// "computer science, bse", or "2 degrees". Read from the record, never
+    /// from a body that walks an audit.
+    private var degreeName: String {
+        let degrees = state.degree.degrees
+        if degrees.count > 1 { return "\(degrees.count) degrees" }
+        if let only = degrees.first { return only.goals.title(descriptions: state.degreeDescriptions) }
+        if let label = state.degree.current?.degreeLabel, !label.isEmpty { return label }
+        return "your degree"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // Reduce Motion gets no moment, so the tiles are here as a
-                    // still band instead.
-                    if reduceMotion {
-                        StairTilesView(layout: .band)
-                            .frame(height: 6)
-                            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                    }
-                    if hasAudit {
-                        DegreeRoadView(
-                            openChat: { showAdvisor = true },
-                            openSemester: { roadSheet = .semester($0) },
-                            openAdd: { roadSheet = .add($0) },
-                            openAdvisor: { showAdvisorQuestions = true })
-                    } else {
-                        emptyProgress
-                    }
-                    footer
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
-            }
-            .refreshable { await state.refreshDegreeAudit(force: true, userInitiated: true) }
-            .overlay(alignment: .bottomTrailing) {
-                if state.degreeAdvisorAvailable {
-                    Button { showAdvisor = true } label: {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.smoothInk)
-                            .frame(width: 52, height: 52)
-                            .background(Color.smoothGrape, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(20)
-                    .accessibilityLabel("plan with ai")
-                }
+        VStack(spacing: 0) {
+            topBar
+            if hasAudit {
+                DegreeConversationView(
+                    audits: state.degreeOwnAudits, degreeName: degreeName,
+                    openWhatsLeft: { showWhatsLeft = true },
+                    openAdvisorQuestions: { showAdvisorQuestions = true })
+            } else {
+                emptyProgress
+                Spacer(minLength: 0)
             }
         }
         .background(Color.smoothPaper.ignoresSafeArea())
@@ -319,7 +300,7 @@ struct DegreeProgressView: View {
                 StairMomentOverlay(variant: variant, position: momentPosition, onFinish: { moment = nil })
             } else if state.pendingStairEntry {
                 // The push has no animation, so the first frame would be the
-                // bare road before `onAppear` starts the moment. A paper cover
+                // bare page before `onAppear` starts the moment. A paper cover
                 // holds that one frame; the moment's own ground takes over.
                 Color.smoothPaper.ignoresSafeArea()
             }
@@ -331,23 +312,8 @@ struct DegreeProgressView: View {
 #endif
         }
         .task { await state.ensureAllDegreeAudits() }
-        .onChange(of: state.degreeAdvisorPendingPrompt) { _, prompt in
-            // "update plan" in the advisor sheet, opened from a table: the chat
-            // takes the prompt when it appears. The short wait lets any cover
-            // that was going away finish closing, because a sheet cannot open
-            // while one is.
-            guard prompt != nil, !showAdvisor else { return }
-            Task {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                if state.degreeAdvisorPendingPrompt != nil { showAdvisor = true }
-            }
-        }
         .sheet(isPresented: $showWhatIf) {
             DegreeWhatIfSheet()
-                .environmentObject(state)
-        }
-        .sheet(isPresented: $showAdvisor) {
-            DegreeAdvisorView(messages: $state.degreeAdvisorMessages, audits: advisorAudits())
                 .environmentObject(state)
         }
         .sheet(isPresented: $showAdvisorQuestions, onDismiss: {
@@ -359,35 +325,33 @@ struct DegreeProgressView: View {
             })
             .environmentObject(state)
         }
-        .sheet(item: $roadSheet) { target in
-            switch target {
-            case .semester(let code):
-                DegreeSemesterSheet(termCode: code)
-                    .environmentObject(state)
-            case .add(let code):
-                DegreePlanAddSheet(termCode: code, audits: state.degreeAudits)
-                    .environmentObject(state)
-            }
+        .navigationDestination(isPresented: $showWholePlan) {
+            DegreeWholePlanPage()
+                .environmentObject(state)
         }
-        // The sign-in page, unless a sheet is up: the what-if sheet and the
-        // chat present it themselves, since a sheet cannot present over a sheet.
-        .pathSignInSheet(enabled: !showWhatIf && !showAdvisor && !showAdvisorQuestions && roadSheet == nil)
+        .navigationDestination(isPresented: $showWhatsLeft) {
+            DegreeWhatsLeftPage()
+                .environmentObject(state)
+        }
+        // The sign-in page, unless a sheet or a pushed page is up: the what-if
+        // sheet and the whole plan present it themselves, since a sheet cannot
+        // present over a sheet.
+        .pathSignInSheet(enabled: !showWhatIf && !showAdvisorQuestions && !showWholePlan)
     }
 
-    // MARK: Header and status
+    // MARK: Top bar
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("degree")
-                    .font(.lhfSerif(32))
-                    .foregroundStyle(Color.smoothInk)
-                    .accessibilityAddTraits(.isHeader)
-                statusLine
-            }
+    private var topBar: some View {
+        HStack(alignment: .center, spacing: 12) {
+            statusLine
             Spacer(minLength: 0)
             Menu {
+                Button("the whole plan") { showWholePlan = true }
+                Button("what's left") { showWhatsLeft = true }
+                    .disabled(!hasAudit)
                 Button("try another major") { showWhatIf = true }
+                Link("official audit ↗", destination: PathPage.officialAuditURL)
+                Button("stairs after jorge selarón") { showCredit = true }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .semibold))
@@ -398,7 +362,7 @@ struct DegreeProgressView: View {
             .accessibilityLabel("more")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.top, 2)
     }
 
     private var statusRetries: Bool {
@@ -434,6 +398,7 @@ struct DegreeProgressView: View {
 
     private var emptyProgress: some View {
         VStack(alignment: .leading, spacing: 12) {
+            DegreeStairHeader(position: nil, degreeName: degreeName, onStep: { _ in }, onGoal: {}, onDegree: {})
             if canRead {
                 Button { Task { await state.refreshDegreeAudit(force: true, userInitiated: true) } } label: {
                     Text("read path@penn")
@@ -446,30 +411,7 @@ struct DegreeProgressView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.top, 8)
-    }
-
-    /// The audits the chat reasons about: the declared ones, not the drawn
-    /// ones. The chat reads its own what-ifs from its `activeAudits`, and a
-    /// stand-in drawn for the plan must not be handed to it as if the student
-    /// had declared it.
-    private func advisorAudits() -> [DegreeLabeledAudit] {
-        return state.degreeOwnAudits
-    }
-
-    private var footer: some View {
-        VStack(spacing: 6) {
-            Link("path@penn's reading · official audit ↗", destination: PathPage.officialAuditURL)
-                .font(.lhfSans(13))
-                .foregroundStyle(Color.smoothTealInk)
-            Button { showCredit = true } label: {
-                Text("stairs after jorge selarón, rio ›")
-                    .font(.lhfSans(12))
-                    .foregroundStyle(Color.smoothMuted)
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
         .padding(.top, 8)
     }
 
@@ -495,12 +437,111 @@ struct DegreeProgressView: View {
         if chosen == .full {
             defaults.set(StairMomentPlan.termKey(for: Date(), calendar: calendar), forKey: StairMomentKeys.fullTerm)
         }
-        // The ball's step, from the stored history and plan (computed here,
-        // never in `body`); nil with no history, which draws eight outlined steps.
-        momentPosition = StairPosition.make(
-            history: state.degree.history, targetTermCode: state.degreePlan.summary?.targetTerm,
-            now: Date(), calendar: calendar)
+        // The ball's step, from the stored history, goal and plan (computed
+        // here, never in `body`); nil with no history, which draws eight
+        // outlined steps.
+        momentPosition = state.degreeStairPosition(now: Date(), calendar: calendar)
         moment = chosen
+    }
+}
+
+/// "The whole plan": today's road, unchanged (headline, bars, semesters), as
+/// its own pushed page. Everything the road opens (a semester, the add sheet,
+/// the advisor's questions) is presented from here, since a sheet cannot
+/// present over another presenter's sheet. "why" goes back to the conversation.
+struct DegreeWholePlanPage: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var roadSheet: DegreeRoadSheetTarget?
+    @State private var showAdvisorQuestions = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                DegreeRoadView(
+                    openChat: { dismiss() },
+                    openSemester: { roadSheet = .semester($0) },
+                    openAdd: { roadSheet = .add($0) },
+                    openAdvisor: { showAdvisorQuestions = true })
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .refreshable { await state.refreshDegreeAudit(force: true, userInitiated: true) }
+        .background(Color.smoothPaper.ignoresSafeArea())
+        .navigationTitle("")
+#if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+#endif
+        .sheet(isPresented: $showAdvisorQuestions, onDismiss: {
+            state.degreeAdvisorQuestionsClosed()
+        }) {
+            DegreeAdvisorQuestionsSheet(onUpdate: {
+                state.runDegreePlanner(question: DegreeAdvisorQuestionsSheet.updatePrompt)
+            })
+            .environmentObject(state)
+        }
+        .sheet(item: $roadSheet) { target in
+            switch target {
+            case .semester(let code):
+                DegreeSemesterSheet(termCode: code)
+                    .environmentObject(state)
+            case .add(let code):
+                DegreePlanAddSheet(termCode: code, audits: state.degreeAudits)
+                    .environmentObject(state)
+            }
+        }
+        .pathSignInSheet(enabled: !showAdvisorQuestions && roadSheet == nil)
+    }
+}
+
+/// "What's left": Penn's requirement cards. One degree opens its page at once;
+/// two get a short list, each opening its own.
+struct DegreeWhatsLeftPage: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        let entries = state.degreeAudits
+        if entries.count == 1, let only = entries.first {
+            DegreeRequirementsPage(entry: only)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("what's left")
+                        .font(.lhfSerif(28))
+                        .foregroundStyle(Color.smoothInk)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(entries) { entry in
+                        NavigationLink {
+                            DegreeRequirementsPage(entry: entry)
+                        } label: {
+                            HStack {
+                                Text(entry.label.isEmpty ? "your degree" : entry.label)
+                                    .font(.lhfSans(15, weight: .semibold))
+                                    .foregroundStyle(Color.smoothInk)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.smoothMuted)
+                            }
+                            .padding(14)
+                            .background(Color.smoothSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+            }
+            .background(Color.smoothPaper.ignoresSafeArea())
+            .navigationTitle("")
+#if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+#endif
+        }
     }
 }
 

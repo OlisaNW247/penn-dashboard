@@ -60,10 +60,7 @@ extension AppState {
     func runDegreePlanner(question raw: String) {
         let question = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !degreePlannerIsRunning, !question.isEmpty else { return }
-        let turns: [DegreeAdvisorTurn] = degreeAdvisorMessages.compactMap { message in
-            message.failed ? nil
-                : DegreeAdvisorTurn(role: message.isUser ? "user" : "assistant", content: message.text)
-        }
+        let turns = Self.degreeAdvisorTurns(from: degreeAdvisorMessages)
         degreeAdvisorMessages.append(DegreeAdvisorMessage(
             id: UUID(), isUser: true, text: question, changes: [], planBefore: nil,
             undone: false, failed: false))

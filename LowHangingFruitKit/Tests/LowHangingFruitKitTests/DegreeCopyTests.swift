@@ -8,7 +8,7 @@ import LowHangingFruitKit
 /// status sentence read from `DegreeStatus.line` rather than written here.
 @Suite("Degree copy")
 struct DegreeCopyTests {
-    private static let files = ["DegreeProgressView.swift", "DegreeWhatIfSheet.swift", "DegreePlanView.swift", "DegreeSemesterTable.swift", "DegreeAdvisorView.swift", "DegreeRoadView.swift", "DegreeSemesterSheet.swift"]
+    private static let files = ["DegreeProgressView.swift", "DegreeWhatIfSheet.swift", "DegreePlanView.swift", "DegreeSemesterTable.swift", "DegreeAdvisorView.swift", "DegreeConversationView.swift", "DegreeRoadView.swift", "DegreeSemesterSheet.swift"]
 
     private func uiSource(_ filename: String) throws -> String {
         let sources = URL(fileURLWithPath: #filePath)
@@ -47,7 +47,8 @@ struct DegreeCopyTests {
     @Test("the footer names the official audit")
     func footer() throws {
         let source = try uiSource("DegreeProgressView.swift")
-        #expect(source.contains("path@penn's reading · official audit ↗"))
+        // The footer line moved into the ⋯ menu with the conversation page.
+        #expect(source.contains("official audit ↗"))
         #expect(source.contains("PathPage.officialAuditURL"))
     }
 
@@ -132,7 +133,9 @@ struct DegreeCopyTests {
         #expect(!progress.contains("SmoothSegmentPicker"))
         #expect(!progress.contains("DegreeTab"))
         #expect(!progress.contains("advisorMessages"))
-        #expect(progress.contains("$state.degreeAdvisorMessages"))
+        // The conversation lives on the page now and reads the shared messages.
+        #expect(try uiSource("DegreeConversationView.swift").contains("state.degreeAdvisorMessages"))
+        #expect(progress.contains("DegreeWholePlanPage()"))
         #expect(progress.contains("try another major"))
         #expect(progress.contains("DegreeWhatIfSheet()"))
         #expect(sheet.contains("Menu(\"move to\")"))
@@ -161,8 +164,10 @@ struct DegreeCopyTests {
 
     @Test("the chat and a background planner run never overlap")
     func advisorWaitsForPlanner() throws {
-        let advisor = try uiSource("DegreeAdvisorView.swift")
-        #expect(advisor.contains("!state.degreePlannerIsRunning"))
+        let advisor = try uiSource("DegreeConversationView.swift")
+        // `busy` is "waiting or the planner is running": send, chips and mic all follow it.
+        #expect(advisor.contains("waiting || state.degreePlannerIsRunning"))
+        #expect(advisor.contains("guard !busy"))
         #expect(advisor.contains("plannerStage"))
     }
 
@@ -264,8 +269,8 @@ struct DegreeCopyTests {
 
     @Test("the advisor sheet says what it sends and can undo")
     func advisorSheet() throws {
-        let source = try uiSource("DegreeAdvisorView.swift")
-        #expect(source.contains("Text(\"plan with ai\")"))
+        // The sheet's words and machinery moved into the page's conversation.
+        let source = try uiSource("DegreeConversationView.swift")
         #expect(source.contains("sends your audit and plan to smooth's server to answer. nothing is stored."))
         #expect(source.contains("askDegreeAdvisor("))
         #expect(source.contains("undoDegreeAdvisor("))

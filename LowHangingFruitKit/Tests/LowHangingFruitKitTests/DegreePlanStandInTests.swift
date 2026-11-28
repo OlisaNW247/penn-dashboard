@@ -166,7 +166,7 @@ struct DegreePlanStandInTests {
         #expect(state.contains("var degreeOwnAudits"))
         #expect(state.contains("DegreePlanStandIn.drawing("))
         let screen = try sourceText("DegreeProgressView.swift")
-        #expect(screen.contains("return state.degreeOwnAudits"))
+        #expect(screen.contains("audits: state.degreeOwnAudits"))
         let advisor = try sourceText("AppState+DegreeAdvisor.swift")
         #expect(advisor.contains("standIns: DegreePlanStandIn.standIns(from: auditsUsed)"))
     }

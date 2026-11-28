@@ -172,3 +172,57 @@ file reads empty.
 
 Accept-first plan cards (see the exception above); an AI-written briefing
 (the briefing is local and free on purpose); push notifications.
+
+## As built (2026-11-28)
+
+Built in full as specced; compiled and tested on the Mac (4888 tests / 508
+suites green, unsigned iOS build succeeded), never on a phone.
+
+Where things are: the rules are Kit (`DegreeConversation.swift`: briefing,
+replies, step questions, goal chips, registration, the what-if counts;
+`DegreeGoalStore`; `DegreeConversationStore` for the file; `StairPosition.make`
+gained `storedGoalTermCode`). The page is `DegreeProgressView` (top bar, menu,
+sheets, the moment) around `DegreeConversationView` (stair header, messages,
+chips, composer). The whole plan and what's left are `DegreeWholePlanPage` and
+`DegreeWhatsLeftPage` in `DegreeProgressView.swift`. State helpers are in
+`AppState+DegreeConversation.swift`.
+
+Deviations and choices:
+
+- **The old chat sheet is retired.** `DegreeAdvisorView` is no longer a view:
+  it is a namespace for the pure text the page and the planner still use
+  (`planLines`, `scenarioText`, `creditsText`, `starters`, `copyToPasteboard`).
+  `starters` has no caller on the page (the chips replaced the starter
+  questions) and stays only for its test.
+- **The status line stays** in the top bar beside the menu ("read today",
+  "couldn't read path@penn · retry"): the retry has nowhere else to live. The
+  big "degree" title is gone.
+- **The first-screen disclosure stays**: "sends your audit and plan to smooth's
+  server to answer. nothing is stored." sits under the briefing until the first
+  question, as the sheet's empty state did, since a chip or a step also sends.
+- **No backend, no composer**: the composer and the sending chips wait for
+  `degreeAdvisorAvailable`, as the sparkle button did. The goal chooser works
+  without it.
+- **The Reduce Motion still band** that sat above the old road is gone; the
+  stair header is the page's stair and never animates.
+- **Restored cards are plain.** A kept conversation stores the card's rows as
+  text (changes summary, plan rows), so after a relaunch a card shows its rows
+  without "keep" or "undo" (the edits themselves are not kept). Kept lines
+  restored this way are sent as turns with the next question, like any earlier
+  turns.
+- **"last time"** appears only when the page opens with nothing yet in memory
+  and the store holds this term's lines; coming back to the page in the same
+  run continues the conversation with no such line.
+- **The goal** is also set when the planner's reply names a target term
+  (`finishDegreeAdvisor`, the student's own word wins until they name another);
+  the dashboard's foot redraws through `AppState.degreeGoalTerm`.
+- **Registration nudge** uses the card on the foot only; its accessibility
+  label is unchanged.
+- Programs are loaded when the page opens (the sheet did it when the chat
+  opened), under the same automatic-attempt rule as the other opening reads.
+
+Only a phone can say: how the header's step targets feel under a thumb (about
+10 pt wide each at 12 steps), whether the sheet-less composer rides the
+keyboard cleanly, the dictation mic in the docked field, the two-staircase card
+at small widths, the stair moment landing on this page instead of the road, and
+whether grape-tint bubbles with ink user bubbles read well in dark mode.

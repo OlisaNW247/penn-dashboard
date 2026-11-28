@@ -323,7 +323,7 @@ struct DegreeAdvisorQuestionsSourceTests {
     @Test("the table and the chat both open the sheet")
     func presenters() throws {
         let table = try questionsSource("DegreeSemesterTable.swift")
-        let chat = try questionsSource("DegreeAdvisorView.swift")
+        let chat = try questionsSource("DegreeConversationView.swift")
         #expect(table.contains("DegreeAdvisorQuestionsSheet"))
         #expect(chat.contains("DegreeAdvisorQuestionsSheet"))
     }
@@ -341,7 +341,7 @@ struct DegreeAdvisorQuestionsSourceTests {
 
     @Test("the pending prompt is cleared where the chat takes it, before it is sent")
     func pendingConsumed() throws {
-        let chat = try questionsSource("DegreeAdvisorView.swift")
+        let chat = try questionsSource("DegreeConversationView.swift")
         let clear = try #require(chat.range(of: "state.degreeAdvisorPendingPrompt = nil"))
         let send = try #require(chat.range(of: "send(prompt)"))
         #expect(clear.lowerBound < send.lowerBound)

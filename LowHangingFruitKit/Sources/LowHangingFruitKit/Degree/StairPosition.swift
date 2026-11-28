@@ -29,12 +29,15 @@ public struct StairPosition: Sendable, Equatable {
     ///
     /// `current` counts fall and spring semesters from the first through the
     /// term `now` falls in; a summer `now` counts as the spring before it (the
-    /// student has not started the next step). The goal is `targetTermCode`
-    /// when it is a fall or spring code at or after the first term, otherwise
-    /// the eighth fall or spring semester from the first. The wrong shortcut
+    /// student has not started the next step). The goal is, in order,
+    /// `storedGoalTermCode` (the student's own word), `targetTermCode` (the plan
+    /// summary's, read from a sentence), each when it is a fall or spring code
+    /// at or after the first term, otherwise the eighth fall or spring semester
+    /// from the first. The wrong shortcut
     /// is to count months: the term walk is what skips summers correctly.
     public static func make(
-        history: [String: [String]], targetTermCode: String?, now: Date, calendar: Calendar
+        history: [String: [String]], storedGoalTermCode: String? = nil, targetTermCode: String?,
+        now: Date, calendar: Calendar
     ) -> StairPosition? {
         let first = history.keys.compactMap { key -> Term? in
             guard let term = Term(code: key), term.season != .summer,
@@ -57,15 +60,19 @@ public struct StairPosition: Sendable, Equatable {
         let reached = codes.filter { $0 <= nowCode }.count
         let current = max(1, reached)
 
-        var goalIndex = DegreeAdvisor.finishSemesters
-        if let target = targetTermCode, let term = Term(code: target), term.season != .summer,
-           let at = codes.firstIndex(of: DegreePlanMath.termCode(of: term)) {
-            goalIndex = at + 1
-        } else if let target = targetTermCode, let term = Term(code: target), term.season != .summer,
-                  term >= first {
+        // The goal, by precedence: the student's own word, then the term the
+        // planner read from their sentence, then the eighth semester. A
+        // candidate that is not a fall or spring term at or after the first
+        // one is passed over, not clamped, so a stale stored goal cannot hide
+        // a better one behind it.
+        func index(of candidate: String?) -> Int? {
+            guard let candidate, let term = Term(code: candidate), term.season != .summer else { return nil }
+            if let at = codes.firstIndex(of: DegreePlanMath.termCode(of: term)) { return at + 1 }
             // Beyond the twelve steps drawn: the stair ends at the twelfth.
-            goalIndex = maxSteps
+            return term >= first ? maxSteps : nil
         }
+        let goalIndex = index(of: storedGoalTermCode) ?? index(of: targetTermCode)
+            ?? DegreeAdvisor.finishSemesters
         let total = min(maxSteps, max(current, goalIndex))
         return StairPosition(current: min(current, total), total: total, goalTermCode: codes[total - 1])
     }

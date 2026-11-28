@@ -285,13 +285,14 @@ struct StairFootWiringTests {
         let main = body(of: "var body: some View", in: text)
         #expect(!main.isEmpty)
         #expect(!main.contains("degreeRoad"))
-        #expect(text.contains("StairPosition.make("))
+        #expect(text.contains("degreeStairPosition("))
+        #expect(try source("AppState+DegreeConversation.swift").contains("StairPosition.make("))
     }
 
     @Test("the credit and its link, and nothing about how he died")
     func credit() throws {
         let text = try source("DegreeProgressView.swift")
-        #expect(text.contains("stairs after jorge selarón, rio ›"))
+        #expect(text.contains("stairs after jorge selarón"))
         let sheet = try source("DegreeStairFootView.swift")
         #expect(sheet.contains("https://pt.wikipedia.org/wiki/Escadaria_Selar%C3%B3n"))
         for word in ["died", "death", "suicide"] {

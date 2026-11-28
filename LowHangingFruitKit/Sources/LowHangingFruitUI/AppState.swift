@@ -603,6 +603,15 @@ final class AppState: ObservableObject {
             .appendingPathComponent("degree-plan-\(UUID().uuidString)", isDirectory: true))
         : .default()
     var degreePlanLoaded = false
+    /// The degree conversation kept for the term (`degree-conversation.json`):
+    /// its own file beside the plan, scratch under the test runner.
+    var degreeConversationStore: DegreeConversationStore = SharedDefaults.isTestRunner
+        ? DegreeConversationStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("degree-conversation-\(UUID().uuidString)", isDirectory: true))
+        : .default()
+    /// The student's own goal term (`degreeGoalTermV1`), published so the
+    /// dashboard's foot redraws when the conversation moves the goal.
+    @Published var degreeGoalTerm: String? = DegreeGoalStore.load(UserDefaults.lhf)
     /// A message the chat should send as soon as it is open, set by the
     /// "ask your advisor" sheet's "update plan" when it is opened from the
     /// table. One prompt at most; the chat clears it where it takes it.
