@@ -1126,6 +1126,16 @@ Keep this current. It is the fastest way for a new session to know what exists.
     DEBUG: `-LHFStairMomentAlwaysFull`. Unseen: the timing on a phone, whether
     the tiles land on the rows, whether the no-animation push really drops
     the slide, the foot's pin to the bottom with the empty states.
+    **Revised the same day** at Olisa's word ("I want the steps to be pure
+    yellow get rid of the red. I also want a simpler design ... the
+    animation opening the steps should be simpler and longer"): every tile is
+    plain `smoothLemon` on paper grout (no red band, accents, motifs or state
+    tiles), and the moment is two phases, the steps rising one by one from
+    the bottom left, then the stair fading into the road (1.4 s the first
+    time each term, 0.7 s after; watchdog 1.8 s). The quarter turn, the
+    lie-down and the road-row anchors are gone. 1.4 s is above the
+    research's 600 to 800 ms ceiling by his choice; a tap still ends it.
+    4848/503 green, iOS build green, installed on his phone, not yet seen.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a
@@ -3366,7 +3376,7 @@ Plus 9 for the worker's collection run (throttle, back-offs, persistence
 on a stop, follow-up calls). `node --test` takes
 a quoted glob (`"test/*.test.js"`), not a directory, on node 22.
 
-**Current on `design/selaron-entry` (2026-11-28, the foot of the stairs): 4844 tests / 503 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (38 s), and the unsigned iOS Debug build succeeded.** +13 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests`. Nothing removed.
+**Current on `design/selaron-entry` (2026-11-28, the foot of the stairs, pure yellow revision): 4848 tests / 503 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39 s), and the unsigned iOS Debug build succeeded.** +17 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests` (the revision rewrote the frame and tile tests for the new model and added four). One run during the revision had a single unidentified failure that did not recur in two full reruns.
 
 **Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
 501 suites, all green, `swift test --no-parallel` on the GitHub macOS runner

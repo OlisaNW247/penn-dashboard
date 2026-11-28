@@ -48,7 +48,7 @@ struct DegreeStairFootView: View {
     }
 
     private var strip: some View {
-        StairTilesView(layout: .strip(steps: 6, looks: StairLook.stripDefault))
+        StairTilesView(layout: .strip(steps: 6))
             .frame(height: 30)
     }
 
@@ -92,15 +92,6 @@ struct DegreeStairFootView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-    }
-}
-
-/// The preference the road's rows set so the moment's tiles know where to lie
-/// down: the bounds of the nth `.done` / `.term` row.
-struct StairStopAnchorKey: PreferenceKey {
-    nonisolated(unsafe) static var defaultValue: [Int: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
-        value.merge(nextValue()) { _, new in new }
     }
 }
 

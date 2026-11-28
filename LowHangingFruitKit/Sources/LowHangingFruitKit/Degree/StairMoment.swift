@@ -1,31 +1,40 @@
 import Foundation
 
 // The foot of the stairs: the small tiled strip under the dashboard's list
-// that opens degree mode, and the moment (a stair of tiles that turns and lies
-// down as the road) it opens with. Everything here is pure: timings, which
+// that opens degree mode, and the moment (yellow steps that rise one by one,
+// then fade to the road) it opens with. Everything here is pure: timings, which
 // variant to play, where the foot may show and what its words are, and the
 // tile layout. The views only draw what these functions say, so one test can
-// pin the rules without a screen. The layout uses a fixed integer hash and no
-// RNG on purpose: the stair must be the same stair every time it is drawn, or
-// the overlay and the foot's strip would not match.
+// pin the rules without a screen. The layout has no randomness on purpose: the
+// stair must be the same stair every time it is drawn, or the overlay and the
+// foot's strip would not match. Since the 2026-11-28 revision every tile is the
+// same pure yellow (the owner's call), so a tile carries only its place.
 
 public enum StairMomentVariant: Sendable, Equatable { case full, short, crossFade, none }
 
+/// One instant of the moment. `rise` is the stair's linear progress through its
+/// rising phase (0...1; each step eases itself, see `stepRise`), `fade` is the
+/// whole overlay's opacity (1 while the stair stands, 0 once the road shows).
 public struct StairMomentFrame: Sendable, Equatable {
-    public let assemble: Double
-    public let turn: Double
-    public let lie: Double
-    public let road: Double
-    public let tiles: Double
+    public let rise: Double
+    public let fade: Double
     public let finished: Bool
 }
 
 public enum StairMomentPlan {
-    public static let fullDuration = 0.68
-    public static let shortDuration = 0.32
+    // 1.4 s is longer than the research's 600-800 ms ceiling, at the owner's
+    // word ("simpler and longer"); the tap and the watchdog mean it can never
+    // block the road.
+    public static let fullDuration = 1.4
+    public static let fullRiseEnd = 0.95
+    public static let shortDuration = 0.7
+    public static let shortRiseEnd = 0.42
     public static let crossFadeDuration = 0.18
-    public static let watchdog = 0.8
+    public static let watchdog = 1.8
     public static let columnsPerStep = 3
+    /// How long one step takes to rise, as a share of the rising phase. The
+    /// starts are spread evenly so the last step finishes with the phase.
+    static let stepShare = 0.4
 
     /// VoiceOver gets no overlay (the push is the announcement), Reduce Motion
     /// a short cross-fade, and the long moment is spent once per term so it
@@ -61,57 +70,59 @@ public enum StairMomentPlan {
         return c < 0.5 ? 4 * c * c * c : 1 - pow(-2 * c + 2, 3) / 2
     }
 
-    /// Progress of a phase running from `start` to `end` seconds, eased.
-    private static func phase(_ t: Double, _ start: Double, _ end: Double) -> Double {
+    static func easeOutCubic(_ x: Double) -> Double {
+        let c = min(1, max(0, x))
+        return 1 - pow(1 - c, 3)
+    }
+
+    /// Linear progress of a span running from `start` to `end` seconds.
+    private static func linear(_ t: Double, _ start: Double, _ end: Double) -> Double {
         guard end > start else { return t >= end ? 1 : 0 }
-        return ease((t - start) / (end - start))
+        return min(1, max(0, (t - start) / (end - start)))
     }
 
     public static func frame(at t: Double, variant: StairMomentVariant) -> StairMomentFrame {
         switch variant {
         case .none:
-            return StairMomentFrame(assemble: 1, turn: 1, lie: 1, road: 1, tiles: 0, finished: true)
+            return StairMomentFrame(rise: 1, fade: 0, finished: true)
         case .crossFade:
-            let r = phase(t, 0, 0.18)
             return StairMomentFrame(
-                assemble: 0, turn: 0, lie: 0, road: r, tiles: 0, finished: t >= crossFadeDuration)
+                rise: 0, fade: 1 - ease(linear(t, 0, crossFadeDuration)), finished: t >= crossFadeDuration)
         case .full:
             return StairMomentFrame(
-                assemble: phase(t, 0, 0.30), turn: phase(t, 0.30, 0.47), lie: phase(t, 0.43, 0.64),
-                road: phase(t, 0.50, 0.68), tiles: 1 - phase(t, 0.56, 0.68),
+                rise: linear(t, 0, fullRiseEnd),
+                fade: 1 - ease(linear(t, fullRiseEnd, fullDuration)),
                 finished: t >= fullDuration)
         case .short:
             return StairMomentFrame(
-                assemble: 1, turn: phase(t, 0, 0.14), lie: phase(t, 0.10, 0.26),
-                road: phase(t, 0.14, 0.30), tiles: 1 - phase(t, 0.22, 0.32),
+                rise: linear(t, 0, shortRiseEnd),
+                fade: 1 - ease(linear(t, shortRiseEnd, shortDuration)),
                 finished: t >= shortDuration)
         }
     }
+
+    /// How far step `step` of `stepCount` has risen (0...1, ease-out cubic) when
+    /// the rising phase is at `rise` (0...1). Step 0 starts at rise 0, the last
+    /// step reaches 1 exactly at rise 1, and starts are evenly spaced between.
+    public static func stepRise(step: Int, stepCount: Int, rise: Double) -> Double {
+        guard stepCount > 0 else { return 1 }
+        let span = 1 - stepShare
+        let start = stepCount > 1 ? Double(step) / Double(stepCount - 1) * span : 0
+        return easeOutCubic((rise - start) / stepShare)
+    }
 }
 
+/// One tile of the stair. Every tile is the same yellow, so a tile is only
+/// where it stands: `rows` is the height of its step in tiles.
 public struct StairTile: Sendable, Equatable {
-    public enum Kind: Sendable, Equatable { case side, field, teal, cobalt, motif(Int), state }
     public let step: Int
     public let row: Int
     public let column: Int
     public let rows: Int
-    public let kind: Kind
 }
 
 extension StairMomentPlan {
-    /// A fixed integer mix of (step, row, column); no RNG, no platform hash.
-    public static func mix(_ step: Int, _ row: Int, _ column: Int) -> Int {
-        var h: UInt32 = 2166136261
-        for v in [step, row, column, 7] {
-            h = (h ^ UInt32(truncatingIfNeeded: v &+ 1)) &* 16777619
-            h ^= h >> 13
-        }
-        return Int(h % 1000)
-    }
-
     /// Tiles for `stepCount` steps; step i has (i + 1) * rowsPerStep rows.
-    /// Yellow leads: the side band is red, the field lemon, with a few teal and
-    /// cobalt tiles and eight geometric motifs.
     public static func tiles(stepCount: Int, rowsPerStep: Int = 4) -> [StairTile] {
         guard stepCount > 0, rowsPerStep > 0 else { return [] }
         var out: [StairTile] = []
@@ -119,24 +130,7 @@ extension StairMomentPlan {
             let rows = (step + 1) * rowsPerStep
             for row in 0..<rows {
                 for column in 0..<columnsPerStep {
-                    let h = mix(step, row, column)
-                    let kind: StairTile.Kind
-                    if column == 0 {
-                        kind = h < 100 ? .field : .side
-                    } else if row == 0 && column == 1 {
-                        kind = .state
-                    } else if row == 0 {
-                        kind = .field
-                    } else if h < 800 {
-                        kind = .field
-                    } else if h < 840 {
-                        kind = .teal
-                    } else if h < 880 {
-                        kind = .cobalt
-                    } else {
-                        kind = .motif((h - 880) % 8)
-                    }
-                    out.append(StairTile(step: step, row: row, column: column, rows: rows, kind: kind))
+                    out.append(StairTile(step: step, row: row, column: column, rows: rows))
                 }
             }
         }

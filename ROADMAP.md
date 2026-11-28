@@ -536,9 +536,9 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 ## Next: features
 
 - **Degree mode's way in, the foot of the stairs** (2026-11-28,
-  `design/selaron-entry`; built at Olisa's word, on his phone, not yet looked
-  at). Next: his read on the phone (the moment's timing and whether the tiles
-  land on the road's rows, the no-animation push, the foot under "go enjoy
+  `design/selaron-entry`; built at Olisa's word and revised to pure yellow
+  with a simpler, 1.4 s rise-and-fade moment; on his phone, not yet looked
+  at). Next: his read on the phone (the moment's timing, the no-animation push, the foot under "go enjoy
   life"), then merge into `degree-progress`. Still open from
   `docs/selaron-entry/README.md`: the Portuguese credit (needs a native
   reader), and whether a pull past the end of the list is wanted.

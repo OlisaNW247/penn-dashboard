@@ -252,10 +252,10 @@ struct DegreeProgressView: View {
     @State private var showAdvisorQuestions = false
     @State private var roadSheet: DegreeRoadSheetTarget?
     @State private var showCredit = false
-    /// The moment playing over the road, and the looks of its steps. Set once
+    /// The moment playing over the road, and how many steps it raises. Set once
     /// in `onAppear` from the dashboard's hand-off; nil on every other way in.
     @State private var moment: StairMomentVariant?
-    @State private var momentLooks: [StairLook] = StairLook.stripDefault
+    @State private var momentSteps = 6
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var descriptions: [String: String] { state.degreeDescriptions }
@@ -314,19 +314,14 @@ struct DegreeProgressView: View {
             Task { await state.refreshDegreeAudit(force: false) }
             startMomentIfAsked()
         }
-        .overlayPreferenceValue(StairStopAnchorKey.self) { anchors in
-            GeometryReader { geo in
-                if let variant = moment {
-                    StairMomentOverlay(
-                        variant: variant, looks: momentLooks,
-                        rects: anchors.mapValues { geo[$0] }, onFinish: { moment = nil })
-                } else if state.pendingStairEntry {
-                    // The push has no animation, so the first frame would be
-                    // the bare road before `onAppear` starts the moment. A
-                    // paper cover holds that one frame; the moment's own
-                    // ground takes over from it.
-                    Color.smoothPaper.ignoresSafeArea()
-                }
+        .overlay {
+            if let variant = moment {
+                StairMomentOverlay(variant: variant, stepCount: momentSteps, onFinish: { moment = nil })
+            } else if state.pendingStairEntry {
+                // The push has no animation, so the first frame would be the
+                // bare road before `onAppear` starts the moment. A paper cover
+                // holds that one frame; the moment's own ground takes over.
+                Color.smoothPaper.ignoresSafeArea()
             }
         }
         .sheet(isPresented: $showCredit) {
@@ -501,12 +496,17 @@ struct DegreeProgressView: View {
         if chosen == .full {
             defaults.set(StairMomentPlan.termKey(for: Date(), calendar: calendar), forKey: StairMomentKeys.fullTerm)
         }
-        var looks = hasAudit ? StairLook.looks(for: state.degreeRoad) : StairLook.stripDefault
+        // One step per done or term stop of the road (the advisor's row has
+        // none), clamped to 3...9; 6 while there is no audit to count.
         if hasAudit {
-            while looks.count < 3 { looks.append(.planned) }
-            if looks.count > 9 { looks = Array(looks.prefix(9)) }
+            let stops = state.degreeRoad.stops.filter { stop in
+                if case .advisor = stop.kind { return false }
+                return true
+            }.count
+            momentSteps = min(9, max(3, stops))
+        } else {
+            momentSteps = 6
         }
-        momentLooks = looks
         moment = chosen
     }
 }

@@ -1,4 +1,52 @@
-# Build spec: the foot of the stairs (2026-11-28)
+# Revision 2026-11-28: pure yellow, a simpler and longer moment
+
+Olisa, 2026-11-28, after trying the first build: "I want the steps to be pure
+yellow get rid of the red. I also want a simpler design. Additionally the
+current animation opening the steps should be simpler and longer as well."
+
+What the build is now (this section wins over everything below it):
+
+- **Every tile is `smoothLemon`**, in the foot's strip, the moment, the Reduce
+  Motion band and the credit sheet's band. Tiles read as tiled through grout:
+  a 1.5 pt gap with the `smoothPaper` ground showing between them (night
+  ground in dark mode, as `smoothPaper` resolves).
+- **Two phases.** *Rise*: the steps rise one at a time from the bottom-left to
+  the top-right; each is a column of yellow tiles growing upward from the
+  baseline (scaleY 0 to 1, anchored at the bottom, ease-out cubic), starts
+  spaced evenly so the last step lands exactly at the end of the phase. The
+  stair is centred, about 80% of the view's width, its baseline 120 pt above
+  the bottom, step heights (i+1)/stepCount of about 45% of the view's height,
+  tiles near-square at about 13 pt. *Fade*: the whole overlay (paper ground and
+  stair) fades 1 to 0 while the stair drifts up 24 pt and scales to 0.96; the
+  road, laid out underneath from the first frame, shows through.
+- **Timings.** `.full` 1.4 s (rise 0 to 0.95, fade 0.95 to 1.4); `.short` 0.7 s
+  (rise 0 to 0.42, fade 0.42 to 0.7); `.crossFade` unchanged (180 ms paper
+  cover fading); `.none` unchanged. Watchdog 1.8 s. A tap still ends it at once.
+  **1.4 s is longer than the research's 600 to 800 ms ceiling, by the owner's
+  choice**; the tap and the watchdog still guarantee the moment can never
+  block the road.
+- `StairMomentFrame` is `{ rise, fade, finished }` plus the pure
+  `StairMomentPlan.stepRise(step:stepCount:rise:)`.
+- **Removed:** the red side band, the teal and cobalt accents, the eight
+  motifs and their drawing code, the state-coloured top tiles and the ink
+  edges, `StairTile.Kind`, `StairLook`, the assemble / quarter-turn / lie-down
+  phases, and the road-row anchors (`StairStopAnchorKey`, the
+  `anchorPreference` in `DegreeRoadView`, the `overlayPreferenceValue` in
+  `DegreeProgressView`, which is a plain `.overlay` now). Nothing lands on the
+  rows any more.
+- **Kept:** the step count from the road (done and term stops, clamped 3 to 9;
+  6 with no audit), the variant rule (first entry each term full, otherwise
+  short; Reduce Motion cross-fade; VoiceOver none), `stairMomentFullTermV1`,
+  `-LHFStairMomentAlwaysFull`, the no-animation push, the first-frame paper
+  cover, the watchdog, the tap, the foot and its placement, and the credit.
+
+Everything below is the first build's spec. Where it describes red, motifs,
+state tiles, anchors, the assemble / turn / lie phases or the 680 / 320 ms
+timings, it is **superseded** by this section and kept for the record.
+
+---
+
+# Build spec: the foot of the stairs (2026-11-28), first build (partly superseded, see above)
 
 Olisa, 2026-11-28: "build this based off what you would recommend so I can
 test it out on my phone. Go based off all your recommendations." So this

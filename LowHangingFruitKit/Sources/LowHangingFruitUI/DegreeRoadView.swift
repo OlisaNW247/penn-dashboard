@@ -326,28 +326,10 @@ struct DegreeRoadView: View {
         return out
     }
 
-    /// The position of `stop` among the road's done and term stops, or nil for
-    /// the advisor's row, which the stair has no step for.
-    static func stairIndex(of stop: DegreeRoadStop, in road: DegreeRoad) -> Int? {
-        var index = 0
-        for candidate in road.stops {
-            if case .advisor = candidate.kind { continue }
-            if candidate.id == stop.id { return index }
-            index += 1
-        }
-        return nil
-    }
-
     private func roadList(_ road: DegreeRoad) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(road.stops) { stop in
                 stopRow(stop)
-                    // The row the moment's tiles lie down into: the nth
-                    // done / term stop, in road order.
-                    .anchorPreference(key: StairStopAnchorKey.self, value: .bounds) { anchor in
-                        guard let index = Self.stairIndex(of: stop, in: road) else { return [:] }
-                        return [index: anchor]
-                    }
                 // "ask your advisor" is the advisor row itself, already grape
                 // and tappable; a callout under it only repeated the words.
                 if road.nextStepStopID == stop.id, let step = road.nextStep, step != .askAdvisor {

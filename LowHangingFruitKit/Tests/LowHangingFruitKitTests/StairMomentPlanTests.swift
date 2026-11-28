@@ -43,55 +43,84 @@ struct StairMomentPlanTests {
 
     @Test("frames at the ends of each variant")
     func frameEnds() {
+        #expect(StairMomentPlan.fullDuration == 1.4)
+        #expect(StairMomentPlan.shortDuration == 0.7)
+        #expect(StairMomentPlan.crossFadeDuration == 0.18)
         for variant in [StairMomentVariant.full, .short, .crossFade] {
             let end = StairMomentPlan.duration(of: variant)
             let first = StairMomentPlan.frame(at: 0, variant: variant)
             let last = StairMomentPlan.frame(at: end, variant: variant)
             #expect(!first.finished)
-            #expect(first.road == 0)
+            #expect(first.fade == 1)
             #expect(last.finished)
-            #expect(last.road == 1)
-            #expect(last.tiles == 0)
+            #expect(last.fade == 0)
         }
-        #expect(StairMomentPlan.frame(at: 0, variant: .full).tiles == 1)
-        #expect(StairMomentPlan.frame(at: 0, variant: .short).assemble == 1)
+        // The rise ends where the fade begins.
+        let fullRiseEnd = StairMomentPlan.frame(at: StairMomentPlan.fullRiseEnd, variant: .full)
+        #expect(fullRiseEnd.rise == 1)
+        #expect(fullRiseEnd.fade == 1)
+        let shortRiseEnd = StairMomentPlan.frame(at: StairMomentPlan.shortRiseEnd, variant: .short)
+        #expect(shortRiseEnd.rise == 1)
+        #expect(shortRiseEnd.fade == 1)
+        #expect(StairMomentPlan.frame(at: 0, variant: .full).rise == 0)
         #expect(StairMomentPlan.frame(at: 0, variant: .none).finished)
-        // A cross-fade draws no tiles at all.
-        #expect(StairMomentPlan.frame(at: 0.05, variant: .crossFade).tiles == 0)
+        // A cross-fade raises nothing.
+        #expect(StairMomentPlan.frame(at: 0.05, variant: .crossFade).rise == 0)
     }
 
-    @Test("phases only move forward, and tiles only fade")
+    @Test("rise only grows and the overlay only fades")
     func monotonic() {
         for variant in [StairMomentVariant.full, .short, .crossFade] {
             let end = StairMomentPlan.duration(of: variant)
             var prev = StairMomentPlan.frame(at: 0, variant: variant)
-            for i in 1...100 {
-                let f = StairMomentPlan.frame(at: end * Double(i) / 100, variant: variant)
-                #expect(f.assemble >= prev.assemble)
-                #expect(f.turn >= prev.turn)
-                #expect(f.lie >= prev.lie)
-                #expect(f.road >= prev.road)
-                #expect(f.tiles <= prev.tiles || variant == .crossFade)
+            for i in 1...200 {
+                let f = StairMomentPlan.frame(at: end * Double(i) / 200, variant: variant)
+                #expect(f.rise >= prev.rise)
+                #expect(f.fade <= prev.fade)
                 prev = f
             }
         }
     }
 
-    @Test("tiles are deterministic and shaped as specified")
+    @Test("each step's rise: first starts at 0, last lands exactly at the end, evenly staggered")
+    func stepRise() {
+        for count in [1, 3, 6, 9] {
+            #expect(StairMomentPlan.stepRise(step: 0, stepCount: count, rise: 0) == 0)
+            #expect(StairMomentPlan.stepRise(step: count - 1, stepCount: count, rise: 1) == 1)
+            if count > 1 {
+                #expect(StairMomentPlan.stepRise(step: count - 1, stepCount: count, rise: 0.99) < 1)
+            }
+            for step in 0..<count {
+                var prev = 0.0
+                for i in 0...100 {
+                    let v = StairMomentPlan.stepRise(step: step, stepCount: count, rise: Double(i) / 100)
+                    #expect(v >= prev && v >= 0 && v <= 1)
+                    prev = v
+                }
+                // Steps rise bottom-left first: an earlier step is never behind a later one.
+                if step > 0 {
+                    #expect(StairMomentPlan.stepRise(step: step - 1, stepCount: count, rise: 0.5)
+                        >= StairMomentPlan.stepRise(step: step, stepCount: count, rise: 0.5))
+                }
+            }
+        }
+    }
+
+    @Test("the watchdog outlasts the longest moment")
+    func watchdog() {
+        #expect(StairMomentPlan.watchdog == 1.8)
+        #expect(StairMomentPlan.watchdog > StairMomentPlan.fullDuration)
+    }
+
+    @Test("tiles are deterministic, plain, and shaped as specified")
     func tiles() {
         let a = StairMomentPlan.tiles(stepCount: 6)
         #expect(a == StairMomentPlan.tiles(stepCount: 6))
         #expect(a.count == (1...6).reduce(0) { $0 + $1 * 4 * 3 })
         for step in 0..<6 {
-            #expect(a.filter { $0.step == step && $0.kind == .state }.count == 1)
+            #expect(a.filter { $0.step == step }.count == (step + 1) * 4 * 3)
         }
-        #expect(a.filter { $0.column == 0 }.allSatisfy { $0.kind == .side || $0.kind == .field })
-        let side = a.filter { $0.kind == .side }.count
-        let field = a.filter { $0.kind == .field }.count
-        #expect(field > side)
-        for tile in StairMomentPlan.tiles(stepCount: 9) {
-            if case .motif(let i) = tile.kind { #expect((0..<8).contains(i)) }
-        }
+        #expect(a.allSatisfy { $0.column < StairMomentPlan.columnsPerStep && $0.row < $0.rows })
         #expect(StairMomentPlan.tiles(stepCount: 0).isEmpty)
     }
 
@@ -192,6 +221,23 @@ struct StairFootWiringTests {
         #expect(text.contains("Task.sleep"))
         #expect(text.contains("StairMomentPlan.watchdog"))
         #expect(text.contains(".onTapGesture { end() }"))
+    }
+
+    @Test("the tiles and the moment are pure yellow: no red, teal or cobalt")
+    func pureYellow() throws {
+        for name in ["StairTiles.swift", "StairMomentOverlay.swift"] {
+            let text = try source(name)
+            #expect(!text.contains("smoothTomato"))
+            #expect(!text.contains("smoothTeal"))
+            #expect(!text.contains("smoothCobalt"))
+        }
+        #expect(try source("StairTiles.swift").contains("smoothLemon"))
+    }
+
+    @Test("the road carries no stair anchors")
+    func noAnchors() throws {
+        #expect(try !source("DegreeRoadView.swift").contains("StairStopAnchorKey"))
+        #expect(try !source("DegreeProgressView.swift").contains("overlayPreferenceValue"))
     }
 
     @Test("the swipe knows nothing of the stair")
