@@ -70,6 +70,7 @@ struct DegreeSemesterSheet: View {
                             .font(.lhfSans(11))
                             .foregroundStyle(Color.smoothMuted)
                     }
+                    CourseReviewSignInLine(codes: { state.courseReviewCodes(forTerm: termCode) })
                     if column.kind == .future {
                         Button { addTarget = PlanSheetTarget(termCode: termCode) } label: {
                             Text("+ course")
@@ -84,12 +85,13 @@ struct DegreeSemesterSheet: View {
                 .padding(20)
             }
             .background(Color.smoothPaper.ignoresSafeArea())
-            // The student opened this semester, so this read is their own tap.
+            // Opening a semester is not an ask to sign in: this read is
+            // automatic; the line above "+ course" is the student's own tap.
             .task {
                 guard state.courseReviewsAvailable else { return }
                 state.loadCourseReviewsIfNeeded()
                 await state.refreshCourseReviews(
-                    catalogCodes: state.courseReviewCodes(forTerm: termCode), userInitiated: true)
+                    catalogCodes: state.courseReviewCodes(forTerm: termCode), userInitiated: false)
             }
             .navigationTitle("")
 #if os(iOS)

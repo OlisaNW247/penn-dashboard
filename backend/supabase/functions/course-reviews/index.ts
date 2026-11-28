@@ -50,7 +50,7 @@ export async function handleCourseReviews(req: Request, deps: CourseReviewsDeps)
     const now = (deps.now ?? (() => new Date()))();
 
     const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) throw new HttpError(413, "payload_too_large", "body is too large");
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) throw new HttpError(413, "payload_too_large", "body is too large");
     let body: unknown;
     try {
       body = JSON.parse(raw);

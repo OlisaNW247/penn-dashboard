@@ -61,6 +61,7 @@ extension AppState {
         let cache = courseReviewStore.load()
         courseReviewList = cache.reviews
         courseReviews = CourseReviewIndex.build(cache.reviews)
+        refreshCourseReviewWorkLines()
     }
 
     /// Folds rows into what is kept, by canonical code. A tombstone never
@@ -83,6 +84,7 @@ extension AppState {
         courseReviewList = list
         courseReviews = CourseReviewIndex.build(list)
         try? courseReviewStore.save(CourseReviewCache(reviews: list, savedAt: Date()))
+        refreshCourseReviewWorkLines()
     }
 
     /// Everything this feature kept, gone: the file, the index, a run in
@@ -98,6 +100,31 @@ extension AppState {
         courseReviews = [:]
         courseReviewsLoaded = false
         courseReviewsAutomaticAt = nil
+        courseReviewsNeedSignIn = false
+        courseReviewTriedAt = [:]
+        courseReviewStoppedDay = nil
+        courseReviewWorkLinesByTerm = [:]
+    }
+
+    /// Recomputes `courseReviewWorkLinesByTerm`; called when the reviews or the
+    /// plan change (`mergeCourseReviews`, the load, `degreePlan`'s `didSet`).
+    func refreshCourseReviewWorkLines() {
+        let lines = courseReviewWorkLines()
+        if lines != courseReviewWorkLinesByTerm { courseReviewWorkLinesByTerm = lines }
+    }
+
+    /// "2026-11-28" for a moment, in UTC (the server's day).
+    nonisolated static func courseReviewUTCDay(_ date: Date) -> String {
+        String(ISO8601DateFormatter().string(from: date).prefix(10))
+    }
+
+    /// The server refused an upload for the day's cap.
+    nonisolated static func courseReviewIsRateLimited(_ error: Error) -> Bool {
+        guard let backend = error as? BackendError else { return false }
+        switch backend {
+        case .http(429), .quotaExceeded: return true
+        default: return false
+        }
     }
 
     // MARK: Display
@@ -169,25 +196,35 @@ extension AppState {
 
     // MARK: Refresh
 
-    /// Asks the function for `catalogCodes` and reads what it lacks from Penn
-    /// Course Review. One run at a time (a second caller joins the first);
-    /// automatic runs at most every ten minutes; `userInitiated` is true only
-    /// where the student's own tap opened the screen that asks (the add sheet,
-    /// a semester), and only then may the sign-in type the PennKey without
-    /// Duo's trust (`PathPortal.mayFillCredential`).
+    /// Asks the function for the codes of `catalogCodes` the phone has no fresh
+    /// row for, and reads what it lacks from Penn Course Review. One run at a
+    /// time. An automatic caller that finds a run in flight joins it; a
+    /// student's own call waits for it and then runs its own codes (only those
+    /// still wanted by then). Automatic runs happen at most every ten minutes.
+    /// `userInitiated` is true only for the student's own tap (the line the two
+    /// sheets show when an automatic run could not sign in), and only then may
+    /// the sign-in type the PennKey without Duo's trust
+    /// (`PathPortal.mayFillCredential`). The sheets' own `.task` is automatic.
     func refreshCourseReviews(catalogCodes: [String], userInitiated: Bool) async {
         guard courseReviewsAvailable else { return }
         loadCourseReviewsIfNeeded()
-        if let running = courseReviewsTask {
+        while let running = courseReviewsTask {
             await running.value
-            return
+            if !userInitiated { return }
+            if courseReviewsTask == running { courseReviewsTask = nil }
         }
         if !userInitiated, let last = courseReviewsAutomaticAt,
            Date().timeIntervalSince(last) < Self.courseReviewAutomaticSpacing {
             return
         }
-        let codes = Self.courseReviewCodes(from: catalogCodes)
-        guard !codes.isEmpty else { return }
+        // Only codes without a fresh kept row leave the phone: a run with
+        // everything cached makes no request at all.
+        let codes = CourseReviewFreshness.codesToAsk(
+            Self.courseReviewCodes(from: catalogCodes), index: courseReviews, now: Date())
+        guard !codes.isEmpty else {
+            courseReviewsNeedSignIn = false
+            return
+        }
         if !userInitiated { courseReviewsAutomaticAt = Date() }
         let generation = courseReviewsGeneration
         let task = Task { @MainActor [weak self] in
@@ -219,7 +256,15 @@ extension AppState {
             wanted.append(code)
             if wanted.count >= PCRPortal.maxCodes { break }
         }
-        guard !wanted.isEmpty else { return }
+        // The phone's own spacing: a code read, unknown or errored in the
+        // six-hour window is not asked for again, however long the server lists it,
+        // and after a 429 nothing is read for the rest of the UTC day.
+        wanted = CourseReviewFreshness.readable(wanted, lastTried: courseReviewTriedAt, now: Date())
+        guard !wanted.isEmpty else {
+            courseReviewsNeedSignIn = false
+            return
+        }
+        if courseReviewStoppedDay == Self.courseReviewUTCDay(Date()) { return }
 
         bindCourseReviewPortal()
         // A fresh launch must not read "no Duo trust" and refuse to type.
@@ -228,10 +273,20 @@ extension AppState {
         let outcome = await pcrPortal.fetch(codes: wanted, userInitiated: userInitiated)
         guard generation == courseReviewsGeneration else { return }
         guard case let .ok(result) = outcome else {
+            switch outcome {
+            case .needsStudentSignIn:
+                if !userInitiated { courseReviewsNeedSignIn = true }
+            case .failed("sign-in blocked"):
+                if !userInitiated { courseReviewsNeedSignIn = true }
+            default:
+                break
+            }
             logCourseReviews("pcr: portal did not read")
             return
         }
+        courseReviewsNeedSignIn = false
         let now = Date()
+        for code in wanted { courseReviewTriedAt[code] = now }
         var uploads = result.reviews
         for code in result.missing {
             uploads.append(CourseReview.missingMarker(requested: code, at: now))
@@ -241,6 +296,9 @@ extension AppState {
         do {
             _ = try await transport.put(uploads)
         } catch {
+            if Self.courseReviewIsRateLimited(error) {
+                courseReviewStoppedDay = Self.courseReviewUTCDay(Date())
+            }
             logCourseReviews("pcr: put failed")
         }
     }
@@ -259,6 +317,9 @@ extension AppState {
         portal.onCredentialFailed = { [weak self] date in self?.notePathCredentialFailed(at: date) }
         portal.onCredentialSucceeded = { [weak self] in self?.notePathCredentialSucceeded() }
         portal.onCredentialRejected = { [weak self] in self?.noteAutoLoginRejected() }
+        // The Duo status line of the degree screen belongs to a degree sign-in
+        // call; this one only logs (the push itself still reaches Duo Mobile).
+        portal.onDuoReached = { [weak self] in self?.logCourseReviews("pcr: duo reached") }
     }
 
     private func logCourseReviews(_ line: String) {

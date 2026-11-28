@@ -33,6 +33,14 @@ struct PCRPortalRuleTests {
         #expect(PCRPortal.status(from: "nope") == nil)
     }
 
+    @Test("hosts are classified for the budget rule: Penn's sign-in, Penn Labs, the site")
+    func hostKinds() {
+        #expect(PCRPortal.hostKind(of: URL(string: "https://penncoursereview.com/")) == .site)
+        #expect(PCRPortal.hostKind(of: URL(string: "https://platform.pennlabs.org/accounts/authorize/")) == .platform)
+        #expect(PCRPortal.hostKind(of: URL(string: "https://penncoursereview.com/accounts/login/")) == .other)
+        #expect(PCRPortal.hostKind(of: nil) == .other)
+    }
+
     @Test("a run reads at most fifteen codes and waits eight seconds on an unknown Penn Labs page")
     func limits() {
         #expect(PCRPortal.maxCodes == 15)
@@ -64,6 +72,18 @@ struct PCRPortalRuleTests {
         #expect(source.contains("AppLinkGuard.needsAppLinkGuard("))
         // No popup is accepted: no UI delegate is installed.
         #expect(!source.contains("uiDelegate = self"))
+        // The shared failed budget is judged by the pure rule; a stall on Penn
+        // Labs' page or a script failure never counts, a reset never counts.
+        #expect(source.contains("CourseReviewFreshness.credentialStanding("))
+        let conclude = try #require(source.range(of: "private func conclude("))
+        #expect(String(source[conclude.lowerBound...].prefix(400)).contains("guard !Task.isCancelled"))
+        let resetAt = try #require(source.range(of: "func reset() {"))
+        #expect(!String(source[resetAt.lowerBound...].prefix(250)).contains("onCredentialFailed"))
+        // A student's own fetch waits for a run in flight, never joins it.
+        #expect(source.contains("if !userInitiated { return await running.value }"))
+        // Per-attempt ownership: teardown touches only the attempt's own view.
+        #expect(source.contains("teardown(view: view, delegate: ownDelegate, content: ownContent)"))
+        #expect(source.contains("if webView === view { webView = nil }"))
         // Duo's buttons only in the student's own attempt.
         let build = try #require(source.range(of: "private func makeWebView()"))
         let tail = String(source[build.lowerBound...])
@@ -136,12 +156,37 @@ struct CourseReviewsAppStateTests {
         let clear = try #require(degree.range(of: "func clearDegreeData() {"))
         #expect(String(degree[clear.lowerBound...].prefix(1800)).contains("clearCourseReviews()"))
         let source = try uiSource("AppState+CourseReviews.swift")
-        #expect(source.contains("if let running = courseReviewsTask"))
+        #expect(source.contains("let running = courseReviewsTask"))
         #expect(source.contains("courseReviewAutomaticSpacing"))
         #expect(source.contains("courseReviewStore.clear()"))
         // The portal is bound to the shared budget, never one of its own.
         #expect(source.contains("pathCredentialBudget()"))
         #expect(source.contains("notePathCredentialSubmitted"))
+        // Only codes without a fresh kept row are sent; a 429 stops reading for the UTC day.
+        #expect(source.contains("CourseReviewFreshness.codesToAsk("))
+        #expect(source.contains("CourseReviewFreshness.readable("))
+        #expect(source.contains("courseReviewStoppedDay"))
+        // A student's own call waits for the run in flight and then runs.
+        #expect(source.contains("if !userInitiated { return }"))
+    }
+
+    @Test("a 429 is rate limiting and nothing else is; the UTC day is the server's")
+    func rateLimited() {
+        #expect(AppState.courseReviewIsRateLimited(BackendError.http(429)))
+        #expect(AppState.courseReviewIsRateLimited(BackendError.quotaExceeded(resetAt: nil)))
+        #expect(!AppState.courseReviewIsRateLimited(BackendError.http(500)))
+        #expect(!AppState.courseReviewIsRateLimited(BackendError.transport))
+        #expect(AppState.courseReviewUTCDay(Date(timeIntervalSince1970: 1_800_000_000)) == "2027-01-15")
+    }
+
+    @Test("the road's work lines are stored and refreshed, never computed in body")
+    func workLinesStored() throws {
+        let road = try uiSource("DegreeRoadView.swift")
+        #expect(road.contains("courseReviewWorkLinesByTerm"))
+        #expect(!road.contains("courseReviewWorkLines()"))
+        let state = try uiSource("AppState.swift")
+        let plan = try #require(state.range(of: "@Published var degreePlan: DegreePlan = .empty {"))
+        #expect(String(state[plan.lowerBound...].prefix(300)).contains("refreshCourseReviewWorkLines()"))
     }
 }
 
@@ -165,7 +210,7 @@ struct CourseReviewsScreenTests {
     @Test("the road, the semester sheet and the add sheet read the figures from CourseReviewText through AppState")
     func displays() throws {
         let road = try uiSource("DegreeRoadView.swift")
-        #expect(road.contains("courseReviewWorkLines()"))
+        #expect(road.contains("courseReviewWorkLinesByTerm"))
         let sheet = try uiSource("DegreeSemesterSheet.swift")
         #expect(sheet.contains("courseReviewLine(for:"))
         #expect(sheet.contains("ratings from penn course review"))
@@ -192,13 +237,21 @@ struct CourseReviewsScreenTests {
         for line in lines { #expect(!line.contains("Tomato") && !line.contains("Teal")) }
     }
 
-    @Test("the three triggers: the road on appearing, the add sheet and a semester as the student's own tap")
+    @Test("the three screens read automatically; only the sign-in line's tap is the student's own ask")
     func triggers() throws {
         let progress = try uiSource("DegreeProgressView.swift")
         #expect(progress.contains("userInitiated: false"))
         let sheet = try uiSource("DegreeSemesterSheet.swift")
-        #expect(sheet.contains("userInitiated: true"))
+        #expect(sheet.contains("userInitiated: false"))
+        #expect(!sheet.contains("userInitiated: true"))
+        #expect(sheet.contains("CourseReviewSignInLine("))
         let add = try uiSource("DegreePlanView.swift")
-        #expect(add.contains("userInitiated: true"))
+        #expect(add.contains("userInitiated: false"))
+        #expect(!add.contains("userInitiated: true"))
+        #expect(add.contains("CourseReviewSignInLine("))
+        let line = try uiSource("CourseReviewSignInLine.swift")
+        #expect(line.contains("userInitiated: true"))
+        #expect(line.contains("load penn course review ratings"))
+        #expect(line.contains("state.courseReviewsNeedSignIn"))
     }
 }

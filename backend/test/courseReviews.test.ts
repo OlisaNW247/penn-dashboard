@@ -1,7 +1,7 @@
 // `course-reviews`: the pure shaping rules and the handler against a memory store.
 import { strict as assert } from "node:assert";
 import { handleCourseReviews } from "../supabase/functions/course-reviews/index.ts";
-import { normalizeCode, shapeUpload, STALE_AFTER_MS } from "../supabase/functions/_shared/courseReviews.ts";
+import { normalizeCode, shapeUpload, STALE_AFTER_MS, TOMBSTONE_STALE_AFTER_MS } from "../supabase/functions/_shared/courseReviews.ts";
 import { MemoryCourseReviewStore } from "../supabase/functions/_shared/courseReviewsStore.ts";
 import { resetVersionCache } from "../supabase/functions/_shared/version.ts";
 import { GRANTED, installStub, USER_ID } from "./support/edgeStub.ts";
@@ -82,6 +82,8 @@ Deno.test("put: stores, then a second put merges aliases and counts uploads", as
     const res = await call({ action: "put", reviews: [upload(), { code: "bad" }] });
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(await res.json(), { stored: 1, rejected: [{ code: "bad", reason: "bad_code" }] });
+    // Data only fills a missing or stale row: age the first one past 45 days.
+    store.rows.get("CIS-1200")!.fetched_at = new Date(NOW.getTime() - STALE_AFTER_MS - 1000).toISOString();
     await call({ action: "put", reviews: [upload({ requested: "ESE 1200", aliases: ["CIS-1201"] })] });
     const row = store.rows.get("CIS-1200")!;
     assert.deepStrictEqual(row.aliases, ["CIS-120", "CIS-1201", "ESE-1200"]);
@@ -160,5 +162,48 @@ Deno.test("bad bodies are 400; too many is 400; auth and version are enforced", 
       { store: new MemoryCourseReviewStore(), env: () => undefined, version: { fetchFn: MANIFEST as unknown as typeof fetch } },
     );
     assert.strictEqual(none.status, 401);
+  });
+});
+
+Deno.test("put: data never overwrites a data row fresher than 45 days, but fills a stale or missing one", async () => {
+  await withHandler(async ({ call, store }) => {
+    await call({ action: "put", reviews: [upload()] });
+    const poison = upload({ average: { workRequired: 0.1 } });
+    const res = await call({ action: "put", reviews: [poison] });
+    assert.deepStrictEqual(await res.json(), { stored: 0, rejected: [{ code: "CIS-1200", reason: "has_data" }] });
+    assert.strictEqual(store.rows.get("CIS-1200")!.average!.workRequired, 2.7);
+    assert.strictEqual(store.rows.get("CIS-1200")!.uploads, 1);
+    // Stale: replaced.
+    store.rows.get("CIS-1200")!.fetched_at = new Date(NOW.getTime() - STALE_AFTER_MS - 1000).toISOString();
+    assert.strictEqual((await (await call({ action: "put", reviews: [poison] })).json()).stored, 1);
+    assert.strictEqual(store.rows.get("CIS-1200")!.average!.workRequired, 0.1);
+    // A tombstone row is filled by data at once.
+    await call({ action: "put", reviews: [upload({ code: "ZZZZ-9999", requested: "ZZZZ-9999", missing: true })] });
+    const filled = await call({ action: "put", reviews: [upload({ code: "ZZZZ-9999", requested: "ZZZZ-9999" })] });
+    assert.strictEqual((await filled.json()).stored, 1);
+    assert.strictEqual(store.rows.get("ZZZZ-9999")!.missing, false);
+  });
+});
+
+Deno.test("get: a tombstone is wanted again after 7 days, a data row only after 45", async () => {
+  await withHandler(async ({ call, store }) => {
+    await call({ action: "put", reviews: [upload(), upload({ code: "ZZZZ-9999", requested: "ZZZZ-9999", missing: true })] });
+    const ask = async () => (await (await call({ action: "get", codes: ["CIS-1200", "ZZZZ-9999"] })).json()).wanted;
+    assert.deepStrictEqual(await ask(), []);
+    const age = (code: string, ms: number) => { store.rows.get(code)!.fetched_at = new Date(NOW.getTime() - ms).toISOString(); };
+    age("ZZZZ-9999", TOMBSTONE_STALE_AFTER_MS - 1000);
+    age("CIS-1200", TOMBSTONE_STALE_AFTER_MS + 1000);
+    assert.deepStrictEqual(await ask(), []);
+    age("ZZZZ-9999", TOMBSTONE_STALE_AFTER_MS + 1000);
+    assert.deepStrictEqual(await ask(), ["ZZZZ-9999"]);
+  });
+});
+
+Deno.test("the body limit counts bytes, not characters", async () => {
+  await withHandler(async ({ call }) => {
+    // 140,000 two-byte characters: under 256 KiB as characters, over it as bytes.
+    const body = JSON.stringify({ action: "get", codes: [], pad: "é".repeat(140_000) });
+    assert.ok(body.length < 256 * 1024);
+    assert.strictEqual((await call(body)).status, 413);
   });
 });

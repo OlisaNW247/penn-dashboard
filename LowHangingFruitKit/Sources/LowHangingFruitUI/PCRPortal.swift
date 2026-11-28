@@ -77,6 +77,10 @@ final class PCRPortal {
     private var stopForBounce = false
     private var navigationFailed = false
     private var duoReached = false
+    /// The main frame reached the site itself (outside /accounts/) in this
+    /// attempt, which after a typed PennKey proves the PennKey worked.
+    private var reachedSite = false
+    private var successReported = false
     private var lastFinishedURL: URL?
     private var platformSince: Date?
     private var platformPath: String?
@@ -103,13 +107,29 @@ final class PCRPortal {
         return number.intValue
     }
 
+    /// Where a page is, for `CourseReviewFreshness.credentialStanding`: Penn's
+    /// own sign-in (the IdP form or Duo), Penn Labs' sign-in host, the site.
+    nonisolated static func hostKind(of url: URL?) -> CourseReviewFreshness.HostKind {
+        guard let url else { return .other }
+        if PennKeyLoginForm.isDuo(url) || PennKeyLoginForm.isLoginForm(url) { return .penn }
+        if isPlatform(url) { return .platform }
+        if isReadable(url) { return .site }
+        return .other
+    }
+
     // MARK: Fetch
 
     /// Signs in (if needed) and reads `codes`, at most `maxCodes` of them, each
-    /// like "CIS-1200". A second caller while one runs joins it and gets the
-    /// same answer.
+    /// like "CIS-1200". An automatic caller while one runs joins it and gets
+    /// the same answer. A student's own call never joins (an automatic attempt
+    /// may have stopped at the form, and their tap must be allowed to sign in):
+    /// it waits for the run in flight to finish and then runs its own.
     func fetch(codes: [String], userInitiated: Bool) async -> Outcome {
-        if let running = inFlight { return await running.value }
+        while let running = inFlight {
+            if !userInitiated { return await running.value }
+            _ = await running.value
+            if inFlight == running { inFlight = nil }
+        }
         let wanted = Array(codes.prefix(Self.maxCodes))
         let task = Task { @MainActor [self] in
             await self.perform(codes: wanted, userInitiated: userInitiated)
@@ -121,10 +141,11 @@ final class PCRPortal {
     }
 
     /// Drops the attempt in flight and its web view (a Canvas disconnect).
+    /// A cancelled attempt reports nothing to the shared budget (`conclude`).
     func reset() {
         inFlight?.cancel()
         inFlight = nil
-        teardown()
+        teardownCurrent()
     }
 
     private func perform(codes: [String], userInitiated: Bool) async -> Outcome {
@@ -136,13 +157,20 @@ final class PCRPortal {
         stopForBounce = false
         navigationFailed = false
         duoReached = false
+        reachedSite = false
+        successReported = false
         lastFinishedURL = nil
         platformSince = nil
         platformPath = nil
-        defer { teardown() }
 
         guard let loginURL = URL(string: Self.loginURLString) else { return .failed("url") }
         let view = makeWebView()
+        // This attempt's own objects: its teardown touches nothing else, so a
+        // reset followed by a new fetch cannot have the old attempt destroy
+        // the new one's view.
+        let ownDelegate = navigationDelegate
+        let ownContent = userContent
+        defer { teardown(view: view, delegate: ownDelegate, content: ownContent) }
         log("pcr: loading login")
         view.load(URLRequest(url: loginURL))
 
@@ -151,7 +179,7 @@ final class PCRPortal {
         var probeFailures = 0
 
         while true {
-            if Task.isCancelled || webView == nil { return conclude(.timedOut) }
+            if Task.isCancelled || webView !== view { return conclude(.timedOut) }
             if stopForStudent {
                 log("pcr: automatic attempt stopped at the form")
                 return conclude(.needsStudentSignIn)
@@ -182,7 +210,7 @@ final class PCRPortal {
             let limit = duoReached ? Self.signInWaitAfterDuo : Self.signInWait
 
             if let url = lastFinishedURL, Self.isReadable(url) {
-                guard let json = await run(PCRScripts.signedIn, name: "signedIn", timeout: Self.scriptTimeout),
+                guard let json = await run(view, PCRScripts.signedIn, name: "signedIn", timeout: Self.scriptTimeout),
                       let status = Self.status(from: json) else {
                     probeFailures += 1
                     if probeFailures >= 4 { return conclude(.failed("status")) }
@@ -191,10 +219,13 @@ final class PCRPortal {
                 }
                 if status == 200 {
                     log("pcr: signed in")
-                    if hasSubmittedCredentials { onCredentialSucceeded?() }
+                    if hasSubmittedCredentials, !successReported {
+                        successReported = true
+                        onCredentialSucceeded?()
+                    }
                     let arguments: [String: Any] = ["codes": codes]
                     guard let answer = await run(
-                        PCRScripts.courses, name: "courses", arguments: arguments, timeout: Self.readTimeout
+                        view, PCRScripts.courses, name: "courses", arguments: arguments, timeout: Self.readTimeout
                     ), let result = PCRResultDecoder.decodeCourses(answer) else {
                         return conclude(.failed("read"))
                     }
@@ -235,12 +266,27 @@ final class PCRPortal {
         }
     }
 
-    /// Every way out without reviews goes through here: an attempt that typed
-    /// the PennKey and got no session counts against the shared failed budget,
-    /// exactly as a `PathPortal` attempt does.
+    /// Every way out without reviews goes through here. Whether the attempt
+    /// counts against the shared failed budget is `CourseReviewFreshness
+    /// .credentialStanding`: only a typed PennKey that ended while still on
+    /// Penn's IdP or Duo does. Once the main frame reached penncoursereview.com
+    /// the PennKey worked, whatever failed later (a stall on Penn Labs' own
+    /// page, a script, a status). A cancelled attempt (`reset()`) reports nothing.
     private func conclude(_ result: Outcome) -> Outcome {
-        if hasSubmittedCredentials, result != .needsStudentSignIn {
-            onCredentialFailed?(Date())
+        guard !Task.isCancelled else { return result }
+        let standing = CourseReviewFreshness.credentialStanding(
+            typed: hasSubmittedCredentials, reachedSite: reachedSite,
+            endedOn: Self.hostKind(of: lastFinishedURL))
+        switch standing {
+        case .failed:
+            if result != .needsStudentSignIn { onCredentialFailed?(Date()) }
+        case .succeeded:
+            if !successReported {
+                successReported = true
+                onCredentialSucceeded?()
+            }
+        case .none:
+            break
         }
         return result
     }
@@ -252,6 +298,7 @@ final class PCRPortal {
         let url = view.url
         log("pcr: at \(url?.host?.lowercased() ?? "(no host)")")
         lastFinishedURL = url
+        if Self.isReadable(url) { reachedSite = true }
         if Self.isPlatform(url) {
             let path = url?.path ?? ""
             if platformSince == nil || platformPath != path {
@@ -405,16 +452,22 @@ final class PCRPortal {
         return view
     }
 
-    private func teardown() {
-        if let view = webView {
-            view.stopLoading()
-            view.navigationDelegate = nil
-        }
-        userContent?.removeScriptMessageHandler(forName: DuoPromptAutoTap.handlerName)
-        userContent?.removeAllUserScripts()
-        userContent = nil
-        navigationDelegate = nil
-        webView = nil
+    /// Tears down the attempt's own view, delegate and content controller, and
+    /// clears the shared references only if they still are those.
+    private func teardown(view: WKWebView, delegate: PCRNavigationDelegate?, content: WKUserContentController?) {
+        view.stopLoading()
+        view.navigationDelegate = nil
+        content?.removeScriptMessageHandler(forName: DuoPromptAutoTap.handlerName)
+        content?.removeAllUserScripts()
+        if webView === view { webView = nil }
+        if let content, userContent === content { userContent = nil }
+        if let delegate, navigationDelegate === delegate { navigationDelegate = nil }
+    }
+
+    /// The current attempt's objects, for `reset()`.
+    private func teardownCurrent() {
+        guard let view = webView else { return }
+        teardown(view: view, delegate: navigationDelegate, content: userContent)
     }
 
     /// Runs one `PCRScripts` body in the page's world and returns the JSON
@@ -422,12 +475,13 @@ final class PCRPortal {
     /// completion-handler form with the result narrowed to `String?` inside the
     /// handler, for the reason `PathPortal.run` gives.
     private func run(
+        _ view: WKWebView,
         _ body: String,
         name: String,
         arguments: [String: Any] = [:],
         timeout: TimeInterval
     ) async -> String? {
-        guard let view = webView else { return nil }
+        guard webView === view else { return nil }
         return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
             let box = PCROneShot(continuation)
             view.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in

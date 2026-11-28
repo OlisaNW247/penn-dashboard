@@ -248,16 +248,21 @@ audit.
   way it signs in to Canvas and Path@Penn, and reads those numbers for the
   courses on your road. It then uploads them to Smooth's server, which keeps
   them per course, with no student id, and shows them to other Penn students
-  using Smooth. Nothing about you goes with them: not your name, your PennKey,
-  your schedule or which courses you are taking. The server counts how many
-  uploads an account makes in a day, to stop abuse, and never which courses.
-  The app never reads or keeps instructor-level ratings or written comments.
-  A sign-in that happens on its own (when you open the degree screen) only
-  happens while Duo remembers this phone, so it cannot send you a Duo push you
-  did not ask for; opening a semester or the "add course" list is your own
-  request, and may sign in the same way you would. Nothing is read or shown in
-  the preview or the demo. The numbers are kept in a file on this phone and
-  deleted when you disconnect Canvas.
+  using Smooth. To ask which ratings Smooth already holds, the app sends
+  Smooth's server the course codes it needs ratings for (from your record and
+  your plan), only those it has no recent saved ratings for, under the
+  anonymous account; the server does not store them with you. Nothing else
+  about you goes with them: not your name, your PennKey, your grades or which
+  semester you take a course. The server counts how many uploads an account
+  makes in a day, to stop abuse, and never which courses. The app never reads
+  or keeps instructor-level ratings or written comments. A sign-in that
+  happens on its own (when you open the degree screen, a semester or the "add
+  course" list) only happens while Duo remembers this phone, so it cannot send
+  you a Duo push you did not ask for; when it cannot sign in, a small line
+  offers "load penn course review ratings", and tapping it is your own request
+  and may sign in the way you would. Nothing is read or shown in the preview
+  or the demo. The numbers are kept in a file on this phone and deleted when
+  you disconnect Canvas.
 - **How to remove it:** disconnect Canvas. That deletes the audit file, your
   plan, your what-if choices and the saved course ratings from this phone and
   closes Penn's page.

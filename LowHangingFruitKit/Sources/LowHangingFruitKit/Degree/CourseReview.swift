@@ -229,18 +229,25 @@ public enum PCRCode {
 public enum CourseReviewIndex {
     public static func build(_ reviews: [CourseReview]) -> [String: CourseReview] {
         var index: [String: CourseReview] = [:]
-        // Aliases first, so a canonical code always wins a clash.
+        // Aliases first, so a canonical code always wins a clash; but a real
+        // review always beats a tombstone for the same key, whichever way the
+        // key was reached (a poisoned or stale "nothing known" never hides one).
         for review in reviews {
             for name in review.aliases + [review.requested] {
                 guard let pcr = PCRCode.pcr(name) else { continue }
                 let key = PCRCode.catalog(pcr)
-                if index[key] == nil { index[key] = review }
+                if let held = index[key] {
+                    if held.missing && !review.missing { index[key] = review }
+                } else {
+                    index[key] = review
+                }
             }
         }
         for review in reviews {
-            if let pcr = PCRCode.pcr(review.code) {
-                index[PCRCode.catalog(pcr)] = review
-            }
+            guard let pcr = PCRCode.pcr(review.code) else { continue }
+            let key = PCRCode.catalog(pcr)
+            if let held = index[key], review.missing, !held.missing { continue }
+            index[key] = review
         }
         return index
     }
@@ -248,5 +255,55 @@ public enum CourseReviewIndex {
     public static func review(for catalogCode: String, in index: [String: CourseReview]) -> CourseReview? {
         guard let pcr = PCRCode.pcr(catalogCode) else { return nil }
         return index[PCRCode.catalog(pcr)]
+    }
+}
+
+/// When a kept row is still good enough not to ask about its code again.
+public enum CourseReviewFreshness {
+    /// A row with numbers; the server's own staleness (45 days).
+    public static let dataTTL: TimeInterval = 45 * 24 * 60 * 60
+    /// A "nothing known" marker goes stale sooner (7 days), so a poisoned or
+    /// mistaken one is not kept for a month and a half.
+    public static let tombstoneTTL: TimeInterval = 7 * 24 * 60 * 60
+    /// A code the portal was asked for is not asked for again this soon,
+    /// whether it was read, unknown or answered with an error status.
+    public static let retryAfter: TimeInterval = 6 * 60 * 60
+
+    public static func isFresh(_ review: CourseReview, now: Date) -> Bool {
+        guard let at = review.fetchedAt else { return false }
+        let age = now.timeIntervalSince(at)
+        if age < 0 { return true }
+        return age <= (review.missing ? tombstoneTTL : dataTTL)
+    }
+
+    /// The codes ("CIS-1200") the phone has no fresh row for, in order. Only
+    /// these are sent to the server's `get`: a run with everything cached
+    /// makes no request.
+    public static func codesToAsk(_ codes: [String], index: [String: CourseReview], now: Date) -> [String] {
+        codes.filter { code in
+            guard let held = CourseReviewIndex.review(for: code, in: index) else { return true }
+            return !isFresh(held, now: now)
+        }
+    }
+
+    /// `wanted` without the codes tried within `retryAfter` (`lastTried`).
+    public static func readable(_ wanted: [String], lastTried: [String: Date], now: Date) -> [String] {
+        wanted.filter { code in
+            guard let at = lastTried[code] else { return true }
+            return now.timeIntervalSince(at) >= retryAfter || now < at
+        }
+    }
+
+    /// The portal's one decision about a failed PennKey submission, as a pure
+    /// rule: only an attempt that typed the PennKey and ended while still on
+    /// Penn's IdP or Duo counts against the shared budget; one that got back
+    /// to Penn Course Review proved the PennKey, whatever failed after.
+    public enum Standing: Sendable, Equatable { case none, failed, succeeded }
+    public enum HostKind: Sendable, Equatable { case other, penn, platform, site }
+
+    public static func credentialStanding(typed: Bool, reachedSite: Bool, endedOn: HostKind) -> Standing {
+        guard typed else { return .none }
+        if reachedSite { return .succeeded }
+        return endedOn == .penn ? .failed : .none
     }
 }

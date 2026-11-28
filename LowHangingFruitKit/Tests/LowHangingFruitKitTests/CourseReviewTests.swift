@@ -56,6 +56,78 @@ struct CourseReviewTests {
         #expect(CourseReviewIndex.review(for: "CIS 1210", in: built)?.code == "CIS-1210")
     }
 
+    @Test("a real review beats a tombstone for the same key, by code or by alias, in either order")
+    func realBeatsTombstone() {
+        let real = Self.review("CIS-1200", work: 2.7, aliases: ["CIS-120"])
+        let tomb = CourseReview.missingMarker(requested: "CIS-120")
+        for order in [[real, tomb], [tomb, real]] {
+            let built = CourseReviewIndex.build(order)
+            #expect(CourseReviewIndex.review(for: "CIS 120", in: built)?.missing == false)
+            #expect(CourseReviewIndex.review(for: "CIS 1200", in: built)?.missing == false)
+        }
+        // A tombstone whose canonical code is a real review's alias does not hide it either.
+        let aliasHolder = Self.review("CIS-1210", work: 1.0, aliases: ["ESE-1210"])
+        let tombOnAlias = CourseReview.missingMarker(requested: "ESE-1210")
+        for order in [[aliasHolder, tombOnAlias], [tombOnAlias, aliasHolder]] {
+            let built = CourseReviewIndex.build(order)
+            #expect(CourseReviewIndex.review(for: "ESE 1210", in: built)?.missing == false)
+        }
+    }
+
+    @Test("freshness: data 45 days, a tombstone 7, nothing without a date")
+    func freshness() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+        var data = Self.review("CIS-1200", work: 2)
+        data.fetchedAt = now.addingTimeInterval(-44 * day)
+        #expect(CourseReviewFreshness.isFresh(data, now: now))
+        data.fetchedAt = now.addingTimeInterval(-46 * day)
+        #expect(!CourseReviewFreshness.isFresh(data, now: now))
+        var tomb = CourseReview.missingMarker(requested: "CIS-9999")
+        tomb.fetchedAt = now.addingTimeInterval(-6 * day)
+        #expect(CourseReviewFreshness.isFresh(tomb, now: now))
+        tomb.fetchedAt = now.addingTimeInterval(-8 * day)
+        #expect(!CourseReviewFreshness.isFresh(tomb, now: now))
+        #expect(!CourseReviewFreshness.isFresh(Self.review("CIS-1200"), now: now))
+    }
+
+    @Test("only codes with no fresh kept row are asked about; all cached asks nothing")
+    func codesToAsk() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var fresh = Self.review("CIS-1200", work: 2)
+        fresh.fetchedAt = now.addingTimeInterval(-86_400)
+        var stale = Self.review("CIS-1210", work: 2)
+        stale.fetchedAt = now.addingTimeInterval(-60 * 86_400)
+        let index = CourseReviewIndex.build([fresh, stale])
+        #expect(CourseReviewFreshness.codesToAsk(["CIS-1200", "CIS-1210", "MATH-2400"], index: index, now: now)
+                == ["CIS-1210", "MATH-2400"])
+        #expect(CourseReviewFreshness.codesToAsk(["CIS-1200"], index: index, now: now).isEmpty)
+    }
+
+    @Test("a code tried within six hours is not read again")
+    func readable() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let tried = ["CIS-1200": now.addingTimeInterval(-3 * 3600), "CIS-1210": now.addingTimeInterval(-7 * 3600)]
+        #expect(CourseReviewFreshness.readable(["CIS-1200", "CIS-1210", "MATH-2400"], lastTried: tried, now: now)
+                == ["CIS-1210", "MATH-2400"])
+    }
+
+    @Test("a failed PennKey submission counts only when typed and still on Penn's sign-in")
+    func credentialStanding() {
+        typealias F = CourseReviewFreshness
+        let kinds: [F.HostKind] = [.other, .penn, .platform, .site]
+        for kind in kinds {
+            #expect(F.credentialStanding(typed: false, reachedSite: false, endedOn: kind) == .none)
+            #expect(F.credentialStanding(typed: false, reachedSite: true, endedOn: kind) == .none)
+            // Reaching the site after typing proves the PennKey, wherever it ended.
+            #expect(F.credentialStanding(typed: true, reachedSite: true, endedOn: kind) == .succeeded)
+        }
+        #expect(F.credentialStanding(typed: true, reachedSite: false, endedOn: .penn) == .failed)
+        #expect(F.credentialStanding(typed: true, reachedSite: false, endedOn: .platform) == .none)
+        #expect(F.credentialStanding(typed: true, reachedSite: false, endedOn: .other) == .none)
+        #expect(F.credentialStanding(typed: true, reachedSite: false, endedOn: .site) == .none)
+    }
+
     // MARK: decoder
 
     private static let sample = """

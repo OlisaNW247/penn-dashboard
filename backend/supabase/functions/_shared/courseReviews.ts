@@ -194,6 +194,8 @@ export function rowToWire(r: ReviewRow) {
 }
 
 export const STALE_AFTER_MS = 45 * 24 * 60 * 60 * 1000;
+/** A "nothing known" row goes stale sooner, so a mistaken one is not kept for 45 days. */
+export const TOMBSTONE_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_WANTED = 15;
 export const MAX_GET_CODES = 150;
 export const MAX_PUT_REVIEWS = 15;
@@ -225,13 +227,31 @@ export function mergeUpload(existing: ReviewRow | null, up: ReviewUpload, now: D
   };
 }
 
+/** Whether a stored row is past its time: data after 45 days, a tombstone after 7. */
+export function isStale(row: ReviewRow, now: Date): boolean {
+  const limit = row.missing ? TOMBSTONE_STALE_AFTER_MS : STALE_AFTER_MS;
+  return now.getTime() - new Date(row.fetched_at).getTime() > limit;
+}
+
+/**
+ * Whether an upload must be refused because the stored row is better than
+ * anything the upload could add. Data only fills a missing or stale row: a
+ * non-missing upload never overwrites a data row fresher than 45 days, and a
+ * tombstone never replaces a data row at all. This is what stops one phone
+ * from rewriting numbers every classmate is shown.
+ */
+export function shouldKeepExisting(existing: ReviewRow | null, up: ReviewUpload, now: Date): boolean {
+  if (!existing || existing.missing) return false;
+  if (up.missing) return true;
+  return !isStale(existing, now);
+}
+
 /** The requested codes with no row or a stale one, in request order, at most 15. */
 export function wantedCodes(codes: string[], rows: ReviewRow[], now: Date): string[] {
   const out: string[] = [];
   for (const code of codes) {
     const row = rows.find((r) => rowMatches(r, code));
-    const stale = !row || now.getTime() - new Date(row.fetched_at).getTime() > STALE_AFTER_MS;
-    if (stale) out.push(code);
+    if (!row || isStale(row, now)) out.push(code);
     if (out.length >= MAX_WANTED) break;
   }
   return out;

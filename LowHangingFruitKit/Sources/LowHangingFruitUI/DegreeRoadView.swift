@@ -42,7 +42,7 @@ struct DegreeRoadView: View {
             headline(road)
             whatIfBanner
             bars
-            roadList(road, workLines: state.courseReviewWorkLines())
+            roadList(road, workLines: state.courseReviewWorkLinesByTerm)
         }
     }
 

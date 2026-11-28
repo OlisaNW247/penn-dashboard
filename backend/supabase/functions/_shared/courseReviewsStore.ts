@@ -1,12 +1,12 @@
 // The database access for `course-reviews`, behind a small interface so the
 // handler is tested against memory (the `sweeperWake.ts` split).
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.115.0";
-import { mergeUpload, type ReviewRow, type ReviewUpload, rowMatches } from "./courseReviews.ts";
+import { mergeUpload, type ReviewRow, type ReviewUpload, rowMatches, shouldKeepExisting } from "./courseReviews.ts";
 
 export interface CourseReviewStore {
   /** Rows whose code or aliases match any of `codes` (valid, normalized codes). */
   findByCodes(codes: string[]): Promise<ReviewRow[]>;
-  /** Upserts by canonical code, merging aliases and counting the upload. A tombstone never replaces real data. */
+  /** Upserts by canonical code, merging aliases and counting the upload. Data only fills a missing or stale row (`shouldKeepExisting`). */
   upsert(up: ReviewUpload, now: Date): Promise<"stored" | "kept">;
   /** Adds `by` to the user's count for `day` (YYYY-MM-DD) and answers the new total. */
   bumpUploads(userId: string, day: string, by: number): Promise<number>;
@@ -20,7 +20,7 @@ export class MemoryCourseReviewStore implements CourseReviewStore {
   }
   upsert(up: ReviewUpload, now: Date): Promise<"stored" | "kept"> {
     const existing = this.rows.get(up.code) ?? null;
-    if (up.missing && existing && !existing.missing) return Promise.resolve("kept");
+    if (shouldKeepExisting(existing, up, now)) return Promise.resolve("kept");
     this.rows.set(up.code, mergeUpload(existing, up, now));
     return Promise.resolve("stored");
   }
@@ -52,7 +52,7 @@ export class PostgrestCourseReviewStore implements CourseReviewStore {
     const { data, error } = await this.client.from("course_reviews").select("*").eq("code", up.code).maybeSingle();
     if (error) throw error;
     const existing = (data ?? null) as ReviewRow | null;
-    if (up.missing && existing && !existing.missing) return "kept";
+    if (shouldKeepExisting(existing, up, now)) return "kept";
     const { error: writeError } = await this.client.from("course_reviews").upsert(mergeUpload(existing, up, now), { onConflict: "code" });
     if (writeError) throw writeError;
     return "stored";
