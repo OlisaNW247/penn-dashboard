@@ -1104,6 +1104,28 @@ Keep this current. It is the fastest way for a new session to know what exists.
     the tabs, the degree chips, the overall rings and bar, the sideways
     table and "full view" (`DegreePlanView` and `DegreeSemesterTable`
     remain in the tree, unreferenced by the screen).
+  - **The foot of the stairs, built** (2026-11-28, `design/selaron-entry`,
+    at Olisa's "build this based off what you would recommend so I can test
+    it out on my phone"; spec `docs/selaron-entry/BUILD_SPEC.md`; 4844/503
+    green and the unsigned iOS build green; installed on Olisa's iPhone 17 the
+    same day, **not yet looked at**). Under the list in todo and all (not
+    prev), a `DegreeStairFootView`: a lemon-led tiled step with "degree", the
+    semesters left and "would finish spring 2029" (`StairFoot`, Kit, pure;
+    the headline is computed in a `.task` keyed on the plan, never in
+    `body`). Under "go enjoy life" it is the quiet form (tiles and "spring
+    2029 ↑") fading up 0.8 s after the celebration; none while loading, after
+    a failed sync or while "checking canvas…" shows. A tap sets
+    `AppState.pendingStairEntry` and pushes `.degree` with animations off; the
+    degree screen plays `StairMomentOverlay` (680 ms the first time each term,
+    `stairMomentFullTermV1`; 320 ms after; a 180 ms cross-fade under Reduce
+    Motion, with a still tile band on the road; nothing under VoiceOver). Any
+    tap ends it, and an 800 ms watchdog ends it whatever the animation does.
+    The steps lie down onto the road rows through `StairStopAnchorKey`. The
+    credit "stairs after jorge selarón, rio ›" sits under Penn's footer link
+    and opens `SelaronCreditSheet`. Profile's degree row opens plainly.
+    DEBUG: `-LHFStairMomentAlwaysFull`. Unseen: the timing on a phone, whether
+    the tiles land on the rows, whether the no-animation push really drops
+    the slide, the foot's pin to the bottom with the empty states.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a
@@ -3343,6 +3365,8 @@ Chromium, not by `npm test`.
 Plus 9 for the worker's collection run (throttle, back-offs, persistence
 on a stop, follow-up calls). `node --test` takes
 a quoted glob (`"test/*.test.js"`), not a directory, on node 22.
+
+**Current on `design/selaron-entry` (2026-11-28, the foot of the stairs): 4844 tests / 503 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (38 s), and the unsigned iOS Debug build succeeded.** +13 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests`. Nothing removed.
 
 **Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
 501 suites, all green, `swift test --no-parallel` on the GitHub macOS runner
@@ -6596,7 +6620,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
-| `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, design only, pushed for review, no PR.** The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed"). No Swift. Merge only the docs, and only after Olisa picks an option. |
+| `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, pushed, no PR.** Design first, then built the same day at Olisa's word (option c, the foot of the stairs; What the app does → Degree). Merge into `degree-progress` only after he has tried it on his phone. The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed").  |
 | `degree-progress` | **Where degree work continues (2026-11-12 onward).** Cut from `v12` `4aadc3c` at Olisa's ask: "keep v12 for the ambassador mode and work further on this in another branch". It differs from `v12` in one constant (`FeatureFlags.degreeProgress = true`), the "switched off" line removed from `docs/PRIVACY.md` and `docs/site/privacy.html`, its own name added to the `tests` workflow's push branches, and these notes. Everything else, ambassador mode included, was `v12`'s as of that commit. **On 2026-11-26 `v13` (`1c5c4f6`) was merged in** (`git merge origin/v13`: four files conflicted, `tests.yml`, `project.yml` and the two notes files; `AppState.swift` and `FeatureFlags.swift` merged without a marker and were read; the build number became 21), so it now carries the 3.5.0 (21) look and features with degree progress on. Later ambassador work lands on `v12` and has to be merged in here from time to time (`git merge origin/v12`; expect the flag, the privacy line and these notes to be the conflicts, and keep this branch's side of all three). Merging this branch back into the line switches degree progress on there, so do that only when Olisa says the feature is ready. Build it onto a phone with `git checkout degree-progress && git pull && bash scripts/build-to-phone.sh`. |
 | `v13` | **The line after 3.5.0 (21), from 2026-11-24.** Cut from `v11` `141ac20` (the 3.5.0 (21) archive commit `0615d3a` plus two docs commits). Carries the McGraw Hill reader's groundwork ported from `feature/mcgraw-hill-reader` (no Sweeper exemption: the buzz-only rule covers Connect), the Chrome extension's 0.1.3 and 0.1.4 fixes and the harness from `v8` (`v8`'s four commits not in `v11`), and the five deferred 3.5.0 test-pass findings fixed (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` → Closed on `v13`). Green on the runner 4536 / 479 at `a9384e4`, iOS build green, never on a phone. Not stamped: the version is chosen at release. Olisa works it from his own Mac. |
 | `feature/mcgraw-hill-reader` | 2026-11-02, off `v8`, draft PR #20 into `v8`; superseded by `v13`, which carries its code. Do not merge it. |

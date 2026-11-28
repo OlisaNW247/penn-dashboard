@@ -251,6 +251,12 @@ struct DegreeProgressView: View {
     @State private var showAdvisor = false
     @State private var showAdvisorQuestions = false
     @State private var roadSheet: DegreeRoadSheetTarget?
+    @State private var showCredit = false
+    /// The moment playing over the road, and the looks of its steps. Set once
+    /// in `onAppear` from the dashboard's hand-off; nil on every other way in.
+    @State private var moment: StairMomentVariant?
+    @State private var momentLooks: [StairLook] = StairLook.stripDefault
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var descriptions: [String: String] { state.degreeDescriptions }
 
@@ -261,6 +267,13 @@ struct DegreeProgressView: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    // Reduce Motion gets no moment, so the tiles are here as a
+                    // still band instead.
+                    if reduceMotion {
+                        StairTilesView(layout: .band)
+                            .frame(height: 6)
+                            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                    }
                     if hasAudit {
                         DegreeRoadView(
                             openChat: { showAdvisor = true },
@@ -299,6 +312,28 @@ struct DegreeProgressView: View {
         .onAppear {
             state.loadDegreePlanIfNeeded()
             Task { await state.refreshDegreeAudit(force: false) }
+            startMomentIfAsked()
+        }
+        .overlayPreferenceValue(StairStopAnchorKey.self) { anchors in
+            GeometryReader { geo in
+                if let variant = moment {
+                    StairMomentOverlay(
+                        variant: variant, looks: momentLooks,
+                        rects: anchors.mapValues { geo[$0] }, onFinish: { moment = nil })
+                } else if state.pendingStairEntry {
+                    // The push has no animation, so the first frame would be
+                    // the bare road before `onAppear` starts the moment. A
+                    // paper cover holds that one frame; the moment's own
+                    // ground takes over from it.
+                    Color.smoothPaper.ignoresSafeArea()
+                }
+            }
+        }
+        .sheet(isPresented: $showCredit) {
+            SelaronCreditSheet()
+#if os(iOS)
+                .presentationDetents([.medium])
+#endif
         }
         .task { await state.ensureAllDegreeAudits() }
         .onChange(of: state.degreeAdvisorPendingPrompt) { _, prompt in
@@ -428,11 +463,51 @@ struct DegreeProgressView: View {
     }
 
     private var footer: some View {
-        Link("path@penn's reading · official audit ↗", destination: PathPage.officialAuditURL)
-            .font(.lhfSans(13))
-            .foregroundStyle(Color.smoothTealInk)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 8)
+        VStack(spacing: 6) {
+            Link("path@penn's reading · official audit ↗", destination: PathPage.officialAuditURL)
+                .font(.lhfSans(13))
+                .foregroundStyle(Color.smoothTealInk)
+            Button { showCredit = true } label: {
+                Text("stairs after jorge selarón, rio ›")
+                    .font(.lhfSans(12))
+                    .foregroundStyle(Color.smoothMuted)
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+
+    /// Plays the moment when the dashboard's foot asked for it. Read once and
+    /// cleared, so Profile's row and a later return to this screen are plain.
+    /// The stair's step count is the number of done and term stops on the
+    /// road (3 to 9; 6 with no audit yet), counted here and never in `body`.
+    private func startMomentIfAsked() {
+        guard state.pendingStairEntry else { return }
+        state.pendingStairEntry = false
+        let defaults = UserDefaults.lhf
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        var chosen = StairMomentPlan.variant(
+            voiceOver: StairVoiceOver.isRunning, reduceMotion: reduceMotion,
+            lastFullTermKey: defaults.string(forKey: StairMomentKeys.fullTerm),
+            now: Date(), calendar: calendar)
+#if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-LHFStairMomentAlwaysFull"), chosen != .none {
+            chosen = .full
+        }
+#endif
+        guard chosen != .none else { return }
+        if chosen == .full {
+            defaults.set(StairMomentPlan.termKey(for: Date(), calendar: calendar), forKey: StairMomentKeys.fullTerm)
+        }
+        var looks = hasAudit ? StairLook.looks(for: state.degreeRoad) : StairLook.stripDefault
+        if hasAudit {
+            while looks.count < 3 { looks.append(.planned) }
+            if looks.count > 9 { looks = Array(looks.prefix(9)) }
+        }
+        momentLooks = looks
+        moment = chosen
     }
 }
 

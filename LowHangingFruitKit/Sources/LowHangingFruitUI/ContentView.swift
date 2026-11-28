@@ -79,6 +79,13 @@ struct ContentView: View {
     /// The pushed pages behind the header actions. A path rather than separate
     /// booleans keeps the screenshot seams deterministic.
     @State private var path: [DashRoute] = []
+    /// The degree road's one-line read for the foot of the stairs, computed in
+    /// `.task` and never in `body`: the road reads the audits and the plan, and
+    /// a computation like that in `body` is the freeze of 2026-10-20 again.
+    @State private var stairHeadline: DegreeRoadHeadline?
+    /// The scroll view's visible height, so a short list leaves the foot at the
+    /// bottom of the screen.
+    @State private var scrollHeight: CGFloat = 0
 
     /// Where the header's buttons lead. They push onto the dashboard's own
     /// stack, so Profile and Grades are full screens with a back button rather
@@ -217,11 +224,22 @@ struct ContentView: View {
                     // home indicator once scrolled to the end.
                     ScrollView {
                         listContent
+                            // Short lists leave the foot at the bottom of the
+                            // visible area: the list's top 8 and bottom 112
+                            // padding come off the scroll view's height.
+                            .frame(minHeight: max(0, scrollHeight - 120), alignment: .top)
                             .padding(.horizontal, 20)
                             .padding(.top, 8)
                             .padding(.bottom, 112)
                             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.items)
                     }
+                    .background {
+                        GeometryReader { geo in
+                            Color.clear.preference(key: StairScrollHeightKey.self, value: geo.size.height)
+                        }
+                    }
+                    .onPreferenceChange(StairScrollHeightKey.self) { scrollHeight = $0 }
+                    .task(id: state.degreePlan) { await refreshStairHeadline() }
                     .ignoresSafeArea(edges: .bottom)
                 }
 
@@ -1339,8 +1357,18 @@ struct ContentView: View {
     @ViewBuilder
     private var listContent: some View {
         switch filter {
-        case .thisWeek: timeline(sections: filteredByClass(vm.todoSections()), showsTodoEmptyState: true)
-        case .all:      timeline(sections: filteredByClass(vm.allSections()))
+        case .thisWeek:
+            let sections = filteredByClass(vm.todoSections())
+            VStack(spacing: 0) {
+                timeline(sections: sections, showsTodoEmptyState: true)
+                stairFoot(tab: .todo, sectionsEmpty: sections.isEmpty)
+            }
+        case .all:
+            let sections = filteredByClass(vm.allSections())
+            VStack(spacing: 0) {
+                timeline(sections: sections)
+                stairFoot(tab: .all, sectionsEmpty: sections.isEmpty)
+            }
         case .done:
             DoneView(
                 sections: filteredByClass(vm.doneSections()),
@@ -1353,6 +1381,44 @@ struct ContentView: View {
                 }
             )
         }
+    }
+
+    // MARK: Foot of the stairs
+
+    /// The foot under the list, placed by the Kit's rule. It sits after the
+    /// timeline, never inside it, so the cards and the empty states are
+    /// untouched; the spacer holds it at the bottom of a short page.
+    @ViewBuilder
+    private func stairFoot(tab: StairFoot.Tab, sectionsEmpty: Bool) -> some View {
+        let placement = StairFoot.placement(
+            featureAvailable: state.degreeFeatureAvailable, tab: tab,
+            sectionsEmpty: sectionsEmpty, status: emptyStateStatus.stairStatus,
+            awaitingCanvasCheck: !state.awaitingCanvasCheck.isEmpty)
+        if placement != .none {
+            Spacer(minLength: 16)
+            DegreeStairFootView(placement: placement, headline: stairHeadline, open: openDegreeFromFoot)
+                .padding(.top, 4)
+        }
+    }
+
+    /// The tap: hand the moment to the degree screen and push without an
+    /// animation (the overlay is the transition). Under VoiceOver it is an
+    /// ordinary animated push with no moment.
+    private func openDegreeFromFoot() {
+        if StairVoiceOver.isRunning {
+            path.append(.degree)
+            return
+        }
+        state.pendingStairEntry = true
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { path.append(.degree) }
+    }
+
+    private func refreshStairHeadline() async {
+        guard state.degreeFeatureAvailable else { stairHeadline = nil; return }
+        state.loadDegreePlanIfNeeded()
+        stairHeadline = state.degreeRoad.headline
     }
 
     // MARK: Class filter
@@ -1403,6 +1469,15 @@ struct ContentView: View {
         case loading
         case error(String)
         case caughtUp
+
+        /// The Kit's name for it, so the foot's rule stays pure.
+        var stairStatus: StairFoot.Status {
+            switch self {
+            case .loading: return .loading
+            case .error: return .error
+            case .caughtUp: return .caughtUp
+            }
+        }
     }
 
     /// Only meaningful when the visible tab has no sections. Uses the whole
@@ -2070,3 +2145,9 @@ private struct EmptyStateConfettiPiece: View {
         .frame(width: 430, height: 880)
 }
 #endif
+
+
+private struct StairScrollHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}

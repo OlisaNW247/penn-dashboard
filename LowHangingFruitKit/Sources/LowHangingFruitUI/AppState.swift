@@ -593,6 +593,11 @@ final class AppState: ObservableObject {
     /// directory under the test runner is distinct from the audit's for the
     /// same reason as above.
     @Published var degreePlan: DegreePlan = .empty
+    /// Set by the dashboard's foot of the stairs just before it pushes the
+    /// degree screen, read once and cleared by that screen on appear. Memory
+    /// only and not published: it is a one-shot hand-off, and Profile's row
+    /// never sets it, which is what makes that way in plain.
+    var pendingStairEntry = false
     var degreePlanStore: DegreePlanStore = SharedDefaults.isTestRunner
         ? DegreePlanStore(directory: FileManager.default.temporaryDirectory
             .appendingPathComponent("degree-plan-\(UUID().uuidString)", isDirectory: true))

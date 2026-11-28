@@ -535,14 +535,13 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
-- **Degree mode's way in, after the Selarón stairs** (2026-11-28,
-  `design/selaron-entry`, design only). Waiting on Olisa: pick (a) a
-  bottom-left stair button, (b) a right-edge or header swipe, or (c) the
-  recommended "foot of the stairs" under the last card, and answer the open
-  questions in `docs/selaron-entry/README.md` (first vs repeat length, prev,
-  the credit's link, a Brazilian reader for the Portuguese, the pull past
-  the end). Then write the build spec (files, the overscroll or ownership
-  rule as a pure function, tests, timing) and build on `degree-progress`.
+- **Degree mode's way in, the foot of the stairs** (2026-11-28,
+  `design/selaron-entry`; built at Olisa's word, on his phone, not yet looked
+  at). Next: his read on the phone (the moment's timing and whether the tiles
+  land on the road's rows, the no-animation push, the foot under "go enjoy
+  life"), then merge into `degree-progress`. Still open from
+  `docs/selaron-entry/README.md`: the Portuguese credit (needs a native
+  reader), and whether a pull past the end of the list is wanted.
 
 - **3.5.0 test pass leftovers** (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` →
   Decisions, 2026-11-22). Deferred from the release night, none blocking:
