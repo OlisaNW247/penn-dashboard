@@ -7,7 +7,7 @@ start and updates both before it ends** (`CLAUDE.md` → "Start here" has the
 table of what goes where). When an item lands, move it to **Done recently**
 with its date and commit, rather than deleting it.
 
-Last updated 2026-11-22 on `claude/onboarding-work-f6b7f1` (the overdue swipe lesson). Before that, 2026-11-22 on `claude/ambassador-header` (`origin/v12` merged in: the anonymous per-school install count, `FeatureFlags.installCount`). Before that, 2026-11-22 on `claude/ambassador-header` (the side sessions merged: the Sweeper and sign-in test pass, the release review, the onboarding pass, ambassador mode cut to four tasks). Before that, 2026-11-21 on `claude/onboarding-work-f6b7f1` and `claude/ambassador-work-c14201`. Before that, 2026-11-17 on `claude/v12-isolate-ab8b22` (the agent connection switched off for 3.5.0; it stays on `v11`). Before that, 2026-11-12 on `v11` (`origin/v12` merged in: ambassador mode ships in 3.5.0 (21), degree progress stays off). Before that, 2026-11-12 on `v12` (degree: weekly reads, the full view, Wharton concentrations; the Now entry). Before that, 2026-11-10 on `v12` (degree progress rewritten against the real Path@Penn). Before that, 2026-11-05 on `v10` (composed-day Phases 1-3 built; the
+Last updated 2026-11-28 on `design/selaron-entry` (the Selarón stairs way into degree mode, proposed). Before that, 2026-11-22 on `claude/onboarding-work-f6b7f1` (the overdue swipe lesson). Before that, 2026-11-22 on `claude/ambassador-header` (`origin/v12` merged in: the anonymous per-school install count, `FeatureFlags.installCount`). Before that, 2026-11-22 on `claude/ambassador-header` (the side sessions merged: the Sweeper and sign-in test pass, the release review, the onboarding pass, ambassador mode cut to four tasks). Before that, 2026-11-21 on `claude/onboarding-work-f6b7f1` and `claude/ambassador-work-c14201`. Before that, 2026-11-17 on `claude/v12-isolate-ab8b22` (the agent connection switched off for 3.5.0; it stays on `v11`). Before that, 2026-11-12 on `v11` (`origin/v12` merged in: ambassador mode ships in 3.5.0 (21), degree progress stays off). Before that, 2026-11-12 on `v12` (degree: weekly reads, the full view, Wharton concentrations; the Now entry). Before that, 2026-11-10 on `v12` (degree progress rewritten against the real Path@Penn). Before that, 2026-11-05 on `v10` (composed-day Phases 1-3 built; the
 backend half went live 2026-11-05 01:20-01:45 UTC, the evening of 2026-11-04
 US Eastern). Before that, 2026-10-28 on `release/3.4.0` (the 3.4.0 release,
 renamed from 3.3.1 that afternoon when PR #16 was folded in). Before
@@ -534,6 +534,15 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   build is actually downloadable.
 
 ## Next: features
+
+- **Degree mode's way in, after the Selarón stairs** (2026-11-28,
+  `design/selaron-entry`, design only). Waiting on Olisa: pick (a) a
+  bottom-left stair button, (b) a right-edge or header swipe, or (c) the
+  recommended "foot of the stairs" under the last card, and answer the open
+  questions in `docs/selaron-entry/README.md` (first vs repeat length, prev,
+  the credit's link, a Brazilian reader for the Portuguese, the pull past
+  the end). Then write the build spec (files, the overscroll or ownership
+  rule as a pure function, tests, timing) and build on `degree-progress`.
 
 - **3.5.0 test pass leftovers** (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` →
   Decisions, 2026-11-22). Deferred from the release night, none blocking:

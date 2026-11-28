@@ -1,0 +1,576 @@
+<title>Selarón Entry</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: one long design sheet. Each option is a strip of phone frames read left to right (before, gesture, moment, landing), stacking at phone width. */
+:root {
+  /* the page (paper ground, same family as Smooth's) */
+  --page: #FBF8F2; --sheet: #FFFFFF; --ink: #1B1714; --muted: #7C7060; --rule: #E4D8BE;
+  /* Smooth tokens (RedesignTokens.swift), light */
+  --s-paper: #FFFFFF; --s-surface: #F2E5C9; --s-rule: #D9C9A6; --s-ink: #1B1714; --s-muted: #7C7060;
+  --tomato: #F07256; --marigold: #F7A844; --lemon: #F5D353; --teal: #40B3A5; --cobalt: #699AE7; --grape: #AF85F0;
+  --tomato-ink: #B63B23; --teal-ink: #176D65; --cobalt-ink: #345EA8; --grape-ink: #7044A6; --marigold-ink: #985700;
+  /* where Selarón's colours meet Smooth's: his red is tomato ink; the flag's green, yellow, blue are teal, lemon, cobalt */
+  --sel-red: #B63B23; --grout: #F8F1E5;
+  --display: "Satoshi", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --title: "Familjen Grotesk", "Inter", system-ui, sans-serif;
+  --mono: "Space Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page: #0B1020; --sheet: #121830; --ink: #F8F1E5; --muted: #AEB8CF; --rule: #2A3352; color-scheme: dark;
+} }
+:root[data-theme="dark"] { --page: #0B1020; --sheet: #121830; --ink: #F8F1E5; --muted: #AEB8CF; --rule: #2A3352; color-scheme: dark; }
+
+body { background: var(--page); color: var(--ink); font: 15px/1.55 var(--body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--title); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.05; font-weight: 700; }
+h2 { font-size: 28px; font-weight: 700; }
+h3 { font-size: 17px; font-weight: 650; }
+p { margin: 0; max-width: 66ch; }
+.kicker { font: 700 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 17px; color: var(--ink); }
+.muted { color: var(--muted); }
+section { display: grid; gap: 20px; }
+.hero { display: grid; gap: 18px; }
+.hero-band { height: 34px; border-radius: 6px; overflow: hidden; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls button, .seg button { font: 600 13px var(--body); border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); padding: 7px 13px; border-radius: 999px; cursor: pointer; }
+.controls button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+.seg { display: inline-flex; gap: 4px; }
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 980px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .strip { grid-template-columns: minmax(0, 1fr); } }
+.frame { display: grid; gap: 8px; justify-items: center; min-width: 0; }
+.frame figcaption { font: 12px/1.4 var(--body); color: var(--muted); text-align: center; max-width: 250px; }
+.frame figcaption b { color: var(--ink); font-weight: 600; }
+figure { margin: 0; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; }
+.notes div { min-width: 0; }
+.notes h3 { margin-bottom: 4px; font-size: 14px; }
+.notes p, .notes li { font-size: 14px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 22px; display: grid; gap: 12px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; min-width: 560px; width: 100%; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.sw { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.sw i { width: 38px; height: 38px; border-radius: 6px; display: block; border: 1px solid var(--rule); }
+.motifs { display: flex; flex-wrap: wrap; gap: 10px; }
+.motifs canvas { width: 54px; height: 54px; border-radius: 4px; }
+.player { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 760px) { .player { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.scrub { display: grid; gap: 10px; min-width: 0; width: 100%; }
+.scrub input[type=range] { width: 100%; }
+.tl { position: relative; height: 26px; border-radius: 6px; background: var(--rule); overflow: hidden; font: 10px var(--mono); }
+.tl span { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; color: #1B1714; white-space: nowrap; overflow: hidden; }
+.reco { border-left: 4px solid var(--sel-red); padding-left: 18px; display: grid; gap: 10px; }
+ol.q { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 75ch; }
+
+/* ---------- phone ---------- */
+.phone { width: 250px; height: 534px; border-radius: 38px; border: 7px solid #1B1714; background: #1B1714; position: relative; overflow: hidden; box-shadow: 0 14px 40px rgba(27,23,20,.14); flex: none; }
+.phone.big { width: 300px; height: 640px; border-radius: 44px; }
+.screen { position: absolute; inset: 0; border-radius: 31px; overflow: hidden; background: var(--p-paper); color: var(--p-ink); font-family: var(--body);
+  --p-paper: #FFFFFF; --p-surface: #F2E5C9; --p-rule: #D9C9A6; --p-ink: #1B1714; --p-muted: #7C7060; --p-card: #FFFFFF; --p-cardline: #EADFC7; --p-red: #B63B23; --p-grout: #F8F1E5; }
+.phone.big .screen { border-radius: 37px; }
+.screen.dark { --p-paper: #0B1020; --p-surface: #171D31; --p-rule: #303A59; --p-ink: #F8F1E5; --p-muted: #AEB8CF; --p-card: #121830; --p-cardline: #252E4A; --p-red: #E0573C; --p-grout: #0B1020; }
+.scale { position: absolute; left: 0; top: 0; width: 300px; height: 640px; transform-origin: 0 0; }
+.phone:not(.big) .scale { transform: scale(0.8133); }
+.island { position: absolute; top: 9px; left: 50%; width: 92px; height: 27px; margin-left: -46px; border-radius: 99px; background: #000; z-index: 9; }
+.sb { position: absolute; top: 14px; left: 26px; right: 24px; display: flex; justify-content: space-between; font: 700 12px var(--body); z-index: 8; }
+.dash { position: absolute; inset: 0; padding: 50px 16px 0; }
+.dhead { display: flex; align-items: center; gap: 6px; }
+.wm { font: italic 700 21px/1 var(--title); letter-spacing: -.02em; flex: 1; white-space: nowrap; min-width: 0; overflow: hidden; }
+.wm small { font-style: normal; font-weight: 600; font-size: 21px; }
+.hb { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
+.hb svg { width: 17px; height: 17px; }
+.switch { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--p-surface); border-radius: 99px; padding: 3px; font: 600 12px var(--body); }
+.switch span { text-align: center; padding: 6px 0; border-radius: 99px; color: var(--p-muted); }
+.switch span.on { background: var(--p-ink); color: var(--p-paper); }
+.ctl { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+.ctl i { width: 30px; height: 30px; border-radius: 99px; display: block; }
+.cards { margin-top: 8px; display: grid; gap: 8px; }
+.cardi { background: var(--p-card); border: 1px solid var(--p-cardline); border-radius: 15px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; transition: transform .3s; }
+.cardi .cc { font: 600 9.5px var(--mono); letter-spacing: .08em; }
+.cardi .tt { font: 500 14px/1.25 var(--title); grid-column: 1; }
+.cardi .due { font: 700 13px var(--mono); grid-row: 1 / 3; grid-column: 2; align-self: center; text-align: right; }
+.cardi .due small { display: block; font-weight: 400; font-size: 9px; color: var(--p-muted); }
+.ask { position: absolute; right: 18px; bottom: 22px; width: 52px; height: 52px; }
+.stairbtn { position: absolute; left: 18px; bottom: 22px; width: 52px; height: 52px; border-radius: 99px; background: var(--p-card); border: 1px solid var(--p-cardline); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.10); }
+.edge { position: absolute; right: 0; top: 140px; width: 4px; height: 210px; display: grid; grid-template-rows: repeat(14, 1fr); gap: 1px; }
+.foot { margin-top: 14px; border-radius: 14px; padding: 12px 12px 10px; background: var(--p-surface); display: grid; gap: 8px; }
+.foot .t { display: flex; justify-content: space-between; align-items: baseline; font: 600 13px var(--body); }
+.foot .t small { font: 400 10px var(--mono); color: var(--p-muted); }
+.finger { position: absolute; width: 34px; height: 34px; border-radius: 99px; background: rgba(105,154,231,.35); border: 2px solid rgba(52,94,168,.8); z-index: 20; }
+.arrow { position: absolute; z-index: 19; font: 700 22px var(--body); color: var(--cobalt-ink); }
+.hint { position: absolute; left: 16px; right: 16px; bottom: 90px; text-align: center; font: 600 11px var(--mono); color: var(--p-muted); }
+
+/* road */
+.road { position: absolute; inset: 0; padding: 50px 18px 0; }
+.rtop { display: flex; justify-content: space-between; font: 600 12px var(--body); color: var(--p-muted); }
+.rtop b { color: var(--p-ink); font-size: 15px; }
+.would { margin-top: 14px; font: 500 12px var(--body); color: var(--p-muted); }
+.finish { font: 700 34px/1.05 var(--display); letter-spacing: -.02em; }
+.alt { margin-top: 4px; font: 600 11.5px var(--body); color: var(--grape-ink); }
+.screen.dark .alt { color: #D0B2F7; }
+.bars { margin-top: 12px; display: grid; gap: 6px; font: 500 11px var(--body); }
+.bar { display: grid; grid-template-columns: 74px 1fr 30px; gap: 6px; align-items: center; }
+.bar i { height: 7px; border-radius: 99px; background: var(--p-rule); position: relative; overflow: hidden; display: block; }
+.bar i b { position: absolute; inset: 0 auto 0 0; background: var(--teal); }
+.bar i em { position: absolute; top: 0; bottom: 0; background: var(--cobalt); opacity: .6; }
+.stops { margin-top: 14px; display: grid; gap: 4px; position: relative; }
+.stops::before { content: ""; position: absolute; left: 11px; top: 10px; bottom: 10px; width: 2px; background: var(--p-rule); }
+.stop { position: relative; display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; height: 31px; padding-right: 4px; font: 500 12.5px var(--body); border-radius: 8px; }
+.stop .mk { width: 15px; height: 15px; border-radius: 99px; justify-self: center; box-sizing: border-box; background: var(--p-paper); }
+.stop .n { font: 400 11px var(--mono); color: var(--p-muted); }
+.stop.callout { background: var(--p-surface); height: 26px; margin-left: 28px; padding: 0 8px; grid-template-columns: 1fr auto; font-size: 11.5px; }
+.rfoot { position: absolute; left: 18px; right: 18px; bottom: 26px; display: grid; gap: 4px; font: 400 10px var(--body); color: var(--p-muted); }
+.rfoot a { color: inherit; }
+.sparkle { position: absolute; right: 18px; bottom: 64px; width: 42px; height: 42px; border-radius: 99px; background: var(--grape); display: grid; place-items: center; color: #fff; font-size: 18px; }
+.rmband { position: absolute; left: 0; right: 0; top: 0; height: 6px; display: grid; grid-auto-flow: column; }
+
+.overlay { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.tap { position: absolute; z-index: 31; width: 46px; height: 46px; border-radius: 99px; border: 2px solid var(--cobalt-ink); background: rgba(105,154,231,.25); }
+.note { font: 12px/1.5 var(--body); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .cardi { transition: none; } }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <span class="kicker">smooth · degree mode · design/selaron-entry</span>
+  <h1>Climbing into degree mode</h1>
+  <p class="lede">Three ways to open degree mode, each through one short stair moment in honour of Jorge Selarón's Escadaria in Lapa. The stair is drawn from his grammar, never from his tiles: red on the sides, the flag's colours on the steps, a tile that is a little different every so often. Then the stair turns a quarter and lies down as the road of semesters.</p>
+  <div class="hero-band" id="heroBand" aria-hidden="true"></div>
+  <p class="note">All courses, semesters and percents are invented. Fonts: Familjen Grotesk, Inter and Space Mono as in the app; titles fall back to Inter where the app uses Satoshi.</p>
+</header>
+
+<section aria-labelledby="g">
+  <span class="kicker">the grammar</span>
+  <h2 id="g">Where his colours meet Smooth's</h2>
+  <p>He began with the flag's blue, green and yellow, mocked by neighbours, and added red last, his favourite, on the sides of the steps. Smooth already owns four of those five colours. Nothing new is added to the palette: his red is Smooth's tomato ink, and the flag is teal, lemon and cobalt. No source gives his exact colours, so this is a match by role, not by measurement.</p>
+  <div class="swatches">
+    <div class="sw"><i style="background:#B63B23"></i><span><b>sides</b><br>his red → tomato ink</span></div>
+    <div class="sw"><i style="background:#40B3A5"></i><span><b>step</b><br>flag green → teal</span></div>
+    <div class="sw"><i style="background:#F5D353"></i><span><b>step</b><br>flag yellow → lemon</span></div>
+    <div class="sw"><i style="background:#699AE7"></i><span><b>step</b><br>flag blue → cobalt</span></div>
+    <div class="sw"><i style="background:#F8F1E5"></i><span><b>grout</b><br>paper, after sunset: night ground</span></div>
+  </div>
+  <p>The steps then mean something in the app: the top tile of each step is that semester's state colour on the road (teal done, marigold now, cobalt planned), so when the stair lies down, each step lands on its own stop.</p>
+  <h3>Original tiles</h3>
+  <p class="muted">Eight motifs drawn for Smooth from simple geometry: a dot, the flag's rhombus, a star, a four-petal, a step, a chevron, a ring and a split square. No figure, no face, no signature, no copy of a donated tile. Roughly one tile in seven on the red sides carries one.</p>
+  <div class="motifs" id="motifs" aria-label="eight original tile motifs"></div>
+</section>
+
+<section aria-labelledby="m">
+  <span class="kicker">shared by all three options</span>
+  <h2 id="m">The stair moment</h2>
+  <p>The road is pushed and fully built at the first frame; the stair is an overlay on top of it, so a tap anywhere, a failed animation or a slow phone all end on the same screen. Scrub it or play it.</p>
+  <div class="player">
+    <figure class="phone big" id="mainPhone"><div class="screen" id="mainScreen"><div class="scale"></div></div></figure>
+    <div class="scrub">
+      <div class="controls" role="group" aria-label="moment controls">
+        <button id="play" type="button">play</button>
+        <span class="seg" role="group" aria-label="version">
+          <button type="button" data-ver="first" aria-pressed="true">first time · 680 ms</button>
+          <button type="button" data-ver="repeat" aria-pressed="false">after · 320 ms</button>
+          <button type="button" data-ver="reduce" aria-pressed="false">reduce motion · 180 ms</button>
+        </span>
+        <span class="seg" role="group" aria-label="theme">
+          <button type="button" data-th="light" aria-pressed="true">light</button>
+          <button type="button" data-th="dark" aria-pressed="false">after sunset</button>
+        </span>
+      </div>
+      <label for="scrubber" class="note">frame <span id="tval">0</span> ms</label>
+      <input type="range" id="scrubber" min="0" max="680" value="0" step="10">
+      <div class="tl" id="tl" aria-hidden="true"></div>
+      <div class="notes">
+        <div><h3>1 · the tiles go up</h3><p>Steps build from the past (bottom left, the Lapa end) to the finish (top right), tile by tile, each step 28 ms after the last. The flag-coloured top tile lands last.</p></div>
+        <div><h3>2 · a quarter turn</h3><p>The whole stair turns 90° clockwise. Climbing up and right becomes running down the screen: the past at the top, the finish at the bottom, which is the road's own order.</p></div>
+        <div><h3>3 · it lies down</h3><p>Each step stretches into its stop's row; the red side tiles thin out and the state tile settles on the stop's marker. The road under it fades up; nothing is waited for.</p></div>
+        <div><h3>rules</h3><ul><li>a tap anywhere jumps to the end</li><li>never longer than 680 ms; 320 ms after the first time</li><li>Reduce Motion: a 180 ms cross-fade and a still tile band</li><li>VoiceOver hears "degree" and lands on the headline</li></ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="oa">
+  <span class="kicker">option a</span>
+  <h2 id="oa">A stair button, bottom left</h2>
+  <p>A 52 pt button mirrors ask's star in the empty bottom-left corner. Its face is a three-step stair of five tiles. A tap grows the stair out of the button.</p>
+  <div class="strip" id="stripA"></div>
+  <div class="notes">
+    <div><h3>for</h3><ul><li>visible and obvious; one tap, no learning</li><li>works with VoiceOver and Switch Control as is</li><li>the stair is the icon, so the homage is seen every day without playing</li></ul></div>
+    <div><h3>against</h3><ul><li>a second floating button: the bottom corners frame the list, and the last card's padding has to hold both</li><li>degree mode is a few times a semester; a permanent button for it outweighs ask, which is daily</li><li>the left thumb reach is fine, but it sits where a right-handed thumb is weakest</li></ul></div>
+    <div><h3>build</h3><p>A second button in the <code>bottomTrailing</code> ZStack's opposite corner, a <code>NavigationLink(value: .degree)</code> and the overlay. Penn only; hidden when the feature is off.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="ob">
+  <span class="kicker">option b</span>
+  <h2 id="ob">Swipe left, from the edge or the header</h2>
+  <p>Honestly: a swipe left anywhere on the dashboard cannot work, because every card already completes on a swipe left. The swipe has to start where no card is: a 22 pt strip at the right edge (not reserved by iOS on iPhone at the root of a stack) or on the header row. The stair builds under the finger, step by step, and commits past 40% of the width or on a fast flick.</p>
+  <div class="strip" id="stripB"></div>
+  <div class="notes">
+    <div><h3>for</h3><ul><li>the most physical: you pull the stairs out</li><li>reversible mid-drag; release early and the tiles fall back</li><li>no new chrome on the dashboard beyond a 4 pt tiled sliver</li></ul></div>
+    <div><h3>against</h3><ul><li>a hidden gesture; Apple asks that a custom gesture never be the only way in, so the Profile row stays</li><li>a drag starting on a card near the right edge is ambiguous; the card has to give up any drag that starts inside the strip</li><li>SwiftUI gesture priority inside a ScrollView is fragile and has regressed on iOS 18 and 26</li><li>back from degree mode is the left-edge swipe, the mirror, which is right</li></ul></div>
+    <div><h3>build</h3><p>A pure rule decides who owns a drag from its start point and first 12 pt of travel; the card's <code>CompletionSwipe</code> asks it before accepting. An accessibility action "degree" on the dashboard covers VoiceOver.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="oc">
+  <span class="kicker">option c, new</span>
+  <h2 id="oc">The foot of the stairs</h2>
+  <p>The dashboard ends where the stairs begin. Under the last card sits a low tiled step with one line: when you would finish. Tap it, or keep pulling up past the end of the list, and you climb. The long view is where today's list runs out, which is where a student finds it after the urgent things, and never before.</p>
+  <div class="strip" id="stripC"></div>
+  <div class="notes">
+    <div><h3>for</h3><ul><li>no new button and no hidden gesture; the tap is the way in, the pull is a bonus</li><li>todo is short (overdue and the next two days), so the foot is usually on screen at rest; "all clear" days show it under the empty state</li><li>it carries information, the finish term, so it earns its space</li><li>it is the stairs' real geography: you start at the bottom, in the street</li></ul></div>
+    <div><h3>against</h3><ul><li>in "all" the foot is a long scroll away; that view is for lists, not for the degree</li><li>a pull past the end is a rubber-band gesture students know from refresh, so it needs its own feel (tiles appear as you pull)</li><li>prev shows it too; whether it should is an open question</li></ul></div>
+    <div><h3>build</h3><p>A footer view at the end of <code>listContent</code>, a tap to <code>.degree</code>, an optional overscroll read from the scroll offset. No change to the cards or their gestures.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cmp">
+  <span class="kicker">side by side</span>
+  <h2 id="cmp">How they compare</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>a · button</th><th>b · swipe</th><th>c · foot</th></tr></thead>
+    <tbody>
+      <tr><td>found without being told</td><td>yes</td><td>no, needs a hint</td><td>yes, on short lists</td></tr>
+      <tr><td>conflict with card swipes</td><td>none</td><td>real; needs an ownership rule</td><td>none</td></tr>
+      <tr><td>new permanent chrome</td><td>a 52 pt button</td><td>a 4 pt sliver</td><td>one row at the end of the list</td></tr>
+      <tr><td>VoiceOver path</td><td>the button</td><td>an accessibility action</td><td>the row</td></tr>
+      <tr><td>where the homage lives</td><td>the icon</td><td>the drag</td><td>the step itself, and the climb</td></tr>
+      <tr><td>Swift work</td><td>small</td><td>medium, and risky</td><td>small</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="rec">
+  <span class="kicker">recommendation</span>
+  <h2 id="rec">Build the foot of the stairs</h2>
+  <div class="reco">
+    <p><b>c, with the moment as specified, and the Profile row kept.</b> It is the only option that adds no permanent chrome and no hidden gesture, it shows a real fact (the finish term) before you tap, and it puts the homage in the right place: you stand at the bottom of the stairs and climb. A button (a) spends a corner on something used a few times a semester. A swipe (b) has to be carved out of a surface where swipes already mean "done", and a mistaken swipe there finishes a card.</p>
+    <p>If students in a test do not find the foot in "all", add (a)'s icon to the foot rather than a second floating button.</p>
+  </div>
+  <h3>Credit, quiet but real</h3>
+  <p>On the road, under Penn's line: <span style="font-family:var(--mono);font-size:13px">stairs after jorge selarón, rio ↗</span>, opening a short sheet: "inspired by the escadaria selarón in rio de janeiro, made by jorge selarón (1947–2013) with tiles from visitors around the world. not affiliated with his estate or the city." The link goes to the stairs' public page, never to anything commercial. VoiceOver reads the same sentence.</p>
+</section>
+
+<section aria-labelledby="oq">
+  <span class="kicker">for you</span>
+  <h2 id="oq">Open questions</h2>
+  <ol class="q">
+    <li>Which option: c as recommended, a, b, or c with a's icon on the foot?</li>
+    <li>First time only, or always the 320 ms version after? (I propose the long one on the first entry each term, the short one otherwise.)</li>
+    <li>Should the foot show in prev, or in todo and all only?</li>
+    <li>The credit's link target: Wikipedia's page on the stairs, or the guides' restoration project (Liguia's "Selarón Pedaço(s) do Mundo")? Would you want the app to point people to the restoration?</li>
+    <li>A Brazilian reader for the Portuguese credit, and a lawyer's read if the stair ever looks like a picture of the real place rather than a drawing in his grammar?</li>
+    <li>Is a pull past the end of the list wanted at all, or only the tap?</li>
+  </ol>
+</section>
+
+</div>
+
+<script>
+(() => {
+"use strict";
+const COL = { red: "#B63B23", redDark: "#E0573C", teal: "#40B3A5", lemon: "#F5D353", cobalt: "#699AE7", marigold: "#F7A844", grape: "#AF85F0", ink: "#1B1714", inkDark: "#F8F1E5" };
+const reduceOS = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// The semesters (invented). state drives the step's top tile and the stop's marker.
+const STOPS = [
+  { label: "3 semesters done", n: "›", state: "done", step: true },
+  { label: "fall 2026 · now", n: "5", state: "now", step: true },
+  { label: "spring 2027 · registered", n: "4", state: "registered", step: true },
+  { callout: "room for 1 more", act: "+ add" },
+  { label: "ask your advisor · 2", n: "›", state: "advisor" },
+  { label: "fall 2027 · planned", n: "5", state: "planned", step: true },
+  { label: "spring 2028 · planned", n: "5", state: "planned", step: true },
+  { label: "fall 2028 · planned", n: "4", state: "planned", step: true },
+  { label: "spring 2029 · finish", n: "3", state: "finish", step: true },
+];
+const STEPS = STOPS.filter(s => s.step);
+const stateColor = (s, dark) => ({ done: COL.teal, now: COL.marigold, registered: COL.marigold, planned: COL.cobalt, finish: dark ? COL.inkDark : COL.ink, advisor: COL.grape }[s]);
+
+// deterministic noise
+const rnd = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2246822519) >>> 0; h = (h ^ (h >>> 13)) * 1274126177 >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+// ---------- motifs (original geometry) ----------
+function drawMotif(ctx, kind, x, y, s, fg) {
+  ctx.save(); ctx.fillStyle = fg; ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1, s * 0.1);
+  const cx = x + s / 2, cy = y + s / 2, r = s * 0.3;
+  ctx.beginPath();
+  switch (kind) {
+    case 0: ctx.arc(cx, cy, r * 0.8, 0, 7); ctx.fill(); break;
+    case 1: ctx.moveTo(cx, y + s * .15); ctx.lineTo(x + s * .88, cy); ctx.lineTo(cx, y + s * .85); ctx.lineTo(x + s * .12, cy); ctx.closePath(); ctx.fill(); break;
+    case 2: for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r * 1.1; ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); } ctx.closePath(); ctx.fill(); break;
+    case 3: for (let i = 0; i < 4; i++) { ctx.beginPath(); const a = i * Math.PI / 2; ctx.ellipse(cx + Math.cos(a) * r * .55, cy + Math.sin(a) * r * .55, r * .55, r * .3, a, 0, 7); ctx.fill(); } break;
+    case 4: ctx.moveTo(x + s * .15, y + s * .85); ctx.lineTo(x + s * .15, y + s * .62); ctx.lineTo(x + s * .4, y + s * .62); ctx.lineTo(x + s * .4, y + s * .4); ctx.lineTo(x + s * .62, y + s * .4); ctx.lineTo(x + s * .62, y + s * .17); ctx.lineTo(x + s * .85, y + s * .17); ctx.lineTo(x + s * .85, y + s * .85); ctx.closePath(); ctx.fill(); break;
+    case 5: ctx.moveTo(x + s * .15, y + s * .4); ctx.lineTo(cx, y + s * .7); ctx.lineTo(x + s * .85, y + s * .4); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + s * .15, y + s * .2); ctx.lineTo(cx, y + s * .5); ctx.lineTo(x + s * .85, y + s * .2); ctx.stroke(); break;
+    case 6: ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, r * .35, 0, 7); ctx.fill(); break;
+    case 7: ctx.moveTo(x + s * .12, y + s * .12); ctx.lineTo(x + s * .88, y + s * .12); ctx.lineTo(x + s * .12, y + s * .88); ctx.closePath(); ctx.fill(); break;
+  }
+  ctx.restore();
+}
+function motifTileColors(i) { return [[COL.lemon, COL.cobalt], [COL.teal, COL.lemon], [COL.cobalt, "#F8F1E5"], ["#F8F1E5", COL.red], [COL.lemon, COL.red], [COL.teal, "#F8F1E5"], ["#F8F1E5", COL.teal], [COL.cobalt, COL.lemon]][i % 8]; }
+{
+  const box = document.getElementById("motifs");
+  for (let k = 0; k < 8; k++) {
+    const c = document.createElement("canvas"); c.width = 108; c.height = 108;
+    const ctx = c.getContext("2d"); const [bg, fg] = motifTileColors(k);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 108, 108); drawMotif(ctx, k, 0, 0, 108, fg);
+    c.setAttribute("role", "img"); c.setAttribute("aria-label", ["dot", "rhombus", "star", "four-petal", "step", "chevron", "ring", "split square"][k]);
+    box.appendChild(c);
+  }
+  const band = document.getElementById("heroBand");
+  const bc = document.createElement("canvas"); bc.style.width = "100%"; bc.style.height = "34px"; band.appendChild(bc);
+  const paintBand = () => { const w = band.clientWidth || 800; bc.width = w * 2; bc.height = 68; const ctx = bc.getContext("2d"); const s = 34; for (let i = 0; i * s < w * 2; i++) { const r = rnd(i, 3, 9); let bg = [COL.teal, COL.lemon, COL.cobalt][i % 3]; if (r < .5) bg = COL.red; ctx.fillStyle = bg; ctx.fillRect(i * s + 1, 1, s - 2, 66); if (r > .78) { const k = Math.floor(rnd(i, 1, 1) * 8); const [b2, f2] = motifTileColors(k); ctx.fillStyle = b2; ctx.fillRect(i * s + 1, 17, s - 2, s - 2); drawMotif(ctx, k, i * s + 1, 17, s - 2, f2); } } };
+  paintBand(); window.addEventListener("resize", paintBand);
+}
+
+// ---------- screens ----------
+const icon = {
+  alarm: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="8"/><rect x="2" y="3" width="6" height="3" rx="1.5" transform="rotate(-35 5 4.5)"/><rect x="16" y="3" width="6" height="3" rx="1.5" transform="rotate(35 19 4.5)"/></svg>',
+  mega: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10h4l9-5v14l-9-5H3z"/><rect x="5" y="14" width="3" height="6" rx="1"/></svg>',
+  prof: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7z"/></svg>',
+};
+const star = '<svg viewBox="0 0 60 60" width="52" height="52"><path fill="#AF85F0" d="M30 3l6 18 18 2-14 12 5 19-15-10-15 10 5-19L6 23l18-2z"/></svg>';
+function stairGlyph(size, dark) {
+  const t = size / 4.2; let s = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">`;
+  const cells = [[0, 2, COL.teal], [0, 3, dark ? COL.redDark : COL.red], [1, 1, COL.lemon], [1, 2, dark ? COL.redDark : COL.red], [1, 3, dark ? COL.redDark : COL.red], [2, 0, COL.cobalt], [2, 1, dark ? COL.redDark : COL.red], [2, 2, dark ? COL.redDark : COL.red], [2, 3, dark ? COL.redDark : COL.red]];
+  const ox = (size - 3 * t) / 2, oy = (size - 4 * t) / 2 + t * 0.1;
+  for (const [c, r, f] of cells) s += `<rect x="${ox + c * t + .6}" y="${oy + r * t + .6}" width="${t - 1.2}" height="${t - 1.2}" rx="1" fill="${f}"/>`;
+  return s + "</svg>";
+}
+const CARDS = [
+  { cc: "HIST 1120", col: COL.tomato || "#B63B23", t: "Reading response 6", d: "11:59", s: "today" },
+  { cc: "ENGR 2040", col: "#176D65", t: "Lab 4 report", d: "9:00", s: "tomorrow" },
+  { cc: "MATH 2410", col: "#345EA8", t: "Problem set 8", d: "17:00", s: "tomorrow" },
+];
+function dashboard(variant, dark) {
+  const st = (c) => `<div class="cardi"><span class="cc" style="color:${c.col}">${c.cc}</span><span class="due">${c.d}<small>${c.s}</small></span><span class="tt">${c.t}</span></div>`;
+  const edgeTiles = variant === "b" ? `<div class="edge" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="background:${i % 4 === 1 ? COL.lemon : i % 4 === 3 ? COL.teal : (dark ? COL.redDark : COL.red)}"></i>`).join("")}</div>` : "";
+  const foot = variant === "c" ? `<div class="foot" data-foot><div class="t"><span>degree</span><small>5 semesters ↑</small></div>${footStep(dark)}<div class="t" style="font-size:12px"><span style="font-weight:500">would finish spring 2029</span><small>›</small></div></div>` : "";
+  return `<div class="dash">
+    <div class="dhead"><span class="wm">Smooth <small>Saturday</small></span>
+      <span class="hb" style="background:rgba(240,114,86,.22);color:var(--p-ink)">${icon.alarm}</span>
+      <span class="hb" style="background:#F7A844;color:#1B1714">${icon.mega}</span>
+      <span class="hb" style="background:var(--p-surface);color:var(--p-ink)">${icon.prof}</span></div>
+    <div class="switch"><span class="on">todo</span><span>all</span><span>prev</span></div>
+    <div class="ctl"><i style="background:#699AE7"></i><i style="background:#F5D353"></i></div>
+    <div class="cards">${CARDS.map(st).join("")}</div>${foot}
+  </div>${edgeTiles}
+  ${variant === "a" ? `<div class="stairbtn" data-stairbtn aria-label="degree">${stairGlyph(34, dark)}</div>` : ""}
+  <div class="ask" aria-hidden="true">${star}</div>`;
+}
+function footStep(dark) {
+  const red = dark ? COL.redDark : COL.red; let s = '<svg viewBox="0 0 240 34" width="100%" height="30" aria-hidden="true">';
+  for (let i = 0; i < 6; i++) { const h = 10 + i * 4.5, w = 40; for (let r = 0; r < 3; r++) { const y = 34 - (r + 1) * (h / 3); s += `<rect x="${i * w + 1}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? [COL.teal, COL.marigold, COL.marigold, COL.cobalt, COL.cobalt, COL.cobalt][i] : (rnd(i, r, 2) > .82 ? COL.lemon : red)}"/><rect x="${i * w + w / 2}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? [COL.teal, COL.marigold, COL.marigold, COL.cobalt, COL.cobalt, COL.cobalt][i] : (rnd(i, r, 5) > .85 ? COL.cobalt : red)}"/>`; } }
+  return s + "</svg>";
+}
+function road(dark, reduce) {
+  const mk = (s) => {
+    const c = stateColor(s.state, dark);
+    if (s.state === "done") return `<span class="mk" style="background:${c}"></span>`;
+    if (s.state === "now") return `<span class="mk" style="background:${c}"></span>`;
+    if (s.state === "registered") return `<span class="mk" style="border:2px solid ${c};background:linear-gradient(90deg,${c} 50%,transparent 50%)"></span>`;
+    if (s.state === "planned") return `<span class="mk" style="border:2px dashed ${c}"></span>`;
+    if (s.state === "advisor") return `<span class="mk" style="background:${c};color:#fff;font:700 10px/15px var(--body);text-align:center">?</span>`;
+    return `<span class="mk" style="background:${c};border-radius:3px"></span>`;
+  };
+  const rows = STOPS.map((s, i) => s.callout
+    ? `<div class="stop callout"><span>${s.callout}</span><span style="color:var(--cobalt-ink);font-weight:600">${s.act}</span></div>`
+    : `<div class="stop" ${s.step ? `data-step="${STEPS.indexOf(s)}"` : ""}>${mk(s)}<span>${s.label}</span><span class="n">${s.n}</span></div>`).join("");
+  const band = reduce ? `<div class="rmband" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i style="background:${[COL.teal, COL.lemon, COL.cobalt][i % 3]};${rnd(i, 7, 7) < .45 ? `background:${dark ? COL.redDark : COL.red}` : ""}"></i>`).join("")}</div>` : "";
+  return `<div class="road">${band}
+    <div class="rtop"><b>‹</b><span>read today</span><b>⋯</b></div>
+    <div class="would">would finish · 5 semesters to go</div>
+    <div class="finish">spring 2029</div>
+    <div class="alt">fall 2028 if 2 answers are yes ›</div>
+    <div class="bars">
+      <div class="bar"><span>history</span><i><b style="width:58%"></b><em style="left:58%;width:22%"></em></i><span>58%</span></div>
+      <div class="bar"><span>engineering</span><i><b style="width:44%"></b><em style="left:44%;width:30%"></em></i><span>44%</span></div>
+    </div>
+    <div class="stops">${rows}</div>
+    <div class="rfoot"><span>path@penn's reading · official audit ↗</span><span>stairs after jorge selarón, rio ↗</span></div>
+  </div><div class="sparkle" aria-hidden="true">✦</div>`;
+}
+function chrome(screen) { return `<div class="island"></div><div class="sb"><span>9:41</span><span>●●● ▮</span></div>`; }
+
+// ---------- the moment ----------
+// Geometry is in the 300x640 logical screen. Stair: columns climbing up-right.
+const GEO = { x0: 46, cw: 30, yb: 540, rh: 46, tile: 15 };
+function buildTiles(dark) {
+  const tiles = []; const red = dark ? COL.redDark : COL.red;
+  STEPS.forEach((s, i) => {
+    const colH = (i + 1) * GEO.rh; const rows = Math.round(colH / GEO.tile); const x = GEO.x0 + i * GEO.cw;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < 2; c++) {
+      const top = r === rows - 1; const n = rnd(i, r, c);
+      let fill = red, motif = -1, fg = null;
+      if (top) fill = stateColor(s.state, dark);
+      else if (n > .86) { motif = Math.floor(rnd(i, r, c + 9) * 8); [fill, fg] = motifTileColors(motif); }
+      else if (n > .80) fill = [COL.teal, COL.lemon, COL.cobalt][(i + r) % 3];
+      tiles.push({ i, r, c, rows, x: x + c * GEO.tile, y: GEO.yb - (r + 1) * GEO.tile, w: GEO.tile, h: GEO.tile, fill, motif, fg, top });
+    }
+  });
+  return tiles;
+}
+const ease = { io: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, back: t => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }, out: t => 1 - Math.pow(1 - t, 3) };
+const clamp = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const TIMING = {
+  first: { total: 680, asm: [0, 300], turn: [300, 470], lie: [430, 640], road: [500, 680], tilesOut: [560, 680] },
+  repeat: { total: 320, asm: [0, 0], turn: [0, 140], lie: [100, 260], road: [140, 300], tilesOut: [220, 320] },
+};
+
+class Moment {
+  constructor(screen, opts) {
+    this.screen = screen; this.opts = Object.assign({ ver: "first", dark: false, origin: null }, opts);
+    this.canvas = document.createElement("canvas"); this.canvas.className = "overlay"; this.canvas.width = 600; this.canvas.height = 1280; this.canvas.style.width = "300px"; this.canvas.style.height = "640px";
+    this.tiles = buildTiles(this.opts.dark);
+    this.cx = 150; this.cy = 340;
+  }
+  targets() {
+    const scale = this.screen.querySelector(".scale"); const sr = scale.getBoundingClientRect(); const k = sr.width / 300;
+    return [...scale.querySelectorAll("[data-step]")].map(el => { const r = el.getBoundingClientRect(); return { x: (r.left - sr.left) / k, y: (r.top - sr.top) / k, w: r.width / k, h: r.height / k }; });
+  }
+  render(t, roadEl) {
+    const ctx = this.canvas.getContext("2d"); ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, 300, 640);
+    const ver = this.opts.ver;
+    if (ver === "reduce") { roadEl.style.opacity = clamp(t / 180); if (this.under) this.under.style.opacity = 1 - clamp(t / 180); return; }
+    const T = TIMING[ver]; if (!this.tg) this.tg = this.targets();
+    const a = ease.io(clamp((t - T.turn[0]) / (T.turn[1] - T.turn[0]))) * Math.PI / 2;
+    const q = ease.io(clamp((t - T.lie[0]) / (T.lie[1] - T.lie[0])));
+    const out = clamp((t - T.tilesOut[0]) / (T.tilesOut[1] - T.tilesOut[0]));
+    roadEl.style.opacity = ease.out(clamp((t - T.road[0]) / (T.road[1] - T.road[0])));
+    if (this.under) this.under.style.opacity = 1 - clamp(t / (ver === "first" ? 180 : 100));
+    // ground behind the stair while it builds
+    ctx.globalAlpha = (1 - out) * (1 - q * 0.6);
+    ctx.fillStyle = this.opts.dark ? "#0B1020" : "#F8F1E5"; ctx.fillRect(0, 0, 300, 640);
+    // origin scale (button or foot)
+    let os = 1, ox = 0, oy = 0;
+    if (this.opts.origin && ver === "first") { const g = ease.out(clamp(t / 220)); os = lerp(0.18, 1, g); ox = this.opts.origin.x; oy = this.opts.origin.y; }
+    const rot = (x, y) => { const dx = x - this.cx, dy = y - this.cy; return [this.cx - dy * Math.sin(a) + dx * Math.cos(a), this.cy + dx * Math.sin(a) + dy * Math.cos(a)]; };
+    for (const tl of this.tiles) {
+      let pop = 1;
+      if (ver === "first") { const start = tl.i * 28 + tl.r * 7 + (tl.top ? 30 : 0); pop = ease.back(clamp((t - start) / 110)); }
+      if (pop <= 0) continue;
+      // tile rect in stair pose, then rotated (90° keeps it axis-aligned at the end)
+      const cxT = tl.x + tl.w / 2, cyT = tl.y + tl.h / 2;
+      let [rx, ry] = rot(cxT, cyT);
+      let w = tl.w, h = tl.h;
+      // lying down: map into the stop row. After the quarter turn the column runs left to right, base at left.
+      const tg = this.tg[tl.i];
+      if (tg && q > 0) {
+        const u = (tl.r + .5) / tl.rows; const v = (tl.c + .5) / 2;
+        const tx = tg.x + 6 + u * (tg.w - 12), ty = tg.y + v * tg.h;
+        const tw = (tg.w - 12) / tl.rows, th = tg.h / 2;
+        // the state tile (top of the step) settles on the marker at the row's left
+        const fx = tl.top ? tg.x + 12 : tx, fy = tl.top ? tg.y + tg.h / 2 : ty;
+        rx = lerp(rx, fx, q); ry = lerp(ry, fy, q);
+        w = lerp(tl.w, tl.top ? 15 : Math.max(2, tw), q); h = lerp(tl.h, tl.top ? 15 : th * 0.6, q);
+      }
+      if (os !== 1) { rx = ox + (rx - ox) * os; ry = oy + (ry - oy) * os; w *= os; h *= os; }
+      const alpha = tl.top ? 1 - clamp((out - .5) * 2) : (1 - out) * (1 - q * 0.75);
+      ctx.globalAlpha = Math.max(0, alpha);
+      const s = pop; const pw = w * s - 1.4, ph = h * s - 1.4;
+      ctx.fillStyle = tl.fill;
+      const r = tl.top && q > .5 ? Math.min(pw, ph) / 2 * ((q - .5) * 2) : 1.5;
+      ctx.beginPath(); ctx.roundRect(rx - pw / 2, ry - ph / 2, pw, ph, Math.max(0, r)); ctx.fill();
+      if (tl.motif >= 0 && q < .6 && pw > 6) { ctx.globalAlpha *= (1 - q / .6); drawMotif(ctx, tl.motif, rx - pw / 2, ry - ph / 2, pw, tl.fg); }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function mountScreen(screen, html, dark) {
+  screen.classList.toggle("dark", dark);
+  const scale = screen.querySelector(".scale"); scale.innerHTML = chrome() + html;
+  return scale;
+}
+
+// ---------- main player ----------
+const state = { ver: reduceOS ? "reduce" : "first", dark: false, t: 0, playing: false };
+const mainScreen = document.getElementById("mainScreen");
+let moment, roadEl;
+function setupMain() {
+  const scale = mountScreen(mainScreen, `<div data-under style="position:absolute;inset:0">${dashboard("c", state.dark)}</div><div data-road style="position:absolute;inset:0;opacity:0">${road(state.dark, state.ver === "reduce")}</div>`, state.dark);
+  roadEl = scale.querySelector("[data-road]");
+  moment = new Moment(mainScreen, { ver: state.ver, dark: state.dark, origin: { x: 150, y: 470 } });
+  moment.under = scale.querySelector("[data-under]");
+  scale.appendChild(moment.canvas);
+  const total = state.ver === "reduce" ? 180 : TIMING[state.ver].total;
+  const sc = document.getElementById("scrubber"); sc.max = total; state.t = Math.min(state.t, total); sc.value = state.t;
+  drawTimeline(total);
+  requestAnimationFrame(() => paintMain());
+}
+function paintMain() { moment.render(state.t, roadEl); document.getElementById("tval").textContent = Math.round(state.t); }
+function drawTimeline(total) {
+  const tl = document.getElementById("tl"); tl.innerHTML = "";
+  const parts = state.ver === "reduce" ? [["cross-fade", 0, 180, COL.cobalt]] : state.ver === "repeat" ? [["turn", 0, 140, COL.lemon], ["lie down", 100, 260, COL.teal], ["road", 140, 320, COL.cobalt]] : [["tiles go up", 0, 300, "#E08A76"], ["turn", 300, 470, COL.lemon], ["lie down", 430, 640, COL.teal], ["road", 500, 680, COL.cobalt]];
+  parts.forEach(([n, a, b, c], k) => { const s = document.createElement("span"); s.textContent = n; s.style.left = (a / total * 100) + "%"; s.style.width = ((b - a) / total * 100) + "%"; s.style.background = c; s.style.top = (k % 2 ? 13 : 0) + "px"; s.style.height = "13px"; tl.appendChild(s); });
+}
+document.getElementById("scrubber").addEventListener("input", e => { state.t = +e.target.value; state.playing = false; paintMain(); });
+function play() {
+  const total = state.ver === "reduce" ? 180 : TIMING[state.ver].total; const start = performance.now(); state.playing = true;
+  const step = (now) => { if (!state.playing) return; state.t = Math.min(total, now - start); document.getElementById("scrubber").value = state.t; paintMain(); if (state.t < total) requestAnimationFrame(step); else state.playing = false; };
+  requestAnimationFrame(step);
+}
+document.getElementById("play").addEventListener("click", () => { state.t = 0; play(); });
+mainScreen.addEventListener("click", () => { if (state.playing) { state.playing = false; state.t = state.ver === "reduce" ? 180 : TIMING[state.ver].total; document.getElementById("scrubber").value = state.t; paintMain(); } });
+document.querySelectorAll("[data-ver]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-ver]").forEach(x => x.setAttribute("aria-pressed", x === b)); state.ver = b.dataset.ver; state.t = 0; setupMain(); }));
+document.querySelectorAll("[data-th]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-th]").forEach(x => x.setAttribute("aria-pressed", x === b)); state.dark = b.dataset.th === "dark"; setupMain(); renderStrips(); }));
+if (reduceOS) document.querySelectorAll("[data-ver]").forEach(x => x.setAttribute("aria-pressed", x.dataset.ver === "reduce"));
+
+// ---------- option strips ----------
+function phone(caption, build) {
+  const fig = document.createElement("figure"); fig.className = "frame";
+  fig.innerHTML = `<div class="phone"><div class="screen"><div class="scale"></div></div></div><figcaption>${caption}</figcaption>`;
+  const screen = fig.querySelector(".screen"); screen.classList.toggle("dark", state.dark);
+  build(screen, screen.querySelector(".scale"));
+  return fig;
+}
+function stillMoment(screen, scale, t, origin, ver = "first") {
+  scale.innerHTML = chrome() + `<div data-under style="position:absolute;inset:0">${scale.dataset.under || ""}</div><div data-road style="position:absolute;inset:0;opacity:0">${road(state.dark, false)}</div>`;
+  const m = new Moment(screen, { ver, dark: state.dark, origin }); m.under = scale.querySelector("[data-under]"); scale.appendChild(m.canvas);
+  const r = scale.querySelector("[data-road]");
+  requestAnimationFrame(() => m.render(t, r));
+  screen.style.cursor = "pointer"; screen.title = "tap to play";
+  screen.addEventListener("click", () => { const s = performance.now(); const go = (n) => { const tt = Math.min(TIMING.first.total, n - s); m.render(tt, r); if (tt < TIMING.first.total) requestAnimationFrame(go); else setTimeout(() => m.render(t, r), 900); }; requestAnimationFrame(go); });
+}
+function renderStrips() {
+  const d = state.dark;
+  // A
+  const A = document.getElementById("stripA"); A.innerHTML = "";
+  A.append(
+    phone("<b>before</b> · the stair button mirrors ask", (sc, s) => { s.innerHTML = chrome() + dashboard("a", d); }),
+    phone("<b>tap</b> · one tap, no learning", (sc, s) => { s.innerHTML = chrome() + dashboard("a", d) + `<span class="tap" style="left:21px;bottom:25px"></span>`; }),
+    phone("<b>moment</b> · the stair grows out of the button (tap to play)", (sc, s) => { s.dataset.under = dashboard("a", d); stillMoment(sc, s, 200, { x: 44, y: 594 }); }),
+    phone("<b>landing</b> · the road; back is the edge swipe", (sc, s) => { s.innerHTML = chrome() + road(d, false); }),
+  );
+  // B
+  const B = document.getElementById("stripB"); B.innerHTML = "";
+  B.append(
+    phone("<b>before</b> · a 4 pt tiled sliver at the right edge", (sc, s) => { s.innerHTML = chrome() + dashboard("b", d) + `<div class="hint">first time only: ‹ pull the stairs</div>`; }),
+    phone("<b>drag</b> · from the edge strip or the header; never from a card", (sc, s) => { s.innerHTML = chrome() + dashboard("b", d) + `<span class="finger" style="right:4px;top:230px"></span><span class="arrow" style="right:46px;top:232px">←</span><span class="finger" style="right:120px;top:52px;opacity:.6"></span><span class="arrow" style="right:160px;top:54px;opacity:.6">←</span>`; }),
+    phone("<b>mid-drag</b> · steps follow the finger; release early and they fall back", (sc, s) => { s.dataset.under = dashboard("b", d); stillMoment(sc, s, 170, { x: 300, y: 330 }); s.insertAdjacentHTML("beforeend", `<span class="finger" style="left:150px;top:300px"></span>`); }),
+    phone("<b>landing</b> · past 40% or a flick commits", (sc, s) => { s.innerHTML = chrome() + road(d, false); }),
+  );
+  // C
+  const C = document.getElementById("stripC"); C.innerHTML = "";
+  C.append(
+    phone("<b>before</b> · the list ends at the foot of the stairs", (sc, s) => { s.innerHTML = chrome() + dashboard("c", d); }),
+    phone("<b>tap, or pull up past the end</b>", (sc, s) => { s.innerHTML = chrome() + dashboard("c", d) + `<span class="tap" style="left:120px;top:395px"></span><span class="arrow" style="left:226px;top:470px">↑</span>`; }),
+    phone("<b>moment</b> · the foot's steps rise into the stair (tap to play)", (sc, s) => { s.dataset.under = dashboard("c", d); stillMoment(sc, s, 230, { x: 150, y: 420 }); }),
+    phone("<b>landing</b> · and with Reduce Motion: a cross-fade and this still band", (sc, s) => { s.innerHTML = chrome() + road(d, true); }),
+  );
+}
+setupMain(); renderStrips();
+})();
+</script>

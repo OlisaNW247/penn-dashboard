@@ -1104,6 +1104,25 @@ Keep this current. It is the fastest way for a new session to know what exists.
     the tabs, the degree chips, the overall rings and bar, the sideways
     table and "full view" (`DegreePlanView` and `DegreeSemesterTable`
     remain in the tree, unreferenced by the screen).
+  - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
+    `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
+    mode should "celebrate and champion the Escadaria Selarón" in how a
+    student opens it). Three options drawn and a short stair moment shared by
+    all: steps built from his grammar (his red on the sides as
+    `smoothTomatoInk`, the flag's colours as teal, lemon and cobalt, original
+    geometric tiles, never his tiles, his pregnant-woman motif or donated
+    tiles), then a quarter turn so the stair lies down as the road, each
+    step's top tile landing on its stop's marker; 680 ms the first time, 320
+    after, a tap ends it, Reduce Motion a 180 ms cross-fade. Options: (a) a
+    stair button bottom-left mirroring ask; (b) a swipe left that must start
+    in a right-edge strip or on the header, since a swipe on a card completes
+    it; (c) "the foot of the stairs", a tiled step under the last card with
+    the finish term, tap (or pull past the end) to climb. Recommended: (c),
+    Profile row kept. Credit: "stairs after jorge selarón, rio ↗" on the
+    road. `docs/selaron-entry/README.md` has the options, the rules and six
+    open questions; `docs/selaron-entry/mockups.html` the playable mockups;
+    `reports/Selarón stairs degree mode entry.md` the research. Waiting on
+    Olisa's pick; the build spec follows it.
   - **Progress.** A student in two degrees gets a chip per degree above the
     ring (`AppState.selectDegree`, `degreeSelectedIDV1`); the degrees come
     from the student's record, so nobody is asked to pick one. A teal ring
@@ -6574,6 +6593,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, design only, pushed for review, no PR.** The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed"). No Swift. Merge only the docs, and only after Olisa picks an option. |
 | `degree-progress` | **Where degree work continues (2026-11-12 onward).** Cut from `v12` `4aadc3c` at Olisa's ask: "keep v12 for the ambassador mode and work further on this in another branch". It differs from `v12` in one constant (`FeatureFlags.degreeProgress = true`), the "switched off" line removed from `docs/PRIVACY.md` and `docs/site/privacy.html`, its own name added to the `tests` workflow's push branches, and these notes. Everything else, ambassador mode included, was `v12`'s as of that commit. **On 2026-11-26 `v13` (`1c5c4f6`) was merged in** (`git merge origin/v13`: four files conflicted, `tests.yml`, `project.yml` and the two notes files; `AppState.swift` and `FeatureFlags.swift` merged without a marker and were read; the build number became 21), so it now carries the 3.5.0 (21) look and features with degree progress on. Later ambassador work lands on `v12` and has to be merged in here from time to time (`git merge origin/v12`; expect the flag, the privacy line and these notes to be the conflicts, and keep this branch's side of all three). Merging this branch back into the line switches degree progress on there, so do that only when Olisa says the feature is ready. Build it onto a phone with `git checkout degree-progress && git pull && bash scripts/build-to-phone.sh`. |
 | `v13` | **The line after 3.5.0 (21), from 2026-11-24.** Cut from `v11` `141ac20` (the 3.5.0 (21) archive commit `0615d3a` plus two docs commits). Carries the McGraw Hill reader's groundwork ported from `feature/mcgraw-hill-reader` (no Sweeper exemption: the buzz-only rule covers Connect), the Chrome extension's 0.1.3 and 0.1.4 fixes and the harness from `v8` (`v8`'s four commits not in `v11`), and the five deferred 3.5.0 test-pass findings fixed (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` → Closed on `v13`). Green on the runner 4536 / 479 at `a9384e4`, iOS build green, never on a phone. Not stamped: the version is chosen at release. Olisa works it from his own Mac. |
 | `feature/mcgraw-hill-reader` | 2026-11-02, off `v8`, draft PR #20 into `v8`; superseded by `v13`, which carries its code. Do not merge it. |
