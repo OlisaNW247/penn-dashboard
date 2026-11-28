@@ -3349,7 +3349,15 @@ Plus 9 for the worker's collection run (throttle, back-offs, persistence
 on a stop, follow-up calls). `node --test` takes
 a quoted glob (`"test/*.test.js"`), not a directory, on node 22.
 
-**Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
+**Current on `degree-progress` (2026-11-28, Penn Course Review): 4865 tests /
+505 suites, all green, `swift test --no-parallel` on the GitHub macOS runner,
+with the unsigned iOS `xcodebuild`, Deno (1181) and the extension suite green
+in the same run (manual run 46186934739); the migration and its SQL test pass
+in Postgres 16 (`sql-check.sh`, Docker in the cloud container).** +34 tests
+and +4 suites over 4831 / 501: `CourseReviewTests` and
+`CourseReviewsWiringTests`. Not deployed, not on a phone.
+
+Before it, **Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
 501 suites, all green, `swift test --no-parallel` on the GitHub macOS runner
 in 99 s, with the unsigned iOS `xcodebuild`, Deno and the extension suite
 green in the same run (manual run 46047036103 at `003b9c7`).** +2 over the
