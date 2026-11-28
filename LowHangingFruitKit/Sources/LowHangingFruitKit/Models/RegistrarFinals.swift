@@ -46,10 +46,30 @@ public enum RegistrarFinals {
     /// sittings and the own section unknown, unlisted or listed none: nil,
     /// because any pick could be a wrong day. `listedNone` therefore only
     /// matters through (c); it never hands a section a sibling's room.
-    public static func sitting(in exams: RegistrarFinalExams, ownSection: String?) -> RegistrarFinalSitting? {
-        if let own = normalizedSection(ownSection),
-           let match = exams.sections.first(where: { normalizedSection($0.section) == own }) {
+    ///
+    /// **A section listed as having none never borrows.** When the own section
+    /// is known and in `listedNone`, a sibling lecture's sitting is not its
+    /// own (a take-home section would be handed another section's room), so
+    /// the answer is nil, unless every section that lists a sitting is a
+    /// different kind of section from the student's own (`activityOf`: ECON's
+    /// recitations against the student's lecture), which is the one case where
+    /// the shared date and time are the student's too. An own kind that cannot
+    /// be told is treated as the same kind, so nothing is borrowed.
+    public static func sitting(
+        in exams: RegistrarFinalExams, ownSection: String?,
+        activityOf: (String) -> String? = { _ in nil }
+    ) -> RegistrarFinalSitting? {
+        let own = normalizedSection(ownSection)
+        if let own, let match = exams.sections.first(where: { normalizedSection($0.section) == own }) {
             return match
+        }
+        if let own, exams.listedNone.contains(where: { normalizedSection($0) == own }) {
+            guard let ownKind = activityOf(own)?.uppercased(), !exams.sections.isEmpty,
+                  exams.sections.allSatisfy({
+                      guard let kind = activityOf($0.section)?.uppercased() else { return false }
+                      return kind != ownKind
+                  })
+            else { return nil }
         }
         guard let first = exams.sections.first else { return nil }
         let sameTime = exams.sections.allSatisfy {
@@ -100,11 +120,25 @@ public enum RegistrarFinals {
     public static func sitting(
         in entry: CourseCatalogEntry?, ownSection: String?, startingAt dueAt: Date?
     ) -> RegistrarFinalSitting? {
-        guard let exams = entry?.finalExams, let dueAt,
-              let sitting = sitting(in: exams, ownSection: ownSection),
+        guard let entry, let exams = entry.finalExams, let dueAt,
+              let sitting = sitting(in: exams, ownSection: ownSection, activityOf: activityLookup(entry)),
               start(of: sitting) == dueAt
         else { return nil }
         return sitting
+    }
+
+    /// A section token's activity ("LEC", "REC", ...) from the catalog entry:
+    /// its components first (the registrar ids end in "-<section>"), then its
+    /// meetings. Nil when the entry does not say.
+    public static func activityLookup(_ entry: CourseCatalogEntry) -> (String) -> String? {
+        { token in
+            guard let want = normalizedSection(token) else { return nil }
+            func matches(_ id: String) -> Bool {
+                normalizedSection(String(id.split(separator: "-").last ?? "")) == want
+            }
+            if let c = entry.components.first(where: { $0.sectionIDs.contains(where: matches) }) { return c.activity }
+            return entry.meetings.first(where: { matches($0.sectionID) })?.activity
+        }
     }
 
     /// The `sourceID` of a course's final exam row: the one the syllabus's own

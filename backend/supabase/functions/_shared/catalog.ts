@@ -17,7 +17,7 @@
 // could get answered from whichever component's syllabus text happened to
 // be retrieved. `components` below is the fact that fixes that.
 
-import type { FinalExamsRead, FinalExamSitting } from "./finalExams.ts";
+import type { FinalExamsAttempt, FinalExamsRead, FinalExamSitting } from "./finalExams.ts";
 
 /** One weekly meeting of one section, resolved from Penn Labs' own
  *  per-section `meetings` array (see `parseMeetings` below). `weekday`
@@ -85,6 +85,9 @@ export interface CatalogComponent {
    *  legacy row (see `componentsLackSectionDetails`) and never triggers a
    *  Penn Labs refetch. The row-level view is `CatalogCourseRow.finalExams`. */
   finalExams?: FinalExamsRead;
+  /** A remembered failed read (`_shared/finalExams.ts`), kept on every
+   *  component so it survives in the same jsonb. Never a read, never rendered. */
+  finalExamsAttempt?: FinalExamsAttempt;
 }
 
 /** Mirrors `catalog_courses` (see the `20260907120000_catalog.sql`
@@ -149,6 +152,8 @@ export interface CatalogCourseRow {
    *  field of its own. See `_shared/finalExams.ts` for what absent, `[]`
    *  and a listed sitting each mean. */
   finalExams?: FinalExamsRead;
+  /** The newest `finalExamsAttempt` any component holds; derived like `finalExams`. */
+  finalExamsAttempt?: FinalExamsAttempt;
 }
 
 // ---------------------------------------------------------------------

@@ -106,7 +106,9 @@ public enum SyllabusExamRows {
         for entry in catalog.sorted(by: { $0.courseID < $1.courseID }) {
             guard let exams = entry.finalExams,
                   let code = courseCodesByID[entry.courseID],
-                  let sitting = RegistrarFinals.sitting(in: exams, ownSection: ownSectionsByCourseID[entry.courseID]),
+                  let sitting = RegistrarFinals.sitting(
+                      in: exams, ownSection: ownSectionsByCourseID[entry.courseID],
+                      activityOf: RegistrarFinals.activityLookup(entry)),
                   let start = RegistrarFinals.start(of: sitting)
             else { continue }
             let sourceID = RegistrarFinals.finalSourceID(courseID: entry.courseID, courseCode: code)

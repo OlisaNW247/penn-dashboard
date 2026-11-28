@@ -19,7 +19,7 @@ import {
   type CatalogCourseRow,
 } from "../supabase/functions/_shared/catalog.ts";
 import { dbRowToCatalogRow, type CatalogCourseDBRow } from "../supabase/functions/_shared/db.ts";
-import { withFinalExams, type FinalExamSitting, type FinalExamsRead } from "../supabase/functions/_shared/finalExams.ts";
+import { withFinalExams, withFinalExamsAttempt, type FinalExamSitting, type FinalExamsRead } from "../supabase/functions/_shared/finalExams.ts";
 
 const FIXTURE_PATH = new URL("./fixtures/penn-labs-phys-0151.json", import.meta.url);
 
@@ -1045,4 +1045,27 @@ Deno.test("catalogEntryWire: finalExams is added only when read, one entry per s
   // The existing wire fields are unchanged.
   assert.equal(wire.courseID, "c1");
   assert.equal(wire.catalogCode, "ECON-0100");
+});
+
+Deno.test("a remembered failed attempt survives the jsonb round trip, is not a read, and renders nothing", () => {
+  const attempted = withFinalExamsAttempt({ ...CIS_2400, finalExams: undefined }, { at: "2026-11-28T15:00:00.000Z", noSections: true });
+  const row = dbRowToCatalogRow({
+    catalog_code: "CIS-2400",
+    semester: "2026C",
+    title: "Course",
+    description: "",
+    credits: 1,
+    prerequisites: "",
+    crosslistings: [],
+    grade_modes: [],
+    attributes: [],
+    components: JSON.parse(JSON.stringify(attempted.components)),
+    source: "penn-labs",
+    fetched_at: "2026-09-07T00:00:00Z",
+    syllabus_url: null,
+  });
+  assert.deepEqual(row.finalExamsAttempt, { at: "2026-11-28T15:00:00.000Z", noSections: true });
+  assert.equal(row.finalExams, undefined);
+  assert.equal(row.componentsLackSectionDetails, false);
+  assert.ok(!structureBlock([row], { finalExams: true }).includes("Final exam"));
 });

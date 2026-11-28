@@ -174,6 +174,10 @@ export interface FetchFinalExamsOptions {
   maxSections?: number;
   /** Injected for tests; defaults to the current time. */
   now?: () => Date;
+  /** Told why a read came back `undefined` after the search: the request
+   *  failed, or it succeeded and listed no exact-code, non-cancelled
+   *  section (the caller waits longer before asking again). */
+  onMiss?: (reason: "search-failed" | "no-section") => void;
 }
 
 async function postPath(
@@ -252,7 +256,10 @@ export async function fetchFinalExams(options: FetchFinalExamsOptions): Promise<
       options.timeoutMs,
     );
     const all = readSearchSections(searchBody, code);
-    if (all.length === 0) return undefined;
+    if (all.length === 0) {
+      options.onMiss?.(searchBody === undefined ? "search-failed" : "no-section");
+      return undefined;
+    }
     const lectureLike = all.filter((section) => !LATE_SECTION_TYPES.has(section.schd));
     const rest = all.filter((section) => LATE_SECTION_TYPES.has(section.schd));
     const chosen = [...lectureLike, ...rest].slice(0, maxSections);
@@ -321,6 +328,62 @@ export function finalExamsNeedRefresh(read: FinalExamsRead | undefined, now: Dat
   return now.getTime() - readMs > REFRESH_AFTER_MS;
 }
 
+const ATTEMPT_COOLDOWN_NO_SECTIONS_MS = 24 * 60 * 60 * 1000;
+const ATTEMPT_COOLDOWN_OTHER_MS = 60 * 60 * 1000;
+
+/** True when a recent failed attempt says not to try this course yet. An
+ *  unparseable timestamp blocks nothing. Pure. */
+export function finalExamsAttemptBlocks(attempt: FinalExamsAttempt | undefined, now: Date): boolean {
+  if (attempt === undefined) return false;
+  const atMs = new Date(attempt.at).getTime();
+  if (Number.isNaN(atMs)) return false;
+  const cooldown = attempt.noSections ? ATTEMPT_COOLDOWN_NO_SECTIONS_MS : ATTEMPT_COOLDOWN_OTHER_MS;
+  return now.getTime() - atMs < cooldown;
+}
+
+/** Whether sync should try to read this course now: the refresh rule says
+ *  so and a past failure is not still cooling down. */
+export function finalExamsDue(read: FinalExamsRead | undefined, attempt: FinalExamsAttempt | undefined, now: Date): boolean {
+  return finalExamsNeedRefresh(read, now) && !finalExamsAttemptBlocks(attempt, now);
+}
+
+function fnv1a(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Which due courses get the few slots of one manifest call. Never-read
+ * courses come first, rotated by a hash of the code and the UTC hour (so the
+ * same unreadable few cannot hold every slot forever: the order changes each
+ * hour and is the same for every request within it); then read courses,
+ * oldest read first. Deterministic for a given `now`. Pure.
+ */
+export function pickFinalExamReads(
+  candidates: readonly { code: string; read: FinalExamsRead | undefined }[],
+  now: Date,
+  limit: number,
+): string[] {
+  const hour = Math.floor(now.getTime() / (60 * 60 * 1000));
+  const rank = (c: { code: string; read: FinalExamsRead | undefined }): [number, number, string] => {
+    if (c.read === undefined) return [0, fnv1a(`${c.code}|${hour}`), c.code];
+    const ms = new Date(c.read.readAt).getTime();
+    return [1, Number.isNaN(ms) ? 0 : ms, c.code];
+  };
+  return [...candidates]
+    .sort((a, b) => {
+      const x = rank(a);
+      const y = rank(b);
+      return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+    })
+    .slice(0, Math.max(0, limit))
+    .map((c) => c.code);
+}
+
 // ---------------------------------------------------------------------
 // Storage: finalExams rides inside the existing `components` jsonb
 // ---------------------------------------------------------------------
@@ -377,6 +440,25 @@ export function normalizeFinalExamsRead(raw: unknown): FinalExamsRead | undefine
   return { readAt, bySection };
 }
 
+/** Validates a stored attempt; `undefined` when unusable. */
+export function normalizeFinalExamsAttempt(raw: unknown): FinalExamsAttempt | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const at = record["at"];
+  if (typeof at !== "string") return undefined;
+  return { at, noSections: record["noSections"] === true };
+}
+
+/** The newest attempt any component holds. */
+export function finalExamsAttemptFromComponents(components: readonly CatalogComponent[]): FinalExamsAttempt | undefined {
+  let newest: FinalExamsAttempt | undefined;
+  for (const component of components) {
+    const attempt = component.finalExamsAttempt;
+    if (attempt !== undefined && (newest === undefined || attempt.at > newest.at)) newest = attempt;
+  }
+  return newest;
+}
+
 /** The row-level view of what the components hold: every component's
  *  sections merged, `readAt` the earliest among them (so a refresh rule
  *  errs toward re-reading). */
@@ -394,20 +476,34 @@ export function finalExamsFromComponents(components: readonly CatalogComponent[]
 }
 
 /** `row` with `read` spread over its components (each keeps only the
- *  sections it lists) and `row.finalExams` set to the derived view. Pass
- *  `undefined` to clear. Returns a new row; `row` is untouched. */
+ *  sections it lists) and `row.finalExams` set to the derived view. A read
+ *  is MERGED over what the row already holds: sections the new read has
+ *  overwrite, sections it omitted (their request failed this time) keep
+ *  their previous value, and `readAt` is the new read's. Pass `undefined`
+ *  to clear. A stored read also clears any remembered failed attempt.
+ *  Returns a new row; `row` is untouched. */
 export function withFinalExams(row: CatalogCourseRow, read: FinalExamsRead | undefined): CatalogCourseRow {
+  const merged: FinalExamsRead | undefined = read === undefined
+    ? undefined
+    : { readAt: read.readAt, bySection: { ...(row.finalExams?.bySection ?? {}), ...read.bySection } };
   const components = row.components.map((component) => {
-    const { finalExams: _dropped, ...rest } = component;
-    if (read === undefined) return rest as CatalogComponent;
+    const { finalExams: _dropped, finalExamsAttempt: _attempt, ...rest } = component;
+    if (merged === undefined) return rest as CatalogComponent;
     const own: Record<string, FinalExamSitting[]> = {};
     for (const id of component.sectionIDs) {
       const number = sectionNumber(id);
-      if (Object.prototype.hasOwnProperty.call(read.bySection, number)) own[number] = read.bySection[number];
+      if (Object.prototype.hasOwnProperty.call(merged.bySection, number)) own[number] = merged.bySection[number];
     }
     return Object.keys(own).length > 0
-      ? { ...rest, finalExams: { readAt: read.readAt, bySection: own } } as CatalogComponent
+      ? { ...rest, finalExams: { readAt: merged.readAt, bySection: own } } as CatalogComponent
       : rest as CatalogComponent;
   });
-  return { ...row, components, finalExams: finalExamsFromComponents(components) };
+  return { ...row, components, finalExams: finalExamsFromComponents(components), finalExamsAttempt: undefined };
+}
+
+/** `row` with a failed attempt remembered beside whatever read it holds
+ *  (components keep their `finalExams`). Never changes `row.finalExams`. */
+export function withFinalExamsAttempt(row: CatalogCourseRow, attempt: FinalExamsAttempt): CatalogCourseRow {
+  const components = row.components.map((component) => ({ ...component, finalExamsAttempt: attempt }));
+  return { ...row, components, finalExamsAttempt: attempt };
 }

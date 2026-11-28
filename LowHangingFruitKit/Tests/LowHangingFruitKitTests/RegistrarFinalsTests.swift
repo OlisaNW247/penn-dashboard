@@ -99,20 +99,35 @@ struct RegistrarFinalsTests {
         #expect(RegistrarFinals.sitting(in: e, ownSection: "003") == nil)
     }
 
+    @Test("a listed-none section never borrows a sibling lecture's sitting")
+    func listedNoneNeverBorrows() {
+        let e = RegistrarFinalExams(
+            sections: [RegistrarFinalSitting(section: "001", day: "2026-12-10", startMinutes: 540, endMinutes: 660, rooms: ["R1"])],
+            listedNone: ["002"])
+        let lookup: (String) -> String? = { _ in "LEC" }
+        #expect(RegistrarFinals.sitting(in: e, ownSection: "002", activityOf: lookup) == nil)
+        #expect(RegistrarFinals.sitting(in: e, ownSection: "001", activityOf: lookup)?.rooms == ["R1"])
+        // Kind unknown: nothing is borrowed either.
+        #expect(RegistrarFinals.sitting(in: e, ownSection: "002") == nil)
+    }
+
     @Test("ECON shape: lectures list none, every recitation shares Friday noon in its own room")
     func econShape() {
+        let kinds: (String) -> String? = { Int($0).map { $0 >= 200 ? "REC" : "LEC" } ?? nil }
         let recs = (201...203).map {
             RegistrarFinalSitting(section: "\($0)", day: "2026-12-11", startMinutes: 720, endMinutes: 840, rooms: ["R\($0)"])
         }
         let e = RegistrarFinalExams(sections: recs, listedNone: ["001", "002", "003"])
         // A lecture-site student, and one with no known section, get the time.
         for own in ["001", nil] as [String?] {
-            let s = RegistrarFinals.sitting(in: e, ownSection: own)
+            let s = RegistrarFinals.sitting(in: e, ownSection: own, activityOf: kinds)
             #expect(s.map { RegistrarFinals.start(of: $0) } == Self.date(2026, 12, 11, 12, 0))
             #expect(s?.rooms.isEmpty == true)
         }
         // A recitation student gets their own room.
-        #expect(RegistrarFinals.sitting(in: e, ownSection: "202")?.rooms == ["R202"])
+        #expect(RegistrarFinals.sitting(in: e, ownSection: "202", activityOf: kinds)?.rooms == ["R202"])
+        // Without knowing the kinds, the lecture student borrows nothing.
+        #expect(RegistrarFinals.sitting(in: e, ownSection: "001") == nil)
     }
 
     @Test("MATH shape: day lectures and an evening section; own section decides, unknown gives nothing")
@@ -133,7 +148,8 @@ struct RegistrarFinalsTests {
         let one = RegistrarFinalExams(
             sections: [RegistrarFinalSitting(section: "001", day: "2026-12-10", startMinutes: 540, endMinutes: 660, rooms: ["X"])],
             listedNone: ["002"])
-        #expect(RegistrarFinals.sitting(in: one, ownSection: "002")?.rooms == ["X"])
+        #expect(RegistrarFinals.sitting(in: one, ownSection: "002") == nil)
+        #expect(RegistrarFinals.sitting(in: one, ownSection: nil)?.rooms == ["X"])
         #expect(RegistrarFinals.sitting(in: RegistrarFinalExams(listedNone: ["001"]), ownSection: "001") == nil)
     }
 
@@ -217,5 +233,8 @@ struct RegistrarFinalsTests {
         #expect(extract("final exam review Dec 12").isEmpty)
         #expect(extract("Final Exam Dates TBA").isEmpty)
         #expect(extract("Final Exam Date").isEmpty)
+        #expect(extract("Final Exam Date: TBA").isEmpty)
+        #expect(extract("Final exam location: see syllabus").isEmpty)
+        #expect(extract("Final exam time: TBD").isEmpty)
     }
 }

@@ -6,12 +6,19 @@
 import { strict as assert } from "node:assert";
 import {
   fetchFinalExams,
+  finalExamsAttemptBlocks,
+  finalExamsAttemptFromComponents,
+  finalExamsDue,
   finalExamsFromComponents,
   finalExamsNeedRefresh,
+  normalizeFinalExamsAttempt,
   normalizeFinalExamsRead,
   parseExamTimeHTML,
   pathSrcdb,
+  pickFinalExamReads,
   withFinalExams,
+  withFinalExamsAttempt,
+  type FinalExamsAttempt,
   type FinalExamsRead,
 } from "../supabase/functions/_shared/finalExams.ts";
 import { finalExamRulesText } from "../supabase/functions/_shared/pennCalendar.ts";
@@ -535,4 +542,106 @@ Deno.test("finalExamRulesText: 2026C carries its dates and the real rule; an unk
   assert.ok(!other.includes("December"));
   assert.ok(other.includes("more than two final examinations in one calendar day"));
   assert.equal(finalExamRulesText("2026C"), fall);
+});
+
+// ---------------------------------------------------------------------
+// Merging a partial read; remembering a failed attempt; fair slots
+// ---------------------------------------------------------------------
+
+Deno.test("withFinalExams: a partial read is merged over the previous one; omitted sections keep their value, readAt is the new read's", () => {
+  const previous = withFinalExams(ROW, READ);
+  const partial: FinalExamsRead = {
+    readAt: "2026-11-29T03:00:00.000Z",
+    bySection: { "001": [{ day: "2026-12-15", startMinutes: 600, endMinutes: 720, rooms: ["NEW 1"] }] },
+  };
+  const merged = withFinalExams(previous, partial);
+  assert.equal(merged.finalExams!.readAt, "2026-11-29T03:00:00.000Z");
+  assert.deepEqual(merged.finalExams!.bySection["001"], partial.bySection["001"]);
+  // 002 was not in the new read (its request failed): still the old [].
+  assert.deepEqual(merged.finalExams!.bySection["002"], []);
+  // Every component that holds sections carries the new readAt.
+  assert.equal(merged.components[0].finalExams!.readAt, "2026-11-29T03:00:00.000Z");
+});
+
+Deno.test("withFinalExamsAttempt: remembers an attempt without making a read, and a stored read clears it", () => {
+  const attempt: FinalExamsAttempt = { at: "2026-11-28T15:00:00.000Z", noSections: true };
+  const attempted = withFinalExamsAttempt(ROW, attempt);
+  assert.deepEqual(attempted.finalExamsAttempt, attempt);
+  assert.equal(attempted.finalExams, undefined);
+  assert.equal(finalExamsFromComponents(attempted.components), undefined);
+  assert.deepEqual(finalExamsAttemptFromComponents(attempted.components), attempt);
+  // An attempt beside an existing read leaves the read alone.
+  const both = withFinalExamsAttempt(withFinalExams(ROW, READ), attempt);
+  assert.deepEqual(both.finalExams, withFinalExams(ROW, READ).finalExams);
+  // A stored read clears the attempt.
+  const read = withFinalExams(attempted, READ);
+  assert.equal(read.finalExamsAttempt, undefined);
+  assert.equal(finalExamsAttemptFromComponents(read.components), undefined);
+});
+
+Deno.test("normalizeFinalExamsAttempt: keeps a usable attempt, rejects the rest", () => {
+  assert.deepEqual(normalizeFinalExamsAttempt({ at: "2026-11-28T15:00:00Z", noSections: true }), { at: "2026-11-28T15:00:00Z", noSections: true });
+  assert.deepEqual(normalizeFinalExamsAttempt({ at: "2026-11-28T15:00:00Z" }), { at: "2026-11-28T15:00:00Z", noSections: false });
+  assert.equal(normalizeFinalExamsAttempt({ at: 5 }), undefined);
+  assert.equal(normalizeFinalExamsAttempt("x"), undefined);
+  assert.equal(normalizeFinalExamsAttempt(undefined), undefined);
+});
+
+Deno.test("finalExamsAttemptBlocks: 24 hours after a no-section answer, one hour after any other failure", () => {
+  const at = "2026-12-01T12:00:00.000Z";
+  const hours = (n: number) => new Date(Date.parse(at) + n * 3600 * 1000);
+  assert.equal(finalExamsAttemptBlocks(undefined, hours(0)), false);
+  assert.equal(finalExamsAttemptBlocks({ at, noSections: true }, hours(23.9)), true);
+  assert.equal(finalExamsAttemptBlocks({ at, noSections: true }, hours(24)), false);
+  assert.equal(finalExamsAttemptBlocks({ at, noSections: false }, hours(0.9)), true);
+  assert.equal(finalExamsAttemptBlocks({ at, noSections: false }, hours(1)), false);
+  assert.equal(finalExamsAttemptBlocks({ at: "garbage", noSections: true }, hours(0)), false);
+});
+
+Deno.test("finalExamsDue: the refresh rule and the attempt cooldown both have to allow it", () => {
+  const now = new Date("2026-12-01T17:00:00Z");
+  const recent: FinalExamsAttempt = { at: "2026-12-01T16:30:00Z", noSections: false };
+  assert.equal(finalExamsDue(undefined, undefined, now), true);
+  assert.equal(finalExamsDue(undefined, recent, now), false);
+  assert.equal(finalExamsDue(readAt("2026-12-01T10:00:00Z"), undefined, now), false);
+  assert.equal(finalExamsDue(readAt("2026-11-30T10:00:00Z"), undefined, now), true);
+  assert.equal(finalExamsDue(readAt("2026-11-30T10:00:00Z"), recent, now), false);
+});
+
+Deno.test("pickFinalExamReads: never-read courses first, then the oldest reads; deterministic within an hour", () => {
+  const candidates = [
+    { code: "AAAA-0001", read: readAt("2026-12-01T09:00:00Z") },
+    { code: "BBBB-0001", read: readAt("2026-11-30T09:00:00Z") },
+    { code: "CCCC-0001", read: undefined },
+    { code: "DDDD-0001", read: readAt("2026-12-01T01:00:00Z") },
+  ];
+  const now = new Date("2026-12-01T17:20:00Z");
+  assert.deepEqual(pickFinalExamReads(candidates, now, 3), ["CCCC-0001", "BBBB-0001", "DDDD-0001"]);
+  assert.deepEqual(pickFinalExamReads(candidates, new Date("2026-12-01T17:55:00Z"), 3), ["CCCC-0001", "BBBB-0001", "DDDD-0001"]);
+  assert.deepEqual(pickFinalExamReads(candidates, now, 0), []);
+});
+
+Deno.test("pickFinalExamReads: six never-read courses and four slots rotate across hours, so none starves", () => {
+  const codes = ["AAAA-0001", "BBBB-0001", "CCCC-0001", "DDDD-0001", "EEEE-0001", "FFFF-0001"];
+  const candidates = codes.map((code) => ({ code, read: undefined }));
+  const everPicked = new Set<string>();
+  const first = pickFinalExamReads(candidates, new Date("2026-12-01T00:00:00Z"), 4);
+  let changed = false;
+  for (let hour = 0; hour < 48; hour += 1) {
+    const picked = pickFinalExamReads(candidates, new Date(Date.UTC(2026, 11, 1, hour)), 4);
+    assert.equal(picked.length, 4);
+    picked.forEach((code) => everPicked.add(code));
+    if (picked.join() !== first.join()) changed = true;
+  }
+  assert.ok(changed, "the order never changed between hours");
+  assert.equal(everPicked.size, 6);
+});
+
+Deno.test("fetchFinalExams: onMiss tells a failed search from one that lists no exact-code section", async () => {
+  const reasons: string[] = [];
+  const failing: typeof fetch = async () => new Response("no", { status: 503 });
+  await fetchFinalExams({ catalogCode: "CIS-2400", semester: "2026C", fetchImpl: failing, timeoutMs: 100, onMiss: (r) => reasons.push(r) });
+  const empty: typeof fetch = async () => new Response(JSON.stringify({ results: [] }));
+  await fetchFinalExams({ catalogCode: "CIS-2400", semester: "2026C", fetchImpl: empty, timeoutMs: 100, onMiss: (r) => reasons.push(r) });
+  assert.deepEqual(reasons, ["search-failed", "no-section"]);
 });

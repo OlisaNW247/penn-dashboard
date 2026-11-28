@@ -693,8 +693,16 @@ reads at most 4 courses per call (2 s per request, so a course with many recitat
 current semester and for which `finalExamsNeedRefresh` is true: never read,
 or, only inside exam season (New York dates Sep 20 - Dec 20 and
 Feb 15 - May 20), read more than 12 hours ago. Outside the season a course
-is read once. Every failure keeps the old value and is only logged as a
-count; the step never fails a manifest. `ask` renders it as a `Final exam
+is read once. Which due courses get the 4 slots: never-read ones first, in an order that
+rotates with a hash of the code and the UTC hour, then the oldest reads. A
+failed or empty attempt is remembered inside the same jsonb as
+`finalExamsAttempt: { at, noSections }` on each component (never a read,
+never rendered): the course is not tried again for 24 hours when the search
+listed no exact-code section, 1 hour after any other failure. A stored read
+clears it. A read is merged over the previous one per section, so sections
+whose request failed this time keep their old value and only `readAt` moves.
+Every failure keeps the old value and is only logged as a count; the step
+never fails a manifest. `ask` renders it as a `Final exam
 (Path@Penn, read Nov 28): ...` sentence inside COURSE STRUCTURE, grouped by day and time and, under a shared
 sitting, by room set (at most 6 sittings, 8 room groups, 6 section numbers per
 list, cuts marked "…"); when the student's own lecture lists nothing but other

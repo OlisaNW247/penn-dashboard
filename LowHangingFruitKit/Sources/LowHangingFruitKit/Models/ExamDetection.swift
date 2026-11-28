@@ -336,15 +336,13 @@ public enum ExamDetection {
         "fri", "friday", "sat", "saturday", "sun", "sunday",
     ]
 
-    /// Whether the token at `index` is one of `sittingValueWords` that is
-    /// followed by a value: a colon straight after it, or a month, weekday or
-    /// number as the next word. A bare "Final Exam Date" heading has neither
-    /// and stays blocked, which is the case the blocker was written for.
+    /// Whether the token at `index` is one of `sittingValueWords` followed by
+    /// a value: a month, weekday, number or clock time as the next word (a
+    /// colon between is fine and optional). A colon alone is not a value:
+    /// "Final Exam Date: TBA", "location: see syllabus" and "time: TBD" name
+    /// no sitting and stay blocked, as does a bare "Final Exam Date" heading.
     private static func statesTheSitting(_ tokens: [Token], at index: Int, in text: String) -> Bool {
-        guard sittingValueWords.contains(tokens[index].text) else { return false }
-        let tail = text[tokens[index].range.upperBound...]
-        if let firstSignificant = tail.first(where: { !$0.isWhitespace }), firstSignificant == ":" { return true }
-        guard index + 1 < tokens.count else { return false }
+        guard sittingValueWords.contains(tokens[index].text), index + 1 < tokens.count else { return false }
         let nextWord = tokens[index + 1].text
         return monthWords.contains(nextWord) || nextWord.first?.isNumber == true
     }

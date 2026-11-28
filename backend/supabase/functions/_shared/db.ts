@@ -17,7 +17,12 @@ import type {
 } from "./manifest.ts";
 import { factsResponse, WINDOW_KINDS, windowAgeOutFilter } from "./manifest.ts";
 import { isAuthUserGone } from "./devices.ts";
-import { finalExamsFromComponents, normalizeFinalExamsRead } from "./finalExams.ts";
+import {
+  finalExamsAttemptFromComponents,
+  finalExamsFromComponents,
+  normalizeFinalExamsAttempt,
+  normalizeFinalExamsRead,
+} from "./finalExams.ts";
 import { removeUserDraftObjects } from "./agentDrafts.ts";
 import {
   catalogEntryWire,
@@ -514,6 +519,7 @@ function normalizeCatalogComponents(
     // usable, and deliberately NOT part of the legacy checks above: a row
     // without the key is an ordinary row that has not been read yet.
     const finalExams = normalizeFinalExamsRead(component.finalExams);
+    const finalExamsAttempt = normalizeFinalExamsAttempt(component.finalExamsAttempt);
     return {
       activity: component.activity ?? "",
       label: component.label ?? "",
@@ -523,6 +529,7 @@ function normalizeCatalogComponents(
       meetings,
       instructorsBySection: hasInstructors ? (component.instructorsBySection as Record<string, string[]>) : {},
       ...(finalExams !== undefined ? { finalExams } : {}),
+      ...(finalExamsAttempt !== undefined ? { finalExamsAttempt } : {}),
     };
   });
   return { components, lacksMeetings, lacksSectionDetails };
@@ -552,6 +559,7 @@ export function dbRowToCatalogRow(row: CatalogCourseDBRow): CatalogCourseRow {
     componentsLackMeetings: lacksMeetings,
     componentsLackSectionDetails: lacksSectionDetails,
     finalExams: finalExamsFromComponents(components),
+    finalExamsAttempt: finalExamsAttemptFromComponents(components),
   };
 }
 

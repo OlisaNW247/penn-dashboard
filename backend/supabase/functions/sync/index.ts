@@ -17,7 +17,13 @@ import {
   type CatalogCourseRow,
   type CatalogEntryWire,
 } from "../_shared/catalog.ts";
-import { fetchFinalExams, finalExamsNeedRefresh, withFinalExams } from "../_shared/finalExams.ts";
+import {
+  fetchFinalExams,
+  finalExamsDue,
+  pickFinalExamReads,
+  withFinalExams,
+  withFinalExamsAttempt,
+} from "../_shared/finalExams.ts";
 import type { CourseProfileWire } from "../_shared/profile.ts";
 import { candidateFromLink, olderThan, SEVEN_DAYS_MS, websitesPendingCourses } from "../_shared/websites.ts";
 import {
@@ -259,14 +265,26 @@ async function refreshFinalExams(
   now: Date,
 ): Promise<void> {
   try {
-    const codes = uniqueCodes
-      .filter((code) => {
-        const row = currentByCode.get(code);
-        return row !== undefined && row.components.length > 0 && finalExamsNeedRefresh(row.finalExams, now);
-      })
-      .slice(0, MAX_FINAL_EXAM_READS_PER_MANIFEST);
+    // Fairness: a course that cannot be read stores no read, so without
+    // memory the same few unreadable courses would be "never read" on every
+    // call and take every slot, at about 49 requests each, for ever. A failed
+    // attempt is remembered beside the read (`finalExamsAttempt`, 24 hours
+    // when Path@Penn listed no section at all, one hour otherwise), and the
+    // slots go to never-read courses in an order that changes each UTC hour,
+    // then to the oldest reads.
+    const due = uniqueCodes.filter((code) => {
+      const row = currentByCode.get(code);
+      return row !== undefined && row.components.length > 0 &&
+        finalExamsDue(row.finalExams, row.finalExamsAttempt, now);
+    });
+    const codes = pickFinalExamReads(
+      due.map((code) => ({ code, read: currentByCode.get(code)!.finalExams })),
+      now,
+      MAX_FINAL_EXAM_READS_PER_MANIFEST,
+    );
     if (codes.length === 0) return;
 
+    const missReasons = new Map<string, "search-failed" | "no-section">();
     const reads = await Promise.allSettled(
       codes.map((code) =>
         fetchFinalExams({
@@ -274,24 +292,39 @@ async function refreshFinalExams(
           catalogCode: code,
           semester,
           timeoutMs: FINAL_EXAM_FETCH_TIMEOUT_MS,
+          onMiss: (reason) => missReasons.set(code, reason),
         })
       ),
     );
     let failed = 0;
     const writes: Promise<unknown>[] = [];
     reads.forEach((result, index) => {
-      const row = currentByCode.get(codes[index]);
+      const code = codes[index];
+      const row = currentByCode.get(code);
+      if (row === undefined) {
+        failed += 1;
+        return;
+      }
       const read = result.status === "fulfilled" ? result.value : undefined;
-      if (row === undefined || read === undefined) {
+      // A failed read, or one that matched none of the row's Penn Labs
+      // sections, keeps whatever the row already holds and only records the
+      // attempt, so the course steps back instead of retrying next call.
+      let toWrite: CatalogCourseRow;
+      if (read !== undefined) {
+        // Did the read hold any section the row's Penn Labs components list?
+        // (Asked of the row with its old read removed, because a merge with
+        // the old read would otherwise make an empty match look stored.)
+        const matched = withFinalExams({ ...row, finalExams: undefined }, read).finalExams !== undefined;
+        if (matched) toWrite = withFinalExams(row, read);
+        else {
+          failed += 1;
+          toWrite = withFinalExamsAttempt(row, { at: now.toISOString(), noSections: true });
+        }
+      } else {
         failed += 1;
-        return;
+        toWrite = withFinalExamsAttempt(row, { at: now.toISOString(), noSections: missReasons.get(code) === "no-section" });
       }
-      const updated = withFinalExams(row, read);
-      if (updated.finalExams === undefined) {
-        failed += 1;
-        return;
-      }
-      writes.push(upsertCatalogCourse(serviceClient, updated).catch(() => {
+      writes.push(upsertCatalogCourse(serviceClient, toWrite).catch(() => {
         failed += 1;
       }));
     });
