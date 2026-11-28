@@ -1136,6 +1136,14 @@ Keep this current. It is the fastest way for a new session to know what exists.
     lie-down and the road-row anchors are gone. 1.4 s is above the
     research's 600 to 800 ms ceiling by his choice; a tap still ends it.
     4848/503 green, iOS build green, installed on his phone, not yet seen.
+    **Ideas only, the same day** (his "only come up with ideas and mock ups
+    for now"): the foot without a forecast (steps lit to now and the goal,
+    the eighth semester or the one the student names, at the top), a slower
+    2.4 s climb ending on the goal, and a simpler degree page led by talking
+    with the AI (recommended: the conversation as the page, with a staircase
+    header and what-ifs as two staircases).
+    `docs/selaron-entry/DEGREE_CHAT_IDEAS.md` and `degree-chat-mockups.html`.
+    Not built; waiting on his pick.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a

@@ -1,0 +1,376 @@
+<title>Degree, Talked Through</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:ital,wght@0,400..700;1,400..700&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: a design sheet. Each idea is a row of phone frames with short notes under it; the strip wraps to two columns, then one, on a phone. */
+:root {
+  --page: #FBF8F2; --sheet: #FFFFFF; --ink: #1B1714; --muted: #7C7060; --rule: #E4D8BE;
+  --lemon: #F5D353; --lemon-ink: #746400; --grape: #AF85F0; --grape-ink: #7044A6; --teal-ink: #176D65; --cobalt: #699AE7;
+  --display: "Satoshi", "Inter", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
+  --title: "Familjen Grotesk", "Inter", system-ui, sans-serif; --mono: "Space Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #0B1020; --sheet: #121830; --ink: #F8F1E5; --muted: #AEB8CF; --rule: #2A3352; --lemon-ink: #F9E889; --grape-ink: #D0B2F7; color-scheme: dark; } }
+:root[data-theme="dark"] { --page: #0B1020; --sheet: #121830; --ink: #F8F1E5; --muted: #AEB8CF; --rule: #2A3352; --lemon-ink: #F9E889; --grape-ink: #D0B2F7; color-scheme: dark; }
+body { background: var(--page); color: var(--ink); font: 15px/1.55 var(--body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px; display: grid; gap: 60px; }
+h1, h2, h3 { font-family: var(--title); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.05; }
+h2 { font-size: 27px; }
+h3 { font-size: 15px; }
+p { margin: 0; max-width: 68ch; }
+section { display: grid; gap: 18px; }
+.kicker { font: 700 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.muted { color: var(--muted); }
+.note { font-size: 12.5px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls button { font: 600 13px var(--body); border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); padding: 7px 13px; border-radius: 999px; cursor: pointer; }
+.controls button[aria-pressed="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+button:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.strip.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) { .strip, .strip.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .strip, .strip.three { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; display: grid; gap: 8px; justify-items: center; min-width: 0; }
+figcaption { font-size: 12px; line-height: 1.4; color: var(--muted); text-align: center; max-width: 250px; }
+figcaption b { color: var(--ink); font-weight: 600; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 28px; }
+.notes div { min-width: 0; }
+.notes h3 { margin-bottom: 4px; }
+.notes p, .notes li { font-size: 14px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.idea { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; min-width: 0; }
+.idea b { font-family: var(--title); font-size: 15px; }
+.idea span { font-size: 13.5px; color: var(--muted); }
+.idea i { font-style: normal; font: 700 10px var(--mono); letter-spacing: .1em; color: var(--lemon-ink); }
+.reco { border-left: 4px solid var(--lemon); padding-left: 18px; display: grid; gap: 10px; }
+ol.q { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 76ch; }
+.player { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 760px) { .player { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.tl { position: relative; height: 22px; border-radius: 6px; background: var(--rule); overflow: hidden; font: 10px var(--mono); }
+.tl span { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; color: #1B1714; white-space: nowrap; overflow: hidden; }
+input[type=range] { width: 100%; }
+
+/* phone */
+.phone { width: 250px; height: 534px; border-radius: 38px; border: 7px solid #1B1714; background: #1B1714; position: relative; overflow: hidden; box-shadow: 0 14px 40px rgba(27,23,20,.14); flex: none; }
+.phone.big { width: 300px; height: 640px; border-radius: 44px; }
+.screen { position: absolute; inset: 0; border-radius: 31px; overflow: hidden; background: var(--p-paper); color: var(--p-ink); font-family: var(--body);
+  --p-paper: #FFFFFF; --p-surface: #F2E5C9; --p-rule: #D9C9A6; --p-ink: #1B1714; --p-muted: #7C7060; --p-card: #FFFFFF; --p-line: #EADFC7; --p-bubble: #F4F0FB; --p-lemonink: #746400; --p-grapeink: #7044A6; }
+.phone.big .screen { border-radius: 37px; }
+.screen.dark { --p-paper: #0B1020; --p-surface: #171D31; --p-rule: #303A59; --p-ink: #F8F1E5; --p-muted: #AEB8CF; --p-card: #121830; --p-line: #252E4A; --p-bubble: #1E1A35; --p-lemonink: #F9E889; --p-grapeink: #D0B2F7; }
+.scale { position: absolute; left: 0; top: 0; width: 300px; height: 640px; transform-origin: 0 0; }
+.phone:not(.big) .scale { transform: scale(.8133); }
+.island { position: absolute; top: 9px; left: 50%; width: 92px; height: 27px; margin-left: -46px; border-radius: 99px; background: #000; z-index: 9; }
+.sb { position: absolute; top: 14px; left: 26px; right: 24px; display: flex; justify-content: space-between; font: 700 12px var(--body); z-index: 8; }
+.pg { position: absolute; inset: 0; padding: 50px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.wm { font: italic 700 21px/1 var(--title); }
+.wm small { font-style: normal; font-weight: 600; font-size: 21px; }
+.dhead { display: flex; align-items: center; gap: 6px; }
+.dhead .wm { flex: 1; white-space: nowrap; overflow: hidden; }
+.hb { width: 34px; height: 34px; border-radius: 11px; display: block; }
+.switch { display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--p-surface); border-radius: 99px; padding: 3px; font: 600 12px var(--body); }
+.switch span { text-align: center; padding: 6px 0; border-radius: 99px; color: var(--p-muted); }
+.switch span.on { background: var(--p-ink); color: var(--p-paper); }
+.cardi { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 15px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.cardi .cc { font: 600 9.5px var(--mono); letter-spacing: .08em; color: #176D65; }
+.cardi .tt { font: 500 14px/1.25 var(--title); }
+.cardi .due { font: 700 13px var(--mono); grid-row: 1 / 3; grid-column: 2; align-self: center; }
+.foot { margin-top: auto; margin-bottom: 92px; border-radius: 14px; padding: 12px; background: var(--p-surface); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.foot .t { display: grid; gap: 1px; }
+.foot .t b { font: 600 13px var(--body); }
+.foot .t small { font: 400 10.5px var(--mono); color: var(--p-muted); }
+.foot.old .t small { color: #B63B23; }
+.chev { color: var(--p-muted); font-size: 18px; }
+.ask { position: absolute; right: 18px; bottom: 22px; width: 52px; height: 52px; }
+.top { display: flex; justify-content: space-between; align-items: center; font: 600 12px var(--body); color: var(--p-muted); }
+.top b { color: var(--p-ink); font-size: 16px; }
+.stairhead { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: end; padding: 4px 0 2px; }
+.stairhead .g { display: grid; gap: 0; }
+.stairhead .g small { font: 400 10px var(--mono); color: var(--p-muted); letter-spacing: .04em; }
+.stairhead .g b { font: 700 26px/1 var(--display); letter-spacing: -.02em; }
+.stairhead .g span { font: 500 11px var(--body); color: var(--p-muted); margin-top: 3px; }
+.msg { align-self: flex-start; max-width: 92%; background: var(--p-bubble); border-radius: 16px 16px 16px 4px; padding: 10px 12px; font: 400 12.5px/1.45 var(--body); display: grid; gap: 6px; }
+.msg.me { align-self: flex-end; background: var(--p-ink); color: var(--p-paper); border-radius: 16px 16px 4px 16px; }
+.msg .who { font: 700 9.5px var(--mono); letter-spacing: .1em; color: var(--p-grapeink); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 600 11px var(--body); padding: 6px 10px; border-radius: 99px; border: 1.5px solid var(--p-rule); background: var(--p-card); white-space: nowrap; }
+.chip.go { background: #F5D353; border-color: #F5D353; color: #1B1714; }
+.composer { position: absolute; left: 12px; right: 12px; bottom: 22px; height: 44px; border-radius: 22px; background: var(--p-card); border: 1.5px solid var(--p-line); display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; font: 400 12.5px var(--body); color: var(--p-muted); box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+.composer span { flex: 1; }
+.composer i { width: 32px; height: 32px; border-radius: 99px; background: #AF85F0; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 14px; }
+.composer .mic { background: transparent; color: var(--p-muted); }
+.pcard { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 14px; padding: 10px; display: grid; gap: 6px; }
+.pcard .h { display: flex; justify-content: space-between; font: 600 11px var(--body); }
+.pcard .h small { font: 400 10px var(--mono); color: var(--p-muted); }
+.prow { display: grid; grid-template-columns: 74px 1fr; gap: 6px; font: 400 10.5px var(--body); align-items: start; }
+.prow b { font: 600 10px var(--mono); color: var(--p-muted); }
+.pcard .acts { display: flex; gap: 6px; }
+.twin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.twin > div { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 12px; padding: 8px; display: grid; gap: 4px; justify-items: start; }
+.twin small { font: 400 9.5px var(--mono); color: var(--p-muted); }
+.twin b { font: 700 15px var(--display); }
+.twin span { font: 500 10px var(--body); color: var(--p-muted); }
+.sem { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; height: 30px; font: 500 12.5px var(--body); }
+.sem i { width: 12px; height: 12px; border-radius: 3px; justify-self: center; background: #F5D353; }
+.sem i.out { background: transparent; border: 1.5px solid #F5D353; }
+.sem small { font: 400 10.5px var(--mono); color: var(--p-muted); }
+.brief { background: var(--p-surface); border-radius: 14px; padding: 11px 12px; display: grid; gap: 8px; font: 400 12.5px/1.45 var(--body); }
+.brief .who { font: 700 9.5px var(--mono); letter-spacing: .1em; color: var(--p-grapeink); }
+.overlay { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+</style>
+
+<div class="wrap">
+<header style="display:grid;gap:16px">
+  <span class="kicker">smooth · degree mode · ideas, not built</span>
+  <h1>Degree, talked through</h1>
+  <p>Three asks, drawn as ideas only. The dashboard stops predicting when you finish and shows the goal you are climbing toward instead. The stair opening slows down and ends with that goal at the top. And the degree page gets simpler, with a conversation as the main way to plan, try a what-if or think through a switch.</p>
+  <div class="controls" role="group" aria-label="phone theme">
+    <button type="button" data-th="light" aria-pressed="true">light</button>
+    <button type="button" data-th="dark" aria-pressed="false">after sunset</button>
+  </div>
+  <p class="note">Every course, semester and number is invented. Nothing here is built; the app on your phone still has the version from earlier today.</p>
+</header>
+
+<section aria-labelledby="s1">
+  <span class="kicker">1 · the foot</span>
+  <h2 id="s1">The goal, not a prediction</h2>
+  <p>"would finish spring 2029" is a forecast, and for most students it would only repeat what they already expect, while for a student whose plan runs long it is bad news on the dashboard every day. The foot can instead show where you stand on the way up and the goal at the top: lit steps for semesters behind you, outlined steps for those ahead, and the goal term at the top step. The goal is the eighth fall or spring semester from your first (the rule the app already uses for an on-time finish), until you tell the AI a different one.</p>
+  <div class="strip" id="strip1"></div>
+  <div class="notes">
+    <div><h3>why it reads better</h3><p>Position and goal are facts; the forecast is the app's estimate. Everyone gets the same calm picture: "step 5 of 8, spring 2028 at the top".</p></div>
+    <div><h3>where the forecast went</h3><p>Into the conversation. If your plan does not reach your goal, the AI says so when you open degree mode, with a way to look at it. It is never a line on the dashboard.</p></div>
+    <div><h3>other ways considered</h3><ul><li>"class of 2028": warm, but a dual-degree or transfer student's class year can differ from their goal</li><li>just "degree ↑": calm, but says nothing</li><li>a percent: Penn's own number, but it is a different question from "how far along"</li></ul></div>
+  </div>
+</section>
+
+<section aria-labelledby="s2">
+  <span class="kicker">2 · the opening</span>
+  <h2 id="s2">A slower climb, with the goal at the top</h2>
+  <p>The steps rise one by one, more slowly; the ones behind you fill solid, the ones ahead stay outlined; the goal term arrives on the top step with a small flag, holds for a beat, and the stair fades into the page. A tap still skips it.</p>
+  <div class="player">
+    <figure class="phone big" id="mainPhone"><div class="screen" id="mainScreen"><div class="scale"></div></div></figure>
+    <div style="display:grid;gap:10px;min-width:0;width:100%">
+      <div class="controls" role="group" aria-label="moment controls">
+        <button type="button" id="play">play</button>
+        <button type="button" data-ver="full" aria-pressed="true">first time each term · 2.4 s</button>
+        <button type="button" data-ver="short" aria-pressed="false">after · 1.2 s</button>
+      </div>
+      <label for="scrub" class="note">frame <span id="tv">0</span> ms</label>
+      <input type="range" id="scrub" min="0" max="2400" step="20" value="1900">
+      <div class="tl" id="tl" aria-hidden="true"></div>
+      <div class="notes">
+        <div><h3>timing</h3><p>First entry each term: steps rise over 1.5 s (about 190 ms apart for eight), the goal lands at 1.4 to 1.8 s and holds until 2.0 s, then the fade to 2.4 s. After that: 1.2 s, the same shape compressed. Today's build is 1.4 and 0.7.</p></div>
+        <div><h3>still never in the way</h3><p>The page is underneath from the first frame. A tap anywhere ends it; a watchdog ends it at 3 s. Reduce Motion keeps the 180 ms cross-fade.</p></div>
+        <div><h3>the goal at the top</h3><p>The top step is the goal term, the same one the foot shows. When the student tells the AI "i want to finish in fall 2028", that is the new top step.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="s3">
+  <span class="kicker">3 · the page</span>
+  <h2 id="s3">Ideas for a simpler page, led by talking</h2>
+  <p>Today the page opens on a headline, a bar per degree, the road with a callout, the advisor stop and a sparkle button that opens a separate chat. The idea is to make the conversation the page, with the stairs as a small header that always answers "where am I". The risk the earlier research named is real: a blank chat makes people do the work of asking, and students barely used a tutor chat in one study. So in every idea below, the AI speaks first, every answer ends in buttons, and nothing important needs typing.</p>
+  <div class="ideas">
+    <div class="idea"><i>opens the talk</i><b>The AI speaks first</b><span>On entry, one short briefing is already there: "you're on step 5 of 8. spring 2027 has room for 1 more class, and 2 advisor questions are open." It answers "how am I doing" without being asked.</span></div>
+    <div class="idea"><i>opens the talk</i><b>Replies, not prompts</b><span>Every message ends in two to four tappable replies built from this student's state: "fill spring 2027", "what if i switch to finance?", "can i finish early?". The keyboard is optional.</span></div>
+    <div class="idea"><i>opens the talk</i><b>Everything on the page is a question</b><span>Tap a semester and the AI talks about it ("spring 2027 has 4 classes; one more would count toward…"). Tap the goal and it asks whether to change it. The sheets and menus move behind "edit by hand".</span></div>
+    <div class="idea"><i>what-ifs</i><b>Two staircases</b><span>A what-if answer is a card with your stairs and the other major's side by side: same goal, three more classes, which ones carry over. "keep exploring" or "back to my plan".</span></div>
+    <div class="idea"><i>what-ifs</i><b>"I'm thinking about…"</b><span>A standing reply that opens the pondering mode: the AI asks what is pulling you toward the switch and what you would give up, then runs the audit. It treats a switch as a decision to think through, not a form.</span></div>
+    <div class="idea"><i>planning</i><b>Plans as cards you accept</b><span>When the AI proposes classes, it shows a small plan card first, with "use this" and "not now". Today the edits land at once with undo; accepting first may feel safer for a big change.</span></div>
+    <div class="idea"><i>planning</i><b>Goal set by talking</b><span>"i want to finish in fall 2028 with cs and wharton" sets the goal at the top of the stairs. No form, no picker.</span></div>
+    <div class="idea"><i>advisor</i><b>Advisor prep in the chat</b><span>Open questions come up as the AI's turn: "ask your advisor these 2 before you register", with "copy for my advisor" and yes / no buttons for the answers.</span></div>
+    <div class="idea"><i>coming back</i><b>The talk remembers the term</b><span>The conversation is kept for the term, so coming back reads "last time you were weighing finance. want to pick it up?". Today the chat is gone when the screen closes.</span></div>
+    <div class="idea"><i>coming back</i><b>A nudge at the right time</b><span>Near registration the dashboard's foot changes its line to "plan spring 2027 ↑", opening the talk with that question ready. Only then, never as a notification.</span></div>
+    <div class="idea"><i>talking</i><b>Hold to talk</b><span>The mic that ask already has (on-device dictation) on the composer, so "what if i drop the minor" can be said, not typed.</span></div>
+    <div class="idea"><i>simpler</i><b>What leaves the first screen</b><span>The per-degree bars, the "≈ with plan" figures, the callout and the advisor stop as a row. Penn's percent and the requirement cards stay one tap behind the stairs ("what's left?").</span></div>
+  </div>
+</section>
+
+<section aria-labelledby="s4">
+  <span class="kicker">3 · three ways to put it together</span>
+  <h2 id="s4">A · The conversation is the page</h2>
+  <p>A small staircase header (steps lit to now, the goal at the top), then the talk, with the composer always docked at the bottom. The road is no longer a screen of its own: the AI shows parts of it as cards when they matter, and "see the whole plan" opens it.</p>
+  <div class="strip" id="stripA"></div>
+  <h2 id="s5" style="margin-top:12px">B · The road, with one question on top</h2>
+  <p>The smallest change from today. The page keeps the semesters as a plain list, but the headline is replaced by the AI's briefing with reply buttons, and the composer is docked at the bottom instead of a sparkle button that opens another screen.</p>
+  <div class="strip three" id="stripB"></div>
+  <h2 id="s6" style="margin-top:12px">C · Two staircases</h2>
+  <p>Built around pondering. Your stairs fill the top half; asking about another major draws its stairs beside yours, and the talk underneath is about the difference. Good for "should I switch", weaker for "what do I take next term".</p>
+  <div class="strip three" id="stripC"></div>
+</section>
+
+<section aria-labelledby="rec">
+  <span class="kicker">recommendation</span>
+  <h2 id="rec">A, with C's two staircases as its what-if card</h2>
+  <div class="reco">
+    <p><b>The foot:</b> steps lit to now, the goal at the top, no forecast. <b>The opening:</b> 2.4 s the first time each term with the goal landing on the top step, 1.2 s after. <b>The page:</b> A, the conversation as the page, because it is the only one where talking is the main way to plan rather than a button beside it. Its three safeguards answer the known risk of chat-first design: the AI speaks first, every answer ends in buttons, and the staircase header answers "where am I" without a word typed. C's side-by-side stairs become the card a what-if answer shows.</p>
+    <p>This reverses the earlier report's choice of the road as the front door, on purpose and at your direction; the road survives as "see the whole plan".</p>
+  </div>
+</section>
+
+<section aria-labelledby="oq">
+  <span class="kicker">for you</span>
+  <h2 id="oq">Open questions</h2>
+  <ol class="q">
+    <li>The goal: the eighth semester by default, then whatever the student tells the AI. Or should the app ask once ("when do you want to finish?") the first time?</li>
+    <li>When a plan cannot reach the goal, should the AI open with it, or wait until asked?</li>
+    <li>Plans from the AI: land at once with undo (today), or a card to accept first?</li>
+    <li>Keep the conversation for the whole term, or start fresh each visit?</li>
+    <li>Is 2.4 s right for the first climb of a term, or slower still?</li>
+    <li>A, B or C for the page?</li>
+  </ol>
+</section>
+</div>
+
+<script>
+(() => {
+"use strict";
+const LEMON = "#F5D353";
+let dark = false;
+// The stairs: n steps; `lit` of them behind (solid), the rest ahead (outlined), the goal at the top.
+function stairsSVG(w, h, n, lit, goal, opts = {}) {
+  const pad = 2, sw = (w - pad * 2) / n, tile = Math.max(5, Math.min(sw / 2.2, 12));
+  let s = `<svg width="${w}" height="${h + (goal ? 18 : 0)}" viewBox="0 ${goal ? -18 : 0} ${w} ${h + (goal ? 18 : 0)}" aria-hidden="true">`;
+  const grout = dark ? "#0B1020" : "#FFFFFF";
+  for (let i = 0; i < n; i++) {
+    const colH = h * (i + 1) / n, x0 = pad + i * sw, cols = Math.max(1, Math.round(sw / tile)), rows = Math.max(1, Math.round(colH / tile));
+    const tw = sw / cols, th = colH / rows, solid = i < lit;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x = x0 + c * tw, y = h - (r + 1) * th;
+      s += solid ? `<rect x="${x + .6}" y="${y + .6}" width="${tw - 1.2}" height="${th - 1.2}" rx="1" fill="${LEMON}"/>`
+                 : `<rect x="${x + 1}" y="${y + 1}" width="${tw - 2}" height="${th - 2}" rx="1" fill="none" stroke="${LEMON}" stroke-width="1"/>`;
+    }
+    if (i === lit - 1 && opts.here) s += `<circle cx="${x0 + sw / 2}" cy="${h - colH - 5}" r="3" fill="${dark ? "#F8F1E5" : "#1B1714"}"/>`;
+  }
+  if (goal) { const x = pad + (n - 1) * sw; s += `<text x="${w - 1}" y="-5" text-anchor="end" font-family="Space Mono, monospace" font-size="9.5" font-weight="700" fill="${dark ? "#F9E889" : "#746400"}">⚑ ${goal}</text>`; }
+  return s + `</svg>`;
+}
+const star = '<svg viewBox="0 0 60 60" width="52" height="52"><path fill="#AF85F0" d="M30 3l6 18 18 2-14 12 5 19-15-10-15 10 5-19L6 23l18-2z"/></svg>';
+const chrome = '<div class="island"></div><div class="sb"><span>9:41</span><span>●●● ▮</span></div>';
+function dash(footHTML, cards = true) {
+  return `<div class="pg"><div class="dhead"><span class="wm">Smooth <small>Saturday</small></span><span class="hb" style="background:rgba(240,114,86,.22)"></span><span class="hb" style="background:#F7A844"></span><span class="hb" style="background:var(--p-surface)"></span></div>
+  <div class="switch"><span class="on">todo</span><span>all</span><span>prev</span></div>
+  ${cards ? `<div class="cardi"><span class="cc">HIST 1120</span><span class="due">11:59</span><span class="tt">Reading response 6</span></div><div class="cardi"><span class="cc" style="color:#345EA8">MATH 2410</span><span class="due">17:00</span><span class="tt">Problem set 8</span></div>` : `<div style="margin:70px auto 0;text-align:center"><div style="font:700 34px var(--display)">go enjoy life</div><div style="font:700 9px var(--mono);letter-spacing:.1em;color:var(--p-muted)">NOTHING DUE SOON</div></div>`}
+  ${footHTML}</div><div class="ask">${star}</div>`;
+}
+function footOld() { return `<div class="foot old" style="grid-template-columns:1fr"><div style="display:flex;justify-content:space-between;font:600 13px var(--body)"><span>degree</span><small style="font:400 10px var(--mono);color:var(--p-muted)">5 semesters ↑</small></div>${stairsSVG(230, 26, 6, 6, null)}<div style="font:500 12px var(--body)">would finish spring 2029 ›</div></div>`; }
+function footNew() { return `<div class="foot">${stairsSVG(84, 34, 8, 5, null, { here: true })}<div class="t"><b>degree</b><small>step 5 of 8 · ⚑ spring 2028</small></div><span class="chev">›</span></div>`; }
+function footQuiet() { return `<div style="margin-top:auto;margin-bottom:96px;display:grid;justify-items:center;gap:4px">${stairsSVG(140, 30, 8, 5, null, { here: true })}<small style="font:400 10px var(--mono);color:var(--p-muted)">⚑ spring 2028 ↑</small></div>`; }
+function stairHeader(goal = "spring 2028") { return `<div class="stairhead">${stairsSVG(96, 40, 8, 5, null, { here: true })}<div class="g"><small>step 5 of 8 · goal</small><b>${goal}</b><span>computer science, bse</span></div></div>`; }
+function composer(txt = "ask about your degree…") { return `<div class="composer"><span>${txt}</span><i class="mic">🎙</i><i>↑</i></div>`; }
+function top(t = "") { return `<div class="top"><b>‹</b><span>${t}</span><b>⋯</b></div>`; }
+const pages = {
+  aBrief: () => `<div class="pg">${top()}${stairHeader()}
+    <div class="msg"><span class="who">SMOOTH</span>you're on step 5 of 8. spring 2027 has room for 1 more class, and 2 questions for your advisor are open.<div class="chips"><span class="chip go">fill spring 2027</span><span class="chip">my advisor questions</span></div></div>
+    <div class="chips" style="margin-top:2px"><span class="chip">what if i switch?</span><span class="chip">add a minor</span><span class="chip">can i finish early?</span><span class="chip">see the whole plan</span></div>
+    </div>${composer()}`,
+  aPlan: () => `<div class="pg">${top()}${stairHeader()}
+    <div class="msg me">fill spring 2027</div>
+    <div class="msg"><span class="who">SMOOTH</span>two classes fit and both count toward requirements still open.
+      <div class="pcard"><div class="h"><span>spring 2027</span><small>4 → 6 classes</small></div>
+        <div class="prow"><b>CIS 3200</b><span>algorithms · core</span></div>
+        <div class="prow"><b>STAT 4300</b><span>probability · math elective</span></div>
+        <div class="acts"><span class="chip go">use this</span><span class="chip">different ones</span><span class="chip">not now</span></div></div></div>
+    </div>${composer()}`,
+  aWhatIf: () => `<div class="pg">${top()}${stairHeader()}
+    <div class="msg me">what if i switch to math?</div>
+    <div class="msg"><span class="who">SMOOTH</span>I read penn's audit for math, ba. same goal; 3 more classes, and 9 of yours carry over.
+      <div class="twin"><div><small>yours · cs</small>${stairsSVG(88, 30, 8, 5, null)}<b>spring 2028</b><span>12 classes left</span></div><div><small>what if · math</small>${stairsSVG(88, 30, 8, 5, null)}<b>spring 2028</b><span>15 classes left</span></div></div>
+      <div class="chips"><span class="chip go">what carries over?</span><span class="chip">keep exploring</span><span class="chip">back to my plan</span></div></div>
+    </div>${composer()}`,
+  aGoal: () => `<div class="pg">${top()}${stairHeader("fall 2028")}
+    <div class="msg me">i'd like to finish in fall 2028 so i can do a co-op</div>
+    <div class="msg"><span class="who">SMOOTH</span>done, your goal is fall 2028 now. that frees a semester: want me to spread the load, or keep spring 2028 light for the co-op search?<div class="chips"><span class="chip go">spread the load</span><span class="chip">keep it light</span></div></div>
+    </div>${composer()}`,
+  bRoad: () => `<div class="pg">${top("read today")}
+    <div class="brief"><span class="who">SMOOTH</span>you're on step 5 of 8, goal spring 2028. spring 2027 has room for 1 more.<div class="chips"><span class="chip go">fill it</span><span class="chip">what if i switch?</span></div></div>
+    <div class="sem"><i></i><span>4 semesters done</span><small>›</small></div>
+    <div class="sem"><i></i><span>fall 2026 · now</span><small>5</small></div>
+    <div class="sem"><i class="out"></i><span>spring 2027</span><small>4</small></div>
+    <div class="sem"><i class="out"></i><span>fall 2027</span><small>5</small></div>
+    <div class="sem"><i class="out"></i><span>spring 2028 · goal</span><small>4</small></div>
+    <div style="font:400 10px var(--body);color:var(--p-muted);margin-top:4px">tap a semester to talk about it</div>
+    </div>${composer()}`,
+  bSem: () => `<div class="pg">${top("read today")}
+    <div class="msg me">spring 2027</div>
+    <div class="msg"><span class="who">SMOOTH</span>4 classes so far. one more would finish your math elective; CIS 3200 or STAT 4300 both count.<div class="chips"><span class="chip go">add CIS 3200</span><span class="chip">add STAT 4300</span><span class="chip">edit by hand</span></div></div>
+    </div>${composer()}`,
+  cPonder: () => `<div class="pg">${top()}
+    <div class="twin" style="margin-top:4px"><div><small>yours · cs</small>${stairsSVG(100, 46, 8, 5, "spring 2028")}<span>12 left</span></div><div><small>what if · economics</small>${stairsSVG(100, 46, 8, 4, "spring 2028")}<span>14 left</span></div></div>
+    <div class="msg"><span class="who">SMOOTH</span>economics keeps your goal. you'd trade the systems core for theory and stats; 8 classes carry over. what's pulling you toward it?<div class="chips"><span class="chip">the classes</span><span class="chip">jobs after</span><span class="chip">the workload</span></div></div>
+    </div>${composer("i'm thinking about…")}`,
+};
+function phone(caption, html) {
+  const f = document.createElement("figure");
+  f.innerHTML = `<div class="phone"><div class="screen${dark ? " dark" : ""}"><div class="scale">${chrome}${html}</div></div></div><figcaption>${caption}</figcaption>`;
+  return f;
+}
+function render() {
+  const s1 = document.getElementById("strip1"); s1.innerHTML = "";
+  s1.append(phone("<b>today</b> · a forecast on the dashboard every day", dash(footOld())),
+            phone("<b>idea</b> · steps lit to now, the goal at the top", dash(footNew())),
+            phone("<b>under \"go enjoy life\"</b> · the quiet form", dash(footQuiet(), false)),
+            phone("<b>a goal the student set</b> · \"fall 2028\" after telling the AI", dash(footNew().replace("spring 2028", "fall 2028"))));
+  const A = document.getElementById("stripA"); A.innerHTML = "";
+  A.append(phone("<b>opening</b> · the AI speaks first; replies, not prompts", pages.aBrief()),
+           phone("<b>planning</b> · a plan card to accept", pages.aPlan()),
+           phone("<b>what-if</b> · two staircases in the answer", pages.aWhatIf()),
+           phone("<b>goal set by talking</b> · the top step changes", pages.aGoal()));
+  const B = document.getElementById("stripB"); B.innerHTML = "";
+  B.append(phone("<b>the page</b> · briefing, semesters, composer", pages.bRoad()),
+           phone("<b>tap a semester</b> · the AI talks about it", pages.bSem()),
+           phone("<b>what-if</b> · the same card as A", pages.aWhatIf()));
+  const C = document.getElementById("stripC"); C.innerHTML = "";
+  C.append(phone("<b>pondering</b> · both stairs on top, the talk below", pages.cPonder()),
+           phone("<b>back to planning</b> · the same talk as A", pages.aPlan()),
+           phone("<b>goal</b> · set by talking", pages.aGoal()));
+  setupMoment();
+}
+// the slower climb
+const T = { full: { total: 2400, riseEnd: 1500, goal: [1400, 1800], hold: 2000 }, short: { total: 1200, riseEnd: 750, goal: [650, 850], hold: 950 } };
+let ver = "full", t = 1900, playing = false;
+function setupMoment() {
+  const sc = document.querySelector("#mainScreen .scale"); document.getElementById("mainScreen").classList.toggle("dark", dark);
+  sc.innerHTML = chrome + `<div data-under style="position:absolute;inset:0">${pages.aBrief()}</div><canvas class="overlay" width="600" height="1280" style="width:300px;height:640px"></canvas>`;
+  const rng = document.getElementById("scrub"); rng.max = T[ver].total; t = Math.min(t, T[ver].total); rng.value = t;
+  const tl = document.getElementById("tl"); const tt = T[ver];
+  tl.innerHTML = [["steps rise", 0, tt.riseEnd, LEMON], ["goal", tt.goal[0], tt.hold, "#F7A844"], ["fade", tt.hold, tt.total, "#699AE7"]].map(([n, a, b, c], k) => `<span style="left:${a / tt.total * 100}%;width:${(b - a) / tt.total * 100}%;background:${c};top:${k === 1 ? 11 : 0}px;height:11px">${n}</span>`).join("");
+  draw();
+}
+const easeOut = x => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+function draw() {
+  document.getElementById("tv").textContent = Math.round(t);
+  const cv = document.querySelector("#mainScreen canvas"); const ctx = cv.getContext("2d"); ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, 300, 640);
+  const tt = T[ver]; const n = 8, lit = 5;
+  const fade = 1 - easeOut((t - tt.hold) / (tt.total - tt.hold));
+  ctx.globalAlpha = fade; ctx.fillStyle = dark ? "#0B1020" : "#FFFFFF"; ctx.fillRect(0, 0, 300, 640);
+  const drift = (1 - fade) * 24, W = 240, H = 290, x0 = 30, base = 500 - drift, sw = W / n, tile = 13;
+  for (let i = 0; i < n; i++) {
+    const start = i * (tt.riseEnd - 260) / (n - 1), p = easeOut((t - start) / 260);
+    if (p <= 0) continue;
+    const colH = H * (i + 1) / n * p, cols = 2, rows = Math.max(1, Math.round(H * (i + 1) / n / tile)), tw = sw / cols, th = (H * (i + 1) / n) / rows;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const y = base - (r + 1) * th; if (base - y > colH + .5) continue;
+      const x = x0 + i * sw + c * tw;
+      if (i < lit) { ctx.fillStyle = LEMON; ctx.beginPath(); ctx.roundRect(x + .8, y + .8, tw - 1.6, th - 1.6, 1.5); ctx.fill(); }
+      else { ctx.strokeStyle = LEMON; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(x + 1.4, y + 1.4, tw - 2.8, th - 2.8, 1.5); ctx.stroke(); }
+    }
+  }
+  const g = easeOut((t - tt.goal[0]) / (tt.goal[1] - tt.goal[0]));
+  if (g > 0) {
+    ctx.globalAlpha = fade * g; const topY = base - H - 16 - (1 - g) * 10;
+    ctx.fillStyle = dark ? "#F9E889" : "#746400"; ctx.font = "700 13px 'Space Mono', monospace"; ctx.textAlign = "right";
+    ctx.fillText("⚑ spring 2028", x0 + W, topY);
+    ctx.font = "500 11px Inter, sans-serif"; ctx.fillStyle = dark ? "#AEB8CF" : "#7C7060"; ctx.textAlign = "left";
+    ctx.fillText("you are here", x0 + (lit - 1) * sw - 4, base - H * lit / n - 10);
+  }
+  ctx.globalAlpha = 1;
+}
+document.getElementById("scrub").addEventListener("input", e => { t = +e.target.value; playing = false; draw(); });
+document.getElementById("play").addEventListener("click", () => { const s = performance.now(); playing = true; const step = now => { if (!playing) return; t = Math.min(T[ver].total, now - s); document.getElementById("scrub").value = t; draw(); if (t < T[ver].total) requestAnimationFrame(step); else playing = false; }; requestAnimationFrame(step); });
+document.querySelectorAll("[data-ver]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-ver]").forEach(x => x.setAttribute("aria-pressed", x === b)); ver = b.dataset.ver; t = T[ver].hold - 100; setupMoment(); }));
+document.querySelectorAll("[data-th]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-th]").forEach(x => x.setAttribute("aria-pressed", x === b)); dark = b.dataset.th === "dark"; render(); }));
+render();
+})();
+</script>

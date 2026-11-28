@@ -542,6 +542,11 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   life"), then merge into `degree-progress`. Still open from
   `docs/selaron-entry/README.md`: the Portuguese credit (needs a native
   reader), and whether a pull past the end of the list is wanted.
+- **Degree mode led by talking** (2026-11-28, ideas and mockups only,
+  `docs/selaron-entry/DEGREE_CHAT_IDEAS.md`). Waiting on Olisa: the foot
+  showing the goal instead of a forecast, the 2.4 s climb with the goal at the
+  top, and which page (A, the conversation as the page, recommended; B; C),
+  plus five smaller questions in that file.
 
 - **3.5.0 test pass leftovers** (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` →
   Decisions, 2026-11-22). Deferred from the release night, none blocking:
