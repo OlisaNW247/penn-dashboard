@@ -1171,6 +1171,14 @@ Keep this current. It is the fastest way for a new session to know what exists.
     2027 ↑" and the briefing says so. The old road, bars and planner buttons
     live behind "the whole plan", unchanged; the old chat sheet is gone
     (`DegreeAdvisorView` is a namespace of pure helpers now).
+    **Fixed the same evening from his screenshot**: the foot's stairs drew
+    3.5 pt dots for the steps behind, one empty rectangle per step ahead, and
+    a white box (the drawing's own paper background) inside the card. Now
+    two columns of near-square tiles per step, the steps ahead outlined tile
+    by tile, no background, the card's stairs 104×40. The climb is slower at
+    his word: rise 1.3 s, a hop 0.48 s, hold 0.8 s, fade 0.6 s (4.6 s at step
+    5, capped at 5.5); later entries rise 0.25, hop 0.24, hold and fade 0.45
+    (capped at 2.8). On his phone; not yet looked at.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a

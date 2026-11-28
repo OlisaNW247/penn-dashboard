@@ -54,7 +54,7 @@ struct DegreeStairFootView: View {
     private var card: some View {
         HStack(spacing: 12) {
             StairTilesView(layout: .progress(position, ballDiameter: 7))
-                .frame(width: 84, height: 34)
+                .frame(width: 104, height: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text("degree")
                     .font(.lhfSans(13, weight: .semibold))
@@ -79,7 +79,7 @@ struct DegreeStairFootView: View {
     private var quiet: some View {
         VStack(spacing: 6) {
             StairTilesView(layout: .progress(position, ballDiameter: 6))
-                .frame(width: 140, height: 30)
+                .frame(width: 150, height: 34)
             Text(StairFoot.quietLine(position))
                 .font(.lhfMono(10))
                 .foregroundStyle(Color.smoothMuted)

@@ -41,10 +41,14 @@ enum StairTileArt {
         dark ? .smoothLemon : Color.smoothLemonInk.opacity(0.55)
     }
 
-    static func strokeStep(_ rect: CGRect, dark: Bool, into ctx: inout GraphicsContext) {
-        let r = rect.insetBy(dx: 0.6, dy: 0.6)
+
+    /// One tile of a step still ahead: the same rectangle as a filled tile,
+    /// outlined.
+    static func strokeTile(_ rect: CGRect, dark: Bool, into ctx: inout GraphicsContext) {
+        let r = rect.insetBy(dx: grout / 2 + 0.5, dy: grout / 2 + 0.5)
         guard r.width > 1, r.height > 1 else { return }
-        ctx.stroke(Path(roundedRect: r, cornerRadius: 1.5), with: .color(outlineColor(dark: dark)), lineWidth: 1.2)
+        ctx.stroke(Path(roundedRect: r, cornerRadius: min(1.5, min(r.width, r.height) / 2)),
+                   with: .color(outlineColor(dark: dark)), lineWidth: 1)
     }
 
     static func drawBall(center: CGPoint, diameter: CGFloat, into ctx: inout GraphicsContext) {
@@ -77,25 +81,29 @@ struct StairTilesView: View {
                 let headroom = position == nil ? 0 : ball + 1
                 let stairH = max(1, size.height - headroom)
                 let stepW = size.width / CGFloat(steps)
-                let colW = stepW / CGFloat(StairMomentPlan.columnsPerStep)
+                // Two columns of near-square tiles per step. Three columns at
+                // this size made 3.5 pt slivers that read as dots on the phone
+                // (Olisa's screenshot of 2026-11-28), and a step ahead stroked
+                // as one rectangle read as an empty box towering over the
+                // tiled ones; every step is tiles, filled or outlined.
+                let columns = 2
+                let colW = stepW / CGFloat(columns)
                 let unit = stairH / CGFloat(steps)
                 for step in 0..<steps {
                     let h = unit * CGFloat(step + 1)
-                    let top = size.height - h
-                    if step < solid {
-                        // Tiles one unit square, so the grout reads at this size.
-                        for row in 0...step {
-                            for col in 0..<StairMomentPlan.columnsPerStep {
-                                StairTileArt.draw(
-                                    in: CGRect(
-                                        x: CGFloat(step) * stepW + CGFloat(col) * colW,
-                                        y: size.height - CGFloat(row + 1) * unit, width: colW, height: unit),
-                                    into: &ctx)
+                    let rows = max(1, Int((h / colW).rounded()))
+                    let rowH = h / CGFloat(rows)
+                    for row in 0..<rows {
+                        for col in 0..<columns {
+                            let tile = CGRect(
+                                x: CGFloat(step) * stepW + CGFloat(col) * colW,
+                                y: size.height - CGFloat(row + 1) * rowH, width: colW, height: rowH)
+                            if step < solid {
+                                StairTileArt.draw(in: tile, into: &ctx)
+                            } else {
+                                StairTileArt.strokeTile(tile, dark: dark, into: &ctx)
                             }
                         }
-                    } else {
-                        StairTileArt.strokeStep(
-                            CGRect(x: CGFloat(step) * stepW, y: top, width: stepW, height: h), dark: dark, into: &ctx)
                     }
                 }
                 if let position {
@@ -113,7 +121,9 @@ struct StairTilesView: View {
                 }
             }
         }
-        .background(Color.smoothPaper)
+        // No background of its own: the grout is whatever the stairs sit on
+        // (the card's surface, the page). A paper background drew a white box
+        // inside the foot's card.
         .accessibilityHidden(true)
     }
 }

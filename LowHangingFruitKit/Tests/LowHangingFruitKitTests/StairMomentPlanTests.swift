@@ -45,17 +45,17 @@ struct StairMomentPlanTests {
     func durations() {
         func full(_ c: Int) -> Double { StairMomentPlan.duration(variant: .full, current: c) }
         func short(_ c: Int) -> Double { StairMomentPlan.duration(variant: .short, current: c) }
-        #expect(abs(full(5) - 3.13) < 1e-9)
-        #expect(abs(full(1) - 1.85) < 1e-9)
-        #expect(abs(short(5) - (0.15 + 0.16 * 4 + 0.3 + 0.35)) < 1e-9)
+        #expect(abs(full(5) - (1.3 + 0.48 * 4 + 0.8 + 0.6)) < 1e-9)
+        #expect(abs(full(1) - (1.3 + 0.8 + 0.6)) < 1e-9)
+        #expect(abs(short(5) - (0.25 + 0.24 * 4 + 0.45 + 0.45)) < 1e-9)
         for c in 1...12 {
-            #expect(full(c) <= 4.0 + 1e-9)
-            #expect(short(c) <= 2.0 + 1e-9)
+            #expect(full(c) <= 5.5 + 1e-9)
+            #expect(short(c) <= 2.8 + 1e-9)
         }
-        #expect(abs(full(12) - 3.13) > 0.1 || full(12) <= 4.0)
+        #expect(abs(full(12) - 5.5) < 1e-9)
         #expect(StairMomentPlan.duration(variant: .crossFade, current: 5) == StairMomentPlan.crossFadeDuration)
         #expect(StairMomentPlan.duration(variant: .none, current: 5) == 0)
-        #expect(StairMomentPlan.watchdog == 4.8)
+        #expect(abs(StairMomentPlan.watchdog - 6.3) < 1e-9)
         #expect(StairMomentPlan.watchdog > full(12))
     }
 
@@ -99,7 +99,7 @@ struct StairMomentPlanTests {
         // Steps turn solid as the ball lands on them.
         #expect(StairMomentPlan.frame(at: 0.1, variant: .full, current: 5).solidSteps == 0)
         #expect(StairMomentPlan.frame(at: StairMomentPlan.fullRise, variant: .full, current: 5).solidSteps == 1)
-        #expect(StairMomentPlan.frame(at: 3.0, variant: .full, current: 5).solidSteps == 5)
+        #expect(StairMomentPlan.frame(at: 3.6, variant: .full, current: 5).solidSteps == 5)
     }
 
     @Test("a cross-fade raises nothing and none is finished at once")

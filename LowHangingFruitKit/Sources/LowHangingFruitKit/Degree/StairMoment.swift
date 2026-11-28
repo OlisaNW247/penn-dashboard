@@ -38,16 +38,16 @@ public enum StairMomentPlan {
     // ("simpler and longer", then "have the ball climb step by step"); the tap
     // and the watchdog mean it can never block the road. The numbers are one
     // timeline per variant: rise, climb (one hop per step), hold, fade.
-    public static let fullRise = 0.9
-    public static let fullHop = 0.32
-    public static let fullHold = 0.5
-    public static let fullFade = 0.45
-    public static let fullCap = 4.0
-    public static let shortRise = 0.15
-    public static let shortHop = 0.16
-    public static let shortHold = 0.3
-    public static let shortFade = 0.35
-    public static let shortCap = 2.0
+    public static let fullRise = 1.3
+    public static let fullHop = 0.48
+    public static let fullHold = 0.8
+    public static let fullFade = 0.6
+    public static let fullCap = 5.5
+    public static let shortRise = 0.25
+    public static let shortHop = 0.24
+    public static let shortHold = 0.45
+    public static let shortFade = 0.45
+    public static let shortCap = 2.8
     public static let crossFadeDuration = 0.18
     /// The watchdog is the longest moment's length plus this.
     public static let watchdogMargin = 0.8

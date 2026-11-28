@@ -93,13 +93,8 @@ struct StairMomentOverlay: View {
             let progress = StairMomentPlan.stepRise(step: step, stepCount: steps, rise: f.rise)
             guard progress > 0.001 else { continue }
             let full = maxHeight * CGFloat(step + 1) / CGFloat(steps)
-            if step >= solid {
-                let h = full * CGFloat(progress)
-                StairTileArt.strokeStep(
-                    CGRect(x: left + CGFloat(step) * stepW, y: baseline - h, width: stepW, height: h),
-                    dark: dark, into: &c)
-                continue
-            }
+            // Steps ahead are tiles too, outlined: one stroked rectangle per
+            // step read as an empty box on the phone (2026-11-28).
             let rows = max(1, Int((full / Self.tile).rounded()))
             let tileH = full / CGFloat(rows)
             for row in 0..<rows {
@@ -109,7 +104,12 @@ struct StairMomentOverlay: View {
                 let y = baseline - CGFloat(row + 1) * h
                 for col in 0..<cols {
                     let x = left + CGFloat(step) * stepW + CGFloat(col) * tileW
-                    StairTileArt.draw(in: CGRect(x: x, y: y, width: tileW, height: h), into: &c)
+                    let tile = CGRect(x: x, y: y, width: tileW, height: h)
+                    if step < solid {
+                        StairTileArt.draw(in: tile, into: &c)
+                    } else {
+                        StairTileArt.strokeTile(tile, dark: dark, into: &c)
+                    }
                 }
             }
         }
