@@ -535,19 +535,16 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
-- **Penn Course Review data in degree mode** (researched 2026-11-28,
-  `reports/Penn Course Review data for Smooth.md`; nothing built). Penn
-  Labs' open course API already hands `sync` and the planner four averages
-  per course and section (quality, instructor quality, difficulty, work),
-  and Smooth drops them on purpose (`20260907120000_catalog.sql`,
-  `catalog.test.ts`). Nothing found licenses showing them, so first: email
-  Penn Labs, and run the report's twelve runner requests. If yes: an
-  "≈ work" line per semester on the road against the student's own past
-  terms, then a quiet "pcr · work · difficulty" line in the add sheet
-  (never inside "+N%", never an easiest-first sort), passed through the
-  server and never stored in Postgres or on the public `penn-data` branch.
-  If no: only the registrar half, a "closed" tag on next-term planned
-  sections during registration. Never: named-instructor ratings, grades.
+- **Penn Course Review in degree mode: built, not deployed** (2026-11-28,
+  Olisa: "I want the use of the students penn key to sign in and retrieve
+  this data. I also want this data saved in our database", which reverses
+  the report's advice to ask Penn Labs first and keep ratings off the
+  server; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`). Course-level only,
+  pooled with no student id, shown only to Penn installs. To finish: deploy
+  the migration and `course-reviews` at his go, then a phone run (Known
+  gaps in CLAUDE.md lists what to watch). Later: the planner's tie-breaks
+  and ask reading `course_reviews`; the "closed" seat tag. Never:
+  named-instructor ratings, comments, grades.
 
 - **3.5.0 test pass leftovers** (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` →
   Decisions, 2026-11-22). Deferred from the release night, none blocking:

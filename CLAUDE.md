@@ -1069,6 +1069,33 @@ Keep this current. It is the fastest way for a new session to know what exists.
   a `SmoothSegmentPicker`, **progress · what if · plan**, and the bullets
   after "The road" describe that layout and the parts that survive behind
   it.
+  - **Penn Course Review ratings** (2026-11-28, Olisa's call, overriding
+    the research's advice to ask Penn Labs first; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`,
+    the login and API from source in `docs/research/pcr-signin-spec.md`;
+    green on the runner, **not deployed, never on a phone**). `PCRPortal`
+    signs in to penncoursereview.com in a hidden web view on the Canvas
+    login store (Penn Labs' own OAuth through platform.pennlabs.org to the
+    PennKey IdP; every hop top level), typing the saved PennKey only under
+    `PathPortal.mayFillCredential` and the shared budget, never tapping Duo
+    in an automatic attempt and never clicking anything on Platform. Signed
+    in is `/accounts/me/` answering 200, read by status only (the body is
+    the PennKey and name). `PCRScripts.courses` copies an allowlist of
+    course-level fields from `/api/review/course/{CODE}` and the
+    percent-open and demand plots; `instructors` never crosses. The phone
+    asks the `course-reviews` function which codes it holds (only codes not
+    cached fresh), reads up to 15 wanted ones, uploads them with a
+    tombstone per 404 (`course_reviews`, no user id; a per-user daily cap
+    of 300; data only fills missing or stale rows), and caches
+    `course-reviews.json`, cleared with the degree data. Shown: "≈ work N"
+    per semester on the road (the app's sum), a muted "pcr · work 2.7 ·
+    difficulty 3.1" per course in the semester sheet and the add sheet
+    (Penn Course Review's numbers, never in "+N%", never a sort). The
+    sheets read automatically; when that cannot sign in they show "load
+    penn course review ratings", the student's own tap. A failure after
+    the site was reached never stamps the shared PennKey failure clock
+    (`CourseReviewFreshness.credentialStanding`). Accepted risk, his word:
+    Penn Labs gates this data and storing it for other students is
+    redistribution they have not approved. `FeatureFlags.courseReviews`.
   - **The road** (2026-11-27, `4e65269`; Olisa chose it from the three
     directions in `reports/Degree mode design directions.md`: "Build the
     road with the finish that you recommend. Make all the decisions that you
@@ -6704,6 +6731,18 @@ none is a ship line.
   the two-failure ceiling unless an ask joins it and the sheet finishes it.
   Not checked: VoiceOver in the sheet, the keyboard over Penn's form, and
   what a rotated or split-screen iPad does.
+- **Penn Course Review is compiled and has never run** (2026-11-28). The
+  function and migration are not deployed (`node
+  backend/scripts/deploy-function.mjs course-reviews` after applying
+  `20261128090000_course_reviews.sql`, at Olisa's go), so until then every
+  `get` fails and nothing shows. Unknown until a phone runs it (the spec's
+  live list): whether Platform shows a consent page the first time (then
+  every attempt ends "consent" and nothing loads: the fix is to show that
+  page to the student once, not to click it), whether the IdP page is
+  `idp.` or `weblogin.`, whether the shared SSO session spares the PennKey,
+  and the real response shapes. Read `debugDegreeLogV1` for "pcr:" lines.
+  The "approve the duo push" status is not shown for a PCR sign-in.
+
 - **The degree sign-in rule of 2026-11-26 is compiled, reviewed and unseen
   on a phone.** To watch for: the status "tap to sign in to path@penn" on
   opening Degree (expected while Duo does not remember the phone); a tap
