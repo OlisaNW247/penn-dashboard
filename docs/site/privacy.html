@@ -119,8 +119,10 @@ audit.</p>
   only inside a &quot;plan with ai&quot; message (above). Because you wrote
   it and Penn cannot give it back, it is included in this phone&#x27;s ordinary
   backup if you back the phone up (the audit itself is not).</li>
+<li><strong>Penn Course Review (since 2026-11-28, Penn installs only):</strong> in degree mode the app can show Penn Course Review&#x27;s course-level ratings under the courses in your plan: quality, difficulty, workload and how often a section was open. To get them, the app signs in to Penn Course Review (Penn Labs&#x27; site, penncoursereview.com) on this phone with your saved PennKey, the same way it signs in to Canvas and Path@Penn, and reads those numbers for the courses on your road. It then uploads them to Smooth&#x27;s server, which keeps them per course, with no student id, and shows them to other Penn students using Smooth. Nothing about you goes with them: not your name, your PennKey, your schedule or which courses you are taking. The server counts how many uploads an account makes in a day, to stop abuse, and never which courses. The app never reads or keeps instructor-level ratings or written comments. A sign-in that happens on its own (when you open the degree screen) only happens while Duo remembers this phone, so it cannot send you a Duo push you did not ask for; opening a semester or the &quot;add course&quot; list is your own request, and may sign in the same way you would. Nothing is read or shown in the preview or the demo. The numbers are kept in a file on this phone and deleted when you disconnect Canvas.</li>
 <li><strong>How to remove it:</strong> disconnect Canvas. That deletes the audit file, your
-  plan and your what-if choices from this phone and closes Penn&#x27;s page.</li>
+  plan, your what-if choices and the saved course ratings from this phone and
+  closes Penn&#x27;s page.</li>
 </ul>
 <h2>What is sent to our server (and why)</h2>
 <p>LHF now runs a small backend of our own (Supabase: a Postgres database plus a few serverless functions) so that two things work better than they could on-device alone:</p>

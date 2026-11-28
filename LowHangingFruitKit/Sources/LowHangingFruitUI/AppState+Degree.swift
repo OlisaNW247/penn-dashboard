@@ -445,6 +445,7 @@ extension AppState {
         degreePlan = .empty
         degreeAdvisorPendingPrompt = nil
         degreePlanLoaded = false
+        clearCourseReviews()
         degree = .empty
         degreeStatus = .idle
         UserDefaults.lhf.removeObject(forKey: "degreeRecentWhatIfsV1")

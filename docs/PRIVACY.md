@@ -240,8 +240,27 @@ audit.
   only inside a "plan with ai" message (above). Because you wrote
   it and Penn cannot give it back, it is included in this phone's ordinary
   backup if you back the phone up (the audit itself is not).
+- **Penn Course Review (since 2026-11-28, Penn installs only):** in degree
+  mode the app can show Penn Course Review's course-level ratings under the
+  courses in your plan: quality, difficulty, workload and how often a section
+  was open. To get them, the app signs in to Penn Course Review (Penn Labs'
+  site, penncoursereview.com) on this phone with your saved PennKey, the same
+  way it signs in to Canvas and Path@Penn, and reads those numbers for the
+  courses on your road. It then uploads them to Smooth's server, which keeps
+  them per course, with no student id, and shows them to other Penn students
+  using Smooth. Nothing about you goes with them: not your name, your PennKey,
+  your schedule or which courses you are taking. The server counts how many
+  uploads an account makes in a day, to stop abuse, and never which courses.
+  The app never reads or keeps instructor-level ratings or written comments.
+  A sign-in that happens on its own (when you open the degree screen) only
+  happens while Duo remembers this phone, so it cannot send you a Duo push you
+  did not ask for; opening a semester or the "add course" list is your own
+  request, and may sign in the same way you would. Nothing is read or shown in
+  the preview or the demo. The numbers are kept in a file on this phone and
+  deleted when you disconnect Canvas.
 - **How to remove it:** disconnect Canvas. That deletes the audit file, your
-  plan and your what-if choices from this phone and closes Penn's page.
+  plan, your what-if choices and the saved course ratings from this phone and
+  closes Penn's page.
 
 ## What is sent to our server (and why)
 

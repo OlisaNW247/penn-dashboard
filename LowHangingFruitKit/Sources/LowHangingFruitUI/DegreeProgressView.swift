@@ -254,6 +254,14 @@ struct DegreeProgressView: View {
 
     private var descriptions: [String: String] { state.degreeDescriptions }
 
+    /// Reads and pools Penn Course Review's numbers for the road's courses.
+    private func refreshCourseReviewsForRoad() async {
+        guard state.courseReviewsAvailable else { return }
+        state.loadCourseReviewsIfNeeded()
+        await state.refreshCourseReviews(
+            catalogCodes: state.courseReviewCodesOnTheRoad(), userInitiated: false)
+    }
+
     private var hasAudit: Bool { state.degree.current != nil || !state.degreeAudits.isEmpty }
 
     var body: some View {
@@ -301,6 +309,13 @@ struct DegreeProgressView: View {
             Task { await state.refreshDegreeAudit(force: false) }
         }
         .task { await state.ensureAllDegreeAudits() }
+        // Penn Course Review's numbers for the courses on the road. Automatic:
+        // it types the PennKey only while Duo remembers the phone, at most
+        // every ten minutes, and says nothing if it cannot read.
+        .task { await refreshCourseReviewsForRoad() }
+        .onChange(of: state.degree.history) { _, _ in
+            Task { await refreshCourseReviewsForRoad() }
+        }
         .onChange(of: state.degreeAdvisorPendingPrompt) { _, prompt in
             // "update plan" in the advisor sheet, opened from a table: the chat
             // takes the prompt when it appears. The short wait lets any cover

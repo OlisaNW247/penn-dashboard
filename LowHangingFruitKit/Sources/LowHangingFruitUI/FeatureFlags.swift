@@ -196,6 +196,16 @@ enum FeatureFlags {
     /// a decision, not a side effect.
     static let degreeProgress = true
 
+    /// **Penn Course Review ratings in degree mode** (2026-11-28, Olisa:
+    /// "I want the use of the students penn key to sign in and retrieve this
+    /// data. I also want this data saved in our database."). On a Penn install
+    /// the phone signs in to Penn Course Review with the saved PennKey, reads
+    /// course-level numbers for courses in the plan and pools them through the
+    /// `course-reviews` function (`docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`).
+    /// Never in preview or demo mode. Setting this to `false` stops every read,
+    /// upload and display; nothing is deleted.
+    static let courseReviews = true
+
     /// **The server wake for the Sweeper: a silent push that makes the phone
     /// ask Canvas whether work was handed in, 15 and 3 minutes before a ring.**
     /// While this is true a Penn install with reminders and the Sweeper on

@@ -598,6 +598,24 @@ final class AppState: ObservableObject {
             .appendingPathComponent("degree-plan-\(UUID().uuidString)", isDirectory: true))
         : .default()
     var degreePlanLoaded = false
+    /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),
+    /// keyed by catalog code ("CIS 1200") through `CourseReviewIndex`. Public
+    /// numbers with no student in them, kept in a file of their own.
+    @Published var courseReviews: [String: CourseReview] = [:]
+    var courseReviewStore: CourseReviewStore = SharedDefaults.isTestRunner
+        ? CourseReviewStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("course-reviews-\(UUID().uuidString)", isDirectory: true))
+        : .default()
+    var courseReviewsLoaded = false
+    /// The reviews behind `courseReviews`, as stored.
+    var courseReviewList: [CourseReview] = []
+    /// The one run in flight, and when the last automatic one started.
+    var courseReviewsTask: Task<Void, Never>?
+    var courseReviewsAutomaticAt: Date?
+    /// Bumped by `clearCourseReviews()`: a run in flight drops its results when
+    /// the number it captured is no longer current.
+    var courseReviewsGeneration = 0
+    let pcrPortal = PCRPortal()
     /// A message the chat should send as soon as it is open, set by the
     /// "ask your advisor" sheet's "update plan" when it is opened from the
     /// table. One prompt at most; the chat clears it where it takes it.
