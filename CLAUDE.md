@@ -1186,6 +1186,15 @@ Keep this current. It is the fastest way for a new session to know what exists.
     the filled tiles (the olive outline read as a browner stair), card stairs
     120×34, quiet 140×30. The ledger rehearsal flake (Test baseline) failed
     once in that full run and passed alone.
+    Then "use my model everywhere": the card form is gone. The foot is the
+    quiet form in todo and all as well as under "go enjoy life": the stairs
+    centred on the page (188×40, the model's 140×30 scaled by 1.34 because
+    the mockup phone was 300 pt wide), a ball of 8 pt, and one line,
+    "⚑ spring 2028 ↑" (`lhfMono(13)`); it fades up late only under the
+    celebration. The registration line moved off the foot (the briefing
+    still has it). Checked in the iOS simulator against his screenshot before
+    it went to his phone. **Trap:** `scripts/build-to-phone.sh` installs onto
+    a booted simulator if one is running; `xcrun simctl shutdown all` first.
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a

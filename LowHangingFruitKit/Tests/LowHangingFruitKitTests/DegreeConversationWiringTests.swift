@@ -101,13 +101,17 @@ struct DegreeConversationSourceTests {
         #expect(!conversation.contains("use this"))
     }
 
-    @Test("the foot nudges registration and the quiet form is unchanged")
+    // Rewritten 2026-11-28: Olisa asked for his model everywhere (the quiet
+    // stairs and one goal line), so the card and its registration line are
+    // gone; the briefing on the degree page still carries the nudge.
+    @Test("the foot is the quiet form everywhere, with no card and no nudge line")
     func footNudge() throws {
         let foot = try uiSource("DegreeStairFootView.swift")
-        #expect(foot.contains("DegreeConversation.footNudge("))
+        #expect(!foot.contains("DegreeConversation.footNudge("))
+        #expect(!foot.contains("private var card"))
+        #expect(foot.contains("case .underList:\n            Button(action: open) { quiet }"))
         let quiet = try #require(foot.range(of: "private var quiet"))
         #expect(!String(foot[quiet.lowerBound...].prefix(700)).contains("registrationTerm"))
-        #expect(try uiSource("ContentView.swift").contains("DegreeConversation.registrationTerm("))
     }
 
     @Test("the disconnect path deletes the conversation and the goal")

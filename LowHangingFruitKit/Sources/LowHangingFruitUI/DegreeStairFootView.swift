@@ -3,8 +3,11 @@ import LowHangingFruitKit
 
 // The foot of the stairs: the one way into degree mode from the dashboard. A
 // small stair (solid to the step the student is on, a ball there, outlined
-// beyond) under the list (a card, in todo and all) or, once the list is
-// empty and the celebration is showing, a quiet strip and one line under it.
+// beyond), centred on the page with one line under it, "⚑ spring 2028 ↑".
+// The same everywhere, under a list or under "go enjoy life": Olisa's model
+// (2026-11-28, "use my model everywhere"). A card form with "degree" and
+// "step 5 of 8" beside the stairs was built first and read as a different
+// design; it is gone.
 // Whether it shows and what it says are the Kit's rules (`StairFoot`); this
 // view only draws them. The tap hands the moment to the degree screen through
 // `AppState.pendingStairEntry` and pushes without an animation, because the
@@ -13,9 +16,9 @@ import LowHangingFruitKit
 struct DegreeStairFootView: View {
     let placement: StairFootPlacement
     let position: StairPosition?
-    /// The term whose registration is near, when it is: the card's line then
-    /// reads "plan spring 2027 ↑" in place of the step line. The quiet form
-    /// under "go enjoy life" is unchanged.
+    /// Kept so callers compile; the foot no longer changes its line near
+    /// registration (the model has one line, the goal), and the briefing on
+    /// the degree page still says registration is coming.
     var registrationTerm: String? = nil
     let open: () -> Void
 
@@ -27,7 +30,7 @@ struct DegreeStairFootView: View {
         case .none:
             EmptyView()
         case .underList:
-            Button(action: open) { card }
+            Button(action: open) { quiet }
                 .buttonStyle(.plain)
                 .accessibilityLabel(label)
                 .accessibilityAddTraits(.isButton)
@@ -49,39 +52,15 @@ struct DegreeStairFootView: View {
 
     private var label: String { StairFoot.accessibilityLabel(position) }
 
-    /// Stairs on the left, the words beside them, a chevron: a position and a
-    /// goal, never a forecast (see `StairFoot`).
-    private var card: some View {
-        HStack(spacing: 12) {
-            StairTilesView(layout: .progress(position, ballDiameter: 6))
-                .frame(width: 120, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("degree")
-                    .font(.lhfSans(13, weight: .semibold))
-                    .foregroundStyle(Color.smoothInk)
-                if let line = registrationTerm.map({ DegreeConversation.footNudge($0) }) ?? StairFoot.cardLine(position) {
-                    Text(line)
-                        .font(.lhfMono(10.5))
-                        .foregroundStyle(Color.smoothMuted)
-                }
-            }
-            Spacer(minLength: 8)
-            Text("›")
-                .font(.lhfSans(14))
-                .foregroundStyle(Color.smoothMuted)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(Color.smoothSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
     private var quiet: some View {
         VStack(spacing: 6) {
-            StairTilesView(layout: .progress(position, ballDiameter: 6))
-                .frame(width: 140, height: 30)
+            // The model was drawn on a 300 pt mockup phone at 140 × 30 with a
+            // 10 pt line; a real iPhone is about 402 pt wide, so everything is
+            // scaled by 1.34 to take the same share of the screen.
+            StairTilesView(layout: .progress(position, ballDiameter: 8))
+                .frame(width: 188, height: 40)
             Text(StairFoot.quietLine(position))
-                .font(.lhfMono(10))
+                .font(.lhfMono(13))
                 .foregroundStyle(Color.smoothMuted)
         }
         .padding(.vertical, 8)
