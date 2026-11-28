@@ -61,6 +61,20 @@ th { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercas
 .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .sw { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: center; font-size: 13px; }
 .sw i { width: 38px; height: 38px; border-radius: 6px; display: block; border: 1px solid var(--rule); }
+.yellows { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.yellows div { display: grid; grid-template-columns: 54px 1fr; gap: 2px 12px; align-items: start; padding: 12px; border-radius: 12px; border: 1px solid var(--rule); min-width: 0; }
+.yellows div.pick { border: 2px solid var(--ink); }
+.yellows i { grid-row: 1 / 4; width: 54px; height: 54px; border-radius: 8px; }
+.yellows span { font: 11px var(--mono); color: var(--muted); }
+.yellows small { font-size: 12.5px; line-height: 1.4; }
+.empty { position: absolute; left: 0; right: 0; top: 200px; display: grid; justify-items: center; gap: 6px; }
+.empty .disc { position: absolute; top: -40px; width: 200px; height: 200px; border-radius: 50%; background: rgba(245,211,83,.16); }
+.screen.dark .empty .disc { background: rgba(105,154,231,.18); }
+.empty .gel { position: relative; font: 700 40px/1 var(--display); letter-spacing: -.02em; margin-top: 90px; }
+.empty .nds { position: relative; font: 700 9px var(--mono); letter-spacing: .1em; color: var(--p-muted); }
+.conf { position: absolute; border-radius: 2px; }
+.qfoot { position: absolute; left: 16px; right: 16px; bottom: 96px; display: grid; justify-items: center; gap: 4px; }
+.qfoot small { font: 400 10px var(--mono); color: var(--p-muted); }
 .motifs { display: flex; flex-wrap: wrap; gap: 10px; }
 .motifs canvas { width: 54px; height: 54px; border-radius: 4px; }
 .player { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -153,14 +167,21 @@ ol.q { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 75ch; 
 <section aria-labelledby="g">
   <span class="kicker">the grammar</span>
   <h2 id="g">Where his colours meet Smooth's</h2>
-  <p>He began with the flag's blue, green and yellow, mocked by neighbours, and added red last, his favourite, on the sides of the steps. Smooth already owns four of those five colours. Nothing new is added to the palette: his red is Smooth's tomato ink, and the flag is teal, lemon and cobalt. No source gives his exact colours, so this is a match by role, not by measurement.</p>
+  <p>He began with the flag's colours and added red last, his favourite, on the sides of the steps. Here yellow leads: it is the colour that says Brazil, so it fills the steps, red is kept to a thin side band for him, and green and blue are accents. Smooth's own lemon is the yellow. Nothing new enters the palette.</p>
   <div class="swatches">
-    <div class="sw"><i style="background:#B63B23"></i><span><b>sides</b><br>his red → tomato ink</span></div>
-    <div class="sw"><i style="background:#40B3A5"></i><span><b>step</b><br>flag green → teal</span></div>
-    <div class="sw"><i style="background:#F5D353"></i><span><b>step</b><br>flag yellow → lemon</span></div>
-    <div class="sw"><i style="background:#699AE7"></i><span><b>step</b><br>flag blue → cobalt</span></div>
-    <div class="sw"><i style="background:#F8F1E5"></i><span><b>grout</b><br>paper, after sunset: night ground</span></div>
+    <div class="sw"><i style="background:#F5D353"></i><span><b>steps, the lead</b><br>Brazil's yellow → lemon</span></div>
+    <div class="sw"><i style="background:#B63B23"></i><span><b>side band</b><br>his red → tomato ink</span></div>
+    <div class="sw"><i style="background:#40B3A5"></i><span><b>accent</b><br>flag green → teal</span></div>
+    <div class="sw"><i style="background:#699AE7"></i><span><b>accent</b><br>flag blue → cobalt</span></div>
+    <div class="sw"><i style="background:#746400"></i><span><b>yellow's ink</b><br>lemon ink, for any mark on yellow</span></div>
   </div>
+  <h3>Why lemon is the right yellow</h3>
+  <div class="yellows" aria-label="three yellows compared">
+    <div><i style="background:#F7A844"></i><b>marigold</b><span>F7A844 · hue 34°</span><small>Smooth's "now". Too orange to read as Brazil, and it is already a state.</small></div>
+    <div class="pick"><i style="background:#F5D353"></i><b>lemon</b><span>F5D353 · hue 47°</span><small>Smooth's own. Five degrees from the flag's gold, a touch softer, so it sits with tomato, teal and cobalt instead of shouting over them.</small></div>
+    <div><i style="background:#FEDD00"></i><b>flag gold</b><span>FEDD00 · hue 52°</span><small>The flag's amarelo-ouro. Fully saturated; next to Smooth's pastels it glows and reads as a warning.</small></div>
+  </div>
+  <p class="note">Three rules keep the yellow honest. It is always solid, never a wash: a 16% lemon disc behind the empty-todo art read as a muddy halo after sunset, which is why that disc turns cobalt in dark mode (owner's call, 2026-09-25). Solid lemon on the night ground is bright and clean (12.7:1). On white paper lemon is faint (1.5:1), so yellow tiles there always sit on a darker grout and never carry words; any mark on yellow is lemon ink. And "now" is marigold, so the tile that means "now" gets an ink edge where it sits among yellow ones.</p>
   <p>The steps then mean something in the app: the top tile of each step is that semester's state colour on the road (teal done, marigold now, cobalt planned), so when the stair lies down, each step lands on its own stop.</p>
   <h3>Original tiles</h3>
   <p class="muted">Eight motifs drawn for Smooth from simple geometry: a dot, the flag's rhombus, a star, a four-petal, a step, a chevron, a ring and a split square. No figure, no face, no signature, no copy of a donated tile. Roughly one tile in seven on the red sides carries one.</p>
@@ -235,6 +256,19 @@ ol.q { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 75ch; 
   </div>
 </section>
 
+<section aria-labelledby="oc2">
+  <span class="kicker">option c, when the list is empty</span>
+  <h2 id="oc2">The foot and "go enjoy life"</h2>
+  <p>The foot changes nothing about <em>when</em> "go enjoy life" appears. That stays the dashboard's own rule: the tab you are on has no cards left, nothing is loading, the sync did not fail, and no class is still being checked against Canvas. The foot is not a card, so it can never keep the celebration away or bring it on early. It changes only what sits under it.</p>
+  <div class="strip" id="stripC2"></div>
+  <div class="notes">
+    <div><h3>the celebration goes first</h3><p>The confetti and "go enjoy life" play exactly as today. The foot waits until they have landed (about 0.8 s), then fades up quietly at the bottom: the tiles and "spring 2029 ↑", without the "degree" label or a card around it. Under Reduce Motion it is simply there.</p></div>
+    <div><h3>it doesn't argue with the message</h3><p>"go enjoy life" tells you to leave. A loud invitation to plan your degree would contradict it, so on the empty screen the foot is a quiet promise, not a prompt. Read top to bottom: you're done for now, and the long way up is there when you want it.</p></div>
+    <div><h3>it doesn't jump</h3><p>When you swipe the last card away, the cards turn into the empty state, but the foot stays pinned to the bottom of the list's space. It never slides up behind the leaving card or the confetti.</p></div>
+    <div><h3>never on a false empty</h3><p>While loading, after a failed sync, or while classes are still being checked ("checking canvas…"), there is no foot, the same as there is no celebration. On a phone without degree mode (not Penn, or the feature off) nothing changes at all.</p></div>
+  </div>
+</section>
+
 <section aria-labelledby="cmp">
   <span class="kicker">side by side</span>
   <h2 id="cmp">How they compare</h2>
@@ -267,8 +301,10 @@ ol.q { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 75ch; 
   <h2 id="oq">Open questions</h2>
   <ol class="q">
     <li>Which option: c as recommended, a, b, or c with a's icon on the foot?</li>
+    <li>Yellow as the lead, at Smooth's lemon (as drawn now), or closer to the flag's gold?</li>
     <li>First time only, or always the 320 ms version after? (I propose the long one on the first entry each term, the short one otherwise.)</li>
     <li>Should the foot show in prev, or in todo and all only?</li>
+    <li>Under "go enjoy life": the quiet foot as drawn (tiles and the finish term, after the confetti), or no foot there at all?</li>
     <li>The credit's link target: Wikipedia's page on the stairs, or the guides' restoration project (Liguia's "Selarón Pedaço(s) do Mundo")? Would you want the app to point people to the restoration?</li>
     <li>A Brazilian reader for the Portuguese credit, and a lawyer's read if the stair ever looks like a picture of the real place rather than a drawing in his grammar?</li>
     <li>Is a pull past the end of the list wanted at all, or only the tap?</li>
@@ -330,7 +366,7 @@ function motifTileColors(i) { return [[COL.lemon, COL.cobalt], [COL.teal, COL.le
   }
   const band = document.getElementById("heroBand");
   const bc = document.createElement("canvas"); bc.style.width = "100%"; bc.style.height = "34px"; band.appendChild(bc);
-  const paintBand = () => { const w = band.clientWidth || 800; bc.width = w * 2; bc.height = 68; const ctx = bc.getContext("2d"); const s = 34; for (let i = 0; i * s < w * 2; i++) { const r = rnd(i, 3, 9); let bg = [COL.teal, COL.lemon, COL.cobalt][i % 3]; if (r < .5) bg = COL.red; ctx.fillStyle = bg; ctx.fillRect(i * s + 1, 1, s - 2, 66); if (r > .78) { const k = Math.floor(rnd(i, 1, 1) * 8); const [b2, f2] = motifTileColors(k); ctx.fillStyle = b2; ctx.fillRect(i * s + 1, 17, s - 2, s - 2); drawMotif(ctx, k, i * s + 1, 17, s - 2, f2); } } };
+  const paintBand = () => { const w = band.clientWidth || 800; bc.width = w * 2; bc.height = 68; const ctx = bc.getContext("2d"); const s = 34; for (let i = 0; i * s < w * 2; i++) { const r = rnd(i, 3, 9); let bg = COL.lemon; if (r < .16) bg = COL.red; else if (r < .26) bg = [COL.teal, COL.cobalt][i % 2]; ctx.fillStyle = bg; ctx.fillRect(i * s + 1, 1, s - 2, 66); if (r > .78) { const k = Math.floor(rnd(i, 1, 1) * 8); const [b2, f2] = motifTileColors(k); ctx.fillStyle = b2; ctx.fillRect(i * s + 1, 17, s - 2, s - 2); drawMotif(ctx, k, i * s + 1, 17, s - 2, f2); } } };
   paintBand(); window.addEventListener("resize", paintBand);
 }
 
@@ -343,7 +379,8 @@ const icon = {
 const star = '<svg viewBox="0 0 60 60" width="52" height="52"><path fill="#AF85F0" d="M30 3l6 18 18 2-14 12 5 19-15-10-15 10 5-19L6 23l18-2z"/></svg>';
 function stairGlyph(size, dark) {
   const t = size / 4.2; let s = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">`;
-  const cells = [[0, 2, COL.teal], [0, 3, dark ? COL.redDark : COL.red], [1, 1, COL.lemon], [1, 2, dark ? COL.redDark : COL.red], [1, 3, dark ? COL.redDark : COL.red], [2, 0, COL.cobalt], [2, 1, dark ? COL.redDark : COL.red], [2, 2, dark ? COL.redDark : COL.red], [2, 3, dark ? COL.redDark : COL.red]];
+  const R = dark ? COL.redDark : COL.red;
+  const cells = [[0, 2, COL.lemon], [0, 3, R], [1, 1, COL.lemon], [1, 2, COL.teal], [1, 3, COL.lemon], [2, 0, COL.lemon], [2, 1, COL.lemon], [2, 2, COL.cobalt], [2, 3, COL.lemon]];
   const ox = (size - 3 * t) / 2, oy = (size - 4 * t) / 2 + t * 0.1;
   for (const [c, r, f] of cells) s += `<rect x="${ox + c * t + .6}" y="${oy + r * t + .6}" width="${t - 1.2}" height="${t - 1.2}" rx="1" fill="${f}"/>`;
   return s + "</svg>";
@@ -355,7 +392,7 @@ const CARDS = [
 ];
 function dashboard(variant, dark) {
   const st = (c) => `<div class="cardi"><span class="cc" style="color:${c.col}">${c.cc}</span><span class="due">${c.d}<small>${c.s}</small></span><span class="tt">${c.t}</span></div>`;
-  const edgeTiles = variant === "b" ? `<div class="edge" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="background:${i % 4 === 1 ? COL.lemon : i % 4 === 3 ? COL.teal : (dark ? COL.redDark : COL.red)}"></i>`).join("")}</div>` : "";
+  const edgeTiles = variant === "b" ? `<div class="edge" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="background:${i % 5 === 2 ? (dark ? COL.redDark : COL.red) : i % 5 === 4 ? COL.teal : COL.lemon}"></i>`).join("")}</div>` : "";
   const foot = variant === "c" ? `<div class="foot" data-foot><div class="t"><span>degree</span><small>5 semesters ↑</small></div>${footStep(dark)}<div class="t" style="font-size:12px"><span style="font-weight:500">would finish spring 2029</span><small>›</small></div></div>` : "";
   return `<div class="dash">
     <div class="dhead"><span class="wm">Smooth <small>Saturday</small></span>
@@ -369,9 +406,23 @@ function dashboard(variant, dark) {
   ${variant === "a" ? `<div class="stairbtn" data-stairbtn aria-label="degree">${stairGlyph(34, dark)}</div>` : ""}
   <div class="ask" aria-hidden="true">${star}</div>`;
 }
+function emptyTodo(dark, foot) {
+  const conf = [[-92,-68,COL.tomato||"#F07256",13,8],[-50,-102,COL.marigold,13,4],[4,-112,COL.cobalt,7,7],[62,-94,COL.grape,13,8],[102,-48,COL.teal,13,4],[108,18,"#F07256",7,7],[82,72,COL.lemon,13,8],[-78,74,COL.cobalt,13,4],[-108,24,COL.grape,7,7]];
+  const bits = conf.map(([x,y,c,w,h],k)=>`<i class="conf" style="left:${150+x}px;top:${300+y}px;width:${w}px;height:${h}px;background:${c};transform:rotate(${k*23-40}deg);opacity:.85"></i>`).join("");
+  const f = foot ? `<div class="qfoot">${footStep(dark)}<small>spring 2029 ↑</small></div>` : "";
+  return `<div class="dash">
+    <div class="dhead"><span class="wm">Smooth <small>Saturday</small></span>
+      <span class="hb" style="background:rgba(240,114,86,.22);color:var(--p-ink)">${icon.alarm}</span>
+      <span class="hb" style="background:#F7A844;color:#1B1714">${icon.mega}</span>
+      <span class="hb" style="background:var(--p-surface);color:var(--p-ink)">${icon.prof}</span></div>
+    <div class="switch"><span class="on">todo</span><span>all</span><span>prev</span></div>
+    <div class="ctl"><i style="background:#699AE7"></i><i style="background:#F5D353"></i></div>
+  </div>${bits}<div class="empty"><span class="disc"></span><span class="gel">go enjoy life</span><span class="nds">NOTHING DUE SOON</span></div>${f}
+  <div class="ask" aria-hidden="true">${star}</div>`;
+}
 function footStep(dark) {
   const red = dark ? COL.redDark : COL.red; let s = '<svg viewBox="0 0 240 34" width="100%" height="30" aria-hidden="true">';
-  for (let i = 0; i < 6; i++) { const h = 10 + i * 4.5, w = 40; for (let r = 0; r < 3; r++) { const y = 34 - (r + 1) * (h / 3); s += `<rect x="${i * w + 1}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? [COL.teal, COL.marigold, COL.marigold, COL.cobalt, COL.cobalt, COL.cobalt][i] : (rnd(i, r, 2) > .82 ? COL.lemon : red)}"/><rect x="${i * w + w / 2}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? [COL.teal, COL.marigold, COL.marigold, COL.cobalt, COL.cobalt, COL.cobalt][i] : (rnd(i, r, 5) > .85 ? COL.cobalt : red)}"/>`; } }
+  for (let i = 0; i < 6; i++) { const h = 10 + i * 4.5, w = 40; for (let r = 0; r < 3; r++) { const y = 34 - (r + 1) * (h / 3); s += `<rect x="${i * w + 1}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? [COL.teal, COL.marigold, COL.marigold, COL.cobalt, COL.cobalt, COL.cobalt][i] : (rnd(i, r, 2) > .7 ? red : COL.lemon)}"${r === 2 && (i === 1 || i === 2) ? ` stroke="${dark ? COL.inkDark : COL.ink}" stroke-width="1"` : ""}/><rect x="${i * w + w / 2}" y="${y + .5}" width="${w / 2 - 1.5}" height="${h / 3 - 1}" fill="${r === 2 ? COL.lemon : (rnd(i, r, 5) > .85 ? COL.cobalt : COL.lemon)}"/>`; } }
   return s + "</svg>";
 }
 function road(dark, reduce) {
@@ -387,7 +438,7 @@ function road(dark, reduce) {
   const rows = STOPS.map((s, i) => s.callout
     ? `<div class="stop callout"><span>${s.callout}</span><span style="color:var(--cobalt-ink);font-weight:600">${s.act}</span></div>`
     : `<div class="stop" ${s.step ? `data-step="${STEPS.indexOf(s)}"` : ""}>${mk(s)}<span>${s.label}</span><span class="n">${s.n}</span></div>`).join("");
-  const band = reduce ? `<div class="rmband" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i style="background:${[COL.teal, COL.lemon, COL.cobalt][i % 3]};${rnd(i, 7, 7) < .45 ? `background:${dark ? COL.redDark : COL.red}` : ""}"></i>`).join("")}</div>` : "";
+  const band = reduce ? `<div class="rmband" aria-hidden="true">${Array.from({ length: 20 }, (_, i) => `<i style="background:${rnd(i, 7, 7) < .15 ? (dark ? COL.redDark : COL.red) : rnd(i, 7, 7) < .25 ? COL.teal : COL.lemon}"></i>`).join("")}</div>` : "";
   return `<div class="road">${band}
     <div class="rtop"><b>‹</b><span>read today</span><b>⋯</b></div>
     <div class="would">would finish · 5 semesters to go</div>
@@ -405,18 +456,22 @@ function chrome(screen) { return `<div class="island"></div><div class="sb"><spa
 
 // ---------- the moment ----------
 // Geometry is in the 300x640 logical screen. Stair: columns climbing up-right.
-const GEO = { x0: 46, cw: 30, yb: 540, rh: 46, tile: 15 };
+const GEO = { x0: 46, cw: 30, yb: 540, rh: 46, tile: 10 };
+const COLS = 3;
 function buildTiles(dark) {
   const tiles = []; const red = dark ? COL.redDark : COL.red;
   STEPS.forEach((s, i) => {
     const colH = (i + 1) * GEO.rh; const rows = Math.round(colH / GEO.tile); const x = GEO.x0 + i * GEO.cw;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < 2; c++) {
-      const top = r === rows - 1; const n = rnd(i, r, c);
-      let fill = red, motif = -1, fg = null;
-      if (top) fill = stateColor(s.state, dark);
-      else if (n > .86) { motif = Math.floor(rnd(i, r, c + 9) * 8); [fill, fg] = motifTileColors(motif); }
-      else if (n > .80) fill = [COL.teal, COL.lemon, COL.cobalt][(i + r) % 3];
-      tiles.push({ i, r, c, rows, x: x + c * GEO.tile, y: GEO.yb - (r + 1) * GEO.tile, w: GEO.tile, h: GEO.tile, fill, motif, fg, top });
+    for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) {
+      // c = 0 is the side band (his red); the step field is Brazil's yellow with green and blue accents
+      const lastRow = r === rows - 1; const top = lastRow && c === 1; const n = rnd(i, r, c);
+      let fill = COL.lemon, motif = -1, fg = null, edge = false;
+      if (c === 0) fill = n > .9 ? COL.lemon : red;
+      else if (top) { fill = stateColor(s.state, dark); edge = s.state === "now" || s.state === "registered"; }
+      else if (lastRow) fill = COL.lemon;
+      else if (n > .9) { motif = Math.floor(rnd(i, r, c + 9) * 8); [fill, fg] = motifTileColors(motif); }
+      else if (n > .82) fill = [COL.teal, COL.cobalt][(i + r + c) % 2];
+      tiles.push({ i, r, c, rows, x: x + c * GEO.tile, y: GEO.yb - (r + 1) * GEO.tile, w: GEO.tile, h: GEO.tile, fill, motif, fg, top, edge });
     }
   });
   return tiles;
@@ -452,7 +507,7 @@ class Moment {
     if (this.under) this.under.style.opacity = 1 - clamp(t / (ver === "first" ? 180 : 100));
     // ground behind the stair while it builds
     ctx.globalAlpha = (1 - out) * (1 - q * 0.6);
-    ctx.fillStyle = this.opts.dark ? "#0B1020" : "#F8F1E5"; ctx.fillRect(0, 0, 300, 640);
+    ctx.fillStyle = this.opts.dark ? "#0B1020" : "#E2D3B2"; ctx.fillRect(0, 0, 300, 640);
     // origin scale (button or foot)
     let os = 1, ox = 0, oy = 0;
     if (this.opts.origin && ver === "first") { const g = ease.out(clamp(t / 220)); os = lerp(0.18, 1, g); ox = this.opts.origin.x; oy = this.opts.origin.y; }
@@ -468,9 +523,9 @@ class Moment {
       // lying down: map into the stop row. After the quarter turn the column runs left to right, base at left.
       const tg = this.tg[tl.i];
       if (tg && q > 0) {
-        const u = (tl.r + .5) / tl.rows; const v = (tl.c + .5) / 2;
+        const u = (tl.r + .5) / tl.rows; const v = (tl.c + .5) / COLS;
         const tx = tg.x + 6 + u * (tg.w - 12), ty = tg.y + v * tg.h;
-        const tw = (tg.w - 12) / tl.rows, th = tg.h / 2;
+        const tw = (tg.w - 12) / tl.rows, th = tg.h / COLS;
         // the state tile (top of the step) settles on the marker at the row's left
         const fx = tl.top ? tg.x + 12 : tx, fy = tl.top ? tg.y + tg.h / 2 : ty;
         rx = lerp(rx, fx, q); ry = lerp(ry, fy, q);
@@ -483,6 +538,7 @@ class Moment {
       ctx.fillStyle = tl.fill;
       const r = tl.top && q > .5 ? Math.min(pw, ph) / 2 * ((q - .5) * 2) : 1.5;
       ctx.beginPath(); ctx.roundRect(rx - pw / 2, ry - ph / 2, pw, ph, Math.max(0, r)); ctx.fill();
+      if (tl.edge) { ctx.lineWidth = 1.2; ctx.strokeStyle = this.opts.dark ? COL.inkDark : COL.ink; ctx.stroke(); }
       if (tl.motif >= 0 && q < .6 && pw > 6) { ctx.globalAlpha *= (1 - q / .6); drawMotif(ctx, tl.motif, rx - pw / 2, ry - ph / 2, pw, tl.fg); }
     }
     ctx.globalAlpha = 1;
@@ -569,6 +625,14 @@ function renderStrips() {
     phone("<b>tap, or pull up past the end</b>", (sc, s) => { s.innerHTML = chrome() + dashboard("c", d) + `<span class="tap" style="left:120px;top:395px"></span><span class="arrow" style="left:226px;top:470px">↑</span>`; }),
     phone("<b>moment</b> · the foot's steps rise into the stair (tap to play)", (sc, s) => { s.dataset.under = dashboard("c", d); stillMoment(sc, s, 230, { x: 150, y: 420 }); }),
     phone("<b>landing</b> · and with Reduce Motion: a cross-fade and this still band", (sc, s) => { s.innerHTML = chrome() + road(d, true); }),
+  );
+  // C, empty
+  const C2 = document.getElementById("stripC2"); C2.innerHTML = "";
+  C2.append(
+    phone("<b>today</b> · the last card is gone: confetti, \"go enjoy life\"", (sc, s) => { s.innerHTML = chrome() + emptyTodo(d, false); }),
+    phone("<b>0.8 s later</b> · the foot fades up, quiet, under the celebration", (sc, s) => { s.innerHTML = chrome() + emptyTodo(d, true); }),
+    phone("<b>tap the foot</b> · the same climb (tap to play)", (sc, s) => { s.dataset.under = emptyTodo(d, true); stillMoment(sc, s, 230, { x: 150, y: 520 }); }),
+    phone("<b>checking canvas…</b> · no celebration, so no foot", (sc, s) => { s.innerHTML = chrome() + emptyTodo(d, false).replace(/<i class="conf"[^>]*><\/i>/g, "").replace(/<div class="empty">[\s\S]*?<\/span><\/div>/, `<div class="empty"><span class="nds" style="font-size:11px;letter-spacing:0;font-family:var(--body);font-weight:500">◌ checking canvas…</span></div>`); }),
   );
 }
 setupMain(); renderStrips();

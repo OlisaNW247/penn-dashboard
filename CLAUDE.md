@@ -1122,7 +1122,10 @@ Keep this current. It is the fastest way for a new session to know what exists.
     road. `docs/selaron-entry/README.md` has the options, the rules and six
     open questions; `docs/selaron-entry/mockups.html` the playable mockups;
     `reports/Selarón stairs degree mode entry.md` the research. Waiting on
-    Olisa's pick; the build spec follows it.
+    Olisa's pick; the build spec follows it. Revised the same day at his word: yellow leads
+    (Smooth's lemon as Brazil's yellow, red only a side band), and the foot
+    never changes when "go enjoy life" appears; under it, it fades up
+    quietly after the confetti, and never on a false empty.
   - **Progress.** A student in two degrees gets a chip per degree above the
     ring (`AppState.selectDegree`, `degreeSelectedIDV1`); the degrees come
     from the student's record, so nobody is asked to pick one. A teal ring

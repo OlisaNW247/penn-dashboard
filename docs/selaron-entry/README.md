@@ -42,7 +42,7 @@ Smooth already owns the colours, so nothing is added to `RedesignTokens`:
 
 | his | Smooth | where in the stair |
 |---|---|---|
-| red | `smoothTomatoInk` (B63B23 light; tomato-ish E0573C in the after-sunset mock) | the step's side wall |
+| red (now a thin side band, see below) | `smoothTomatoInk` (B63B23 light; tomato-ish E0573C in the after-sunset mock) | the step's side wall |
 | flag green | `smoothTeal` | step tiles, and "done" |
 | flag yellow | `smoothLemon` (marigold for "now") | step tiles |
 | flag blue | `smoothCobalt` | step tiles, and "planned" |
@@ -56,6 +56,26 @@ own stop's marker.
 Original motifs, drawn for Smooth from plain geometry (dot, the flag's
 rhombus, star, four-petal, step, chevron, ring, split square): about one red
 tile in seven carries one. Nothing is traced from a photograph.
+
+### Yellow leads (revised 2026-11-28, Olisa: "focus on the yellow signifying brazil and make sure the yellow fits with smooth colors")
+
+Yellow is the colour that says Brazil, so it fills the steps; his red shrinks
+to a thin side band (one tile column in three); green and blue are accents.
+The yellow is Smooth's own `smoothLemon` (F5D353, hue 47°), not the flag's
+gold (FEDD00, hue 52°, fully saturated) and not `smoothMarigold` (F7A844,
+hue 34°, too orange and already "now"). Lemon is five degrees from the
+flag's gold and a little softer, so it sits with tomato, teal and cobalt
+instead of glowing over them. Three rules:
+
+- **Solid, never a wash.** A 16% lemon disc behind the empty-todo art read
+  as a muddy halo after sunset, which is why `SmoothTodoEmptyState` turns
+  that disc cobalt in dark mode (owner's call, 2026-09-25). Solid lemon on
+  the night ground is clean (12.7:1).
+- **Never carrying words on white.** Lemon on white paper is 1.5:1, so
+  yellow tiles there sit on a darker grout (E2D3B2 in the mockup) and any
+  mark on yellow is `smoothLemonInk`.
+- **"Now" keeps an edge.** Marigold among lemon tiles is close, so the
+  now and registered state tiles get a 1.2 pt ink edge.
 
 ## The stair moment (shared by every option)
 
@@ -134,6 +154,30 @@ is short (overdue and the next two days), so the foot is usually visible at
 rest. Against: in "all" it is a long scroll away; and a pull past the end is
 a rubber band students know from refresh, so it must feel different.
 
+### The foot and "go enjoy life"
+
+The foot changes nothing about **when** "go enjoy life" appears. That stays
+`ContentView.timeline`'s rule: the visible tab has no sections,
+`emptyStateStatus` is `.caughtUp` (not loading, no sync error), and
+`state.awaitingCanvasCheck` is empty. todo then shows `SmoothTodoEmptyState`
+(confetti, the lemon disc, "go enjoy life", "nothing due soon"); all shows
+`allDoneState`; prev has its own `DoneView`. The foot is not a card and is
+added after `timeline(...)`, outside the sections, so it cannot keep the
+celebration away or bring it early. What changes is only what sits under it:
+
+- The celebration goes first. The foot waits until the confetti and the
+  title have landed (about 0.8 s; the title's own delay is 0.12 s and its
+  spring about 0.7 s), then fades up quietly: tiles and "spring 2029 ↑",
+  no "degree" label, no card. Under Reduce Motion it is simply there.
+- It does not argue with the message. "go enjoy life" says leave; on the
+  empty screen the foot is a quiet promise, not a prompt.
+- It does not jump. When the last card is swiped away, the foot stays pinned
+  to the bottom of the list's space (the scroll content gets a minimum
+  height), so it never slides up behind the leaving card or the confetti.
+- Never on a false empty: no foot while loading, after a failed sync, or
+  while "checking canvas…" shows, exactly where there is no celebration.
+  Not Penn, or the feature off: nothing changes.
+
 ## Recommendation
 
 **c, the foot of the stairs, with the moment as above and the Profile row
@@ -162,6 +206,8 @@ becomes a picture of the place it needs a Brazilian IP lawyer first.
 ## Open questions for Olisa
 
 1. Which option: c as recommended, a, b, or c with a's icon on the foot?
+1. Yellow as the lead at Smooth's lemon (as drawn), or closer to the flag's gold?
+1. Under "go enjoy life": the quiet foot as drawn, or no foot there at all?
 2. The long moment on the first entry each term, the short one otherwise, or
    the long one once per install?
 3. The foot in prev too, or todo and all only?
