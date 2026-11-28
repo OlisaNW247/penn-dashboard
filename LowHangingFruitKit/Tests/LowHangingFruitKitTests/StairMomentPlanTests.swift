@@ -41,45 +41,74 @@ struct StairMomentPlanTests {
         #expect(k(2027, 1, 1) == "2027-spring")
     }
 
-    @Test("frames at the ends of each variant")
-    func frameEnds() {
-        #expect(StairMomentPlan.fullDuration == 1.4)
-        #expect(StairMomentPlan.shortDuration == 0.7)
-        #expect(StairMomentPlan.crossFadeDuration == 0.18)
-        for variant in [StairMomentVariant.full, .short, .crossFade] {
-            let end = StairMomentPlan.duration(of: variant)
-            let first = StairMomentPlan.frame(at: 0, variant: variant)
-            let last = StairMomentPlan.frame(at: end, variant: variant)
-            #expect(!first.finished)
-            #expect(first.fade == 1)
-            #expect(last.finished)
-            #expect(last.fade == 0)
+    @Test("durations: the formula and the caps")
+    func durations() {
+        func full(_ c: Int) -> Double { StairMomentPlan.duration(variant: .full, current: c) }
+        func short(_ c: Int) -> Double { StairMomentPlan.duration(variant: .short, current: c) }
+        #expect(abs(full(5) - 3.13) < 1e-9)
+        #expect(abs(full(1) - 1.85) < 1e-9)
+        #expect(abs(short(5) - (0.15 + 0.16 * 4 + 0.3 + 0.35)) < 1e-9)
+        for c in 1...12 {
+            #expect(full(c) <= 4.0 + 1e-9)
+            #expect(short(c) <= 2.0 + 1e-9)
         }
-        // The rise ends where the fade begins.
-        let fullRiseEnd = StairMomentPlan.frame(at: StairMomentPlan.fullRiseEnd, variant: .full)
-        #expect(fullRiseEnd.rise == 1)
-        #expect(fullRiseEnd.fade == 1)
-        let shortRiseEnd = StairMomentPlan.frame(at: StairMomentPlan.shortRiseEnd, variant: .short)
-        #expect(shortRiseEnd.rise == 1)
-        #expect(shortRiseEnd.fade == 1)
-        #expect(StairMomentPlan.frame(at: 0, variant: .full).rise == 0)
-        #expect(StairMomentPlan.frame(at: 0, variant: .none).finished)
-        // A cross-fade raises nothing.
-        #expect(StairMomentPlan.frame(at: 0.05, variant: .crossFade).rise == 0)
+        #expect(abs(full(12) - 3.13) > 0.1 || full(12) <= 4.0)
+        #expect(StairMomentPlan.duration(variant: .crossFade, current: 5) == StairMomentPlan.crossFadeDuration)
+        #expect(StairMomentPlan.duration(variant: .none, current: 5) == 0)
+        #expect(StairMomentPlan.watchdog == 4.8)
+        #expect(StairMomentPlan.watchdog > full(12))
     }
 
-    @Test("rise only grows and the overlay only fades")
-    func monotonic() {
-        for variant in [StairMomentVariant.full, .short, .crossFade] {
-            let end = StairMomentPlan.duration(of: variant)
-            var prev = StairMomentPlan.frame(at: 0, variant: variant)
-            for i in 1...200 {
-                let f = StairMomentPlan.frame(at: end * Double(i) / 200, variant: variant)
-                #expect(f.rise >= prev.rise)
-                #expect(f.fade <= prev.fade)
-                prev = f
+    @Test("the climb: ball at step 1 at the start, at current at the end, goal on landing")
+    func climb() {
+        for variant in [StairMomentVariant.full, .short] {
+            for current in [1, 2, 5, 8, 12] {
+                let end = StairMomentPlan.duration(variant: variant, current: current)
+                let rise = variant == .full ? StairMomentPlan.fullRise : StairMomentPlan.shortRise
+                let hop = variant == .full ? StairMomentPlan.fullHop : StairMomentPlan.shortHop
+                #expect(!StairMomentPlan.frame(at: 0, variant: variant, current: current).ballVisible)
+                let start = StairMomentPlan.frame(at: rise, variant: variant, current: current)
+                #expect(start.ballVisible && start.ballStep == 1)
+                let first = StairMomentPlan.frame(at: 0, variant: variant, current: current)
+                #expect(!first.finished && first.fade == 1 && first.goal == 0)
+                let last = StairMomentPlan.frame(at: end, variant: variant, current: current)
+                #expect(last.finished && last.fade == 0 && last.ballStep == Double(current) && last.goal == 1)
+                // The whole climb is monotonic; goal and fade only go one way.
+                var prev = first
+                for i in 1...400 {
+                    let f = StairMomentPlan.frame(at: end * Double(i) / 400, variant: variant, current: current)
+                    #expect(f.ballStep >= prev.ballStep && f.ballStep >= 1 && f.ballStep <= Double(current))
+                    #expect(f.goal >= prev.goal && f.fade <= prev.fade && f.rise >= prev.rise)
+                    #expect(f.hop >= 0 && f.hop < 1)
+                    prev = f
+                }
+                // A hop takes at most its nominal time: mid-hop the ball is between steps.
+                if current > 1 {
+                    let mid = StairMomentPlan.frame(at: rise + min(hop, 0.3) * 0.5, variant: variant, current: current)
+                    #expect(mid.ballStep > 1 && mid.ballStep < 2 && mid.hop > 0)
+                } else {
+                    #expect(StairMomentPlan.frame(at: end * 0.5, variant: variant, current: 1).ballStep == 1)
+                    #expect(StairMomentPlan.frame(at: end * 0.5, variant: variant, current: 1).hop == 0)
+                }
             }
         }
+        // The goal is shown by the time the ball lands, and the overlay is still up then.
+        let landing = StairMomentPlan.fullRise + StairMomentPlan.fullHop * 4 + StairMomentPlan.goalFade
+        let f = StairMomentPlan.frame(at: landing, variant: .full, current: 5)
+        #expect(f.goal == 1 && f.fade == 1)
+        // Steps turn solid as the ball lands on them.
+        #expect(StairMomentPlan.frame(at: 0.1, variant: .full, current: 5).solidSteps == 0)
+        #expect(StairMomentPlan.frame(at: StairMomentPlan.fullRise, variant: .full, current: 5).solidSteps == 1)
+        #expect(StairMomentPlan.frame(at: 3.0, variant: .full, current: 5).solidSteps == 5)
+    }
+
+    @Test("a cross-fade raises nothing and none is finished at once")
+    func otherVariants() {
+        let a = StairMomentPlan.frame(at: 0.05, variant: .crossFade, current: 5)
+        #expect(a.rise == 0 && !a.ballVisible && a.fade < 1 && a.fade > 0)
+        let end = StairMomentPlan.frame(at: StairMomentPlan.crossFadeDuration, variant: .crossFade, current: 5)
+        #expect(end.finished && end.fade == 0)
+        #expect(StairMomentPlan.frame(at: 0, variant: .none, current: 5).finished)
     }
 
     @Test("each step's rise: first starts at 0, last lands exactly at the end, evenly staggered")
@@ -104,12 +133,6 @@ struct StairMomentPlanTests {
                 }
             }
         }
-    }
-
-    @Test("the watchdog outlasts the longest moment")
-    func watchdog() {
-        #expect(StairMomentPlan.watchdog == 1.8)
-        #expect(StairMomentPlan.watchdog > StairMomentPlan.fullDuration)
     }
 
     @Test("tiles are deterministic, plain, and shaped as specified")
@@ -145,20 +168,82 @@ struct StairMomentPlanTests {
         #expect(p(empty: true, awaiting: true) == .none)
     }
 
-    @Test("the foot's words")
+    @Test("the foot's words: a position and a goal, never a forecast")
     func words() {
-        let checked = DegreeRoadHeadline.finish(termCode: "202930", semestersToGo: 5, checked: true)
-        let guess = DegreeRoadHeadline.finish(termCode: "202910", semestersToGo: 1, checked: false)
-        #expect(StairFoot.line(checked) == "would finish \(DegreePlanMath.termLabel("202930"))")
-        #expect(StairFoot.line(guess) == "your plan ends \(DegreePlanMath.termLabel("202910"))")
-        #expect(StairFoot.line(.noPlan) == nil)
-        #expect(StairFoot.line(nil) == nil)
-        #expect(StairFoot.trailing(checked) == "5 semesters ↑")
-        #expect(StairFoot.trailing(guess) == "1 semester ↑")
-        #expect(StairFoot.trailing(.noPlan) == "degree ↑")
-        #expect(StairFoot.trailing(nil) == "degree ↑")
-        #expect(StairFoot.quietLine(checked) == "\(DegreePlanMath.termLabel("202930")) ↑")
+        let p = StairPosition(current: 5, total: 8, goalTermCode: "202810")
+        #expect(StairFoot.cardLine(p) == "step 5 of 8 · ⚑ spring 2028")
+        #expect(StairFoot.quietLine(p) == "⚑ spring 2028 ↑")
+        #expect(StairFoot.accessibilityLabel(p) == "degree, step 5 of 8, goal spring 2028")
+        #expect(StairFoot.cardLine(nil) == nil)
         #expect(StairFoot.quietLine(nil) == "degree ↑")
+        #expect(StairFoot.accessibilityLabel(nil) == "degree")
+    }
+}
+
+@Suite("Stair position")
+struct StairPositionTests {
+    private var cal: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/New_York")!
+        return c
+    }
+
+    private func date(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        cal.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    // Fall 2024 is the first term: 202430. Steps: 24F 25S 25F 26S 26F 27S 27F 28S.
+    private let history: [String: [String]] = [
+        "202420": ["MATH 1400"],           // summer: never the first step
+        "202410": [],                       // empty: ignored
+        "202430": ["CIS 1200"], "202510": ["CIS 1600"], "202530": ["CIS 2400"], "202610": ["CIS 2620"],
+    ]
+
+    private func make(_ now: Date, target: String? = nil, history: [String: [String]]? = nil) -> StairPosition? {
+        StairPosition.make(history: history ?? self.history, targetTermCode: target, now: now, calendar: cal)
+    }
+
+    @Test("first term ignores summers and empty lists; the default goal is the eighth semester")
+    func firstAndGoal() {
+        let p = make(date(2026, 11, 28))
+        #expect(p == StairPosition(current: 5, total: 8, goalTermCode: "202810"))
+        #expect(StairFoot.cardLine(p) == "step 5 of 8 · ⚑ spring 2028")
+        #expect(make(date(2024, 10, 1))?.current == 1)
+    }
+
+    @Test("a valid target replaces the goal; an invalid or earlier one is ignored")
+    func targets() {
+        #expect(make(date(2026, 11, 28), target: "202830")?.goalTermCode == "202830")
+        #expect(make(date(2026, 11, 28), target: "202830")?.total == 9)
+        #expect(make(date(2026, 11, 28), target: "202820")?.total == 8)   // summer
+        #expect(make(date(2026, 11, 28), target: "garbage")?.total == 8)
+        #expect(make(date(2026, 11, 28), target: "202310")?.total == 8)   // before the first
+        // An earlier target than now keeps the ball on the stair.
+        let early = make(date(2026, 11, 28), target: "202510")
+        #expect(early?.current == 5 && early?.total == 5)
+    }
+
+    @Test("a summer counts as the spring before it; current and total are clamped")
+    func clamps() {
+        #expect(make(date(2026, 7, 10))?.current == 4)     // spring 2026
+        #expect(make(date(2026, 8, 20))?.current == 5)     // fall 2026
+        // Far past the default goal the ball stays on the stair: total grows to hold it.
+        #expect(make(date(2035, 1, 5))?.current == 12)
+        #expect(make(date(2035, 1, 5))?.total == 12)
+        #expect(make(date(2027, 1, 5))?.current == 6 && make(date(2027, 1, 5))?.total == 8)
+        let far = make(date(2026, 11, 28), target: "203430")
+        #expect(far?.total == 12 && far?.goalTermCode == "203010")
+        for month in 1...12 {
+            let p = make(date(2026, month, 15))
+            #expect(p != nil && p!.current >= 1 && p!.current <= p!.total && p!.total <= 12)
+        }
+    }
+
+    @Test("nil with no fall or spring term with courses")
+    func none() {
+        #expect(make(date(2026, 11, 28), history: [:]) == nil)
+        #expect(make(date(2026, 11, 28), history: ["202420": ["X 1"], "202430": []]) == nil)
+        #expect(make(date(2026, 11, 28), history: ["nonsense": ["X 1"]]) == nil)
     }
 }
 
@@ -200,7 +285,7 @@ struct StairFootWiringTests {
         let main = body(of: "var body: some View", in: text)
         #expect(!main.isEmpty)
         #expect(!main.contains("degreeRoad"))
-        #expect(text.contains("state.degreeRoad.headline"))
+        #expect(text.contains("StairPosition.make("))
     }
 
     @Test("the credit and its link, and nothing about how he died")
@@ -232,6 +317,22 @@ struct StairFootWiringTests {
             #expect(!text.contains("smoothCobalt"))
         }
         #expect(try source("StairTiles.swift").contains("smoothLemon"))
+    }
+
+    @Test("no forecast remains in the foot")
+    func noForecast() throws {
+        let foot = try source("DegreeStairFootView.swift")
+        let moment = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/LowHangingFruitKit/Degree/StairMoment.swift"),
+            encoding: .utf8)
+        for text in [foot, moment] {
+            #expect(!text.contains("would finish"))
+            #expect(!text.contains("your plan ends"))
+            #expect(!text.contains("semesters ↑"))
+        }
+        #expect(!(try source("ContentView.swift")).contains("stairHeadline"))
     }
 
     @Test("the road carries no stair anchors")

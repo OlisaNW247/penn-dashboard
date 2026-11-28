@@ -255,7 +255,7 @@ struct DegreeProgressView: View {
     /// The moment playing over the road, and how many steps it raises. Set once
     /// in `onAppear` from the dashboard's hand-off; nil on every other way in.
     @State private var moment: StairMomentVariant?
-    @State private var momentSteps = 6
+    @State private var momentPosition: StairPosition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var descriptions: [String: String] { state.degreeDescriptions }
@@ -316,7 +316,7 @@ struct DegreeProgressView: View {
         }
         .overlay {
             if let variant = moment {
-                StairMomentOverlay(variant: variant, stepCount: momentSteps, onFinish: { moment = nil })
+                StairMomentOverlay(variant: variant, position: momentPosition, onFinish: { moment = nil })
             } else if state.pendingStairEntry {
                 // The push has no animation, so the first frame would be the
                 // bare road before `onAppear` starts the moment. A paper cover
@@ -475,8 +475,7 @@ struct DegreeProgressView: View {
 
     /// Plays the moment when the dashboard's foot asked for it. Read once and
     /// cleared, so Profile's row and a later return to this screen are plain.
-    /// The stair's step count is the number of done and term stops on the
-    /// road (3 to 9; 6 with no audit yet), counted here and never in `body`.
+    /// The stair is `StairPosition`'s: one step per fall or spring semester.
     private func startMomentIfAsked() {
         guard state.pendingStairEntry else { return }
         state.pendingStairEntry = false
@@ -496,17 +495,11 @@ struct DegreeProgressView: View {
         if chosen == .full {
             defaults.set(StairMomentPlan.termKey(for: Date(), calendar: calendar), forKey: StairMomentKeys.fullTerm)
         }
-        // One step per done or term stop of the road (the advisor's row has
-        // none), clamped to 3...9; 6 while there is no audit to count.
-        if hasAudit {
-            let stops = state.degreeRoad.stops.filter { stop in
-                if case .advisor = stop.kind { return false }
-                return true
-            }.count
-            momentSteps = min(9, max(3, stops))
-        } else {
-            momentSteps = 6
-        }
+        // The ball's step, from the stored history and plan (computed here,
+        // never in `body`); nil with no history, which draws eight outlined steps.
+        momentPosition = StairPosition.make(
+            history: state.degree.history, targetTermCode: state.degreePlan.summary?.targetTerm,
+            now: Date(), calendar: calendar)
         moment = chosen
     }
 }

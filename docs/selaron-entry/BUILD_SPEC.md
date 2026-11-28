@@ -1,3 +1,50 @@
+# Revision 2026-11-28 (2): the ball on the stairs
+
+Olisa, 2026-11-28, looking at the mockup of the quiet foot: "for the stairs
+alone I really like the idea of having the ball on the stairs represent where
+you are currently. I think then for the intro animation you can have the ball
+climb step by step until where you are currently in your journey. build this".
+This section wins over everything below it.
+
+**Position** (`StairPosition`, Kit, pure). One step per fall or spring
+semester, summers never counted (the rule of the advisor's FINISH line). The
+first step is the earliest fall or spring term in the degree history with a
+non-empty course list; the goal is the plan summary's `targetTerm` when it is a
+fall or spring code at or after the first term, else the eighth semester from
+the first (`DegreeAdvisor.finishSemesters`). `current` counts semesters from the
+first through the term `now` is in (a summer counts as the spring before it),
+`total` runs to the goal, at least `current`, at most 12 (a longer ask ends at
+the twelfth step). Nil with no such history. Read from the stored snapshot and
+plan only; the dashboard adds no network read.
+
+**The foot.** `total` steps (8 outlined with no ball and no position): steps up
+to the current one solid `smoothLemon`, steps after it outlined 1.2 pt
+(`smoothLemonInk` at 0.55 in light mode, `smoothLemon` in dark), a `smoothInk`
+ball (7 pt card, 6 pt quiet) on the current step. Card: stairs 84 x 34 on the
+left, "degree" over "step 5 of 8 · ⚑ spring 2028", chevron. Quiet: stairs
+140 x 30 and "⚑ spring 2028 ↑". No position: "degree" / "degree ↑".
+VoiceOver: "degree, step 5 of 8, goal spring 2028".
+
+**The moment.**
+
+| | rise | per hop | hold | fade | cap |
+|---|---|---|---|---|---|
+| full (first entry each term) | 0.9 s | 0.32 s | 0.5 s | 0.45 s | 4.0 s |
+| short (later entries) | 0.15 s | 0.16 s | 0.3 s | 0.35 s | 2.0 s |
+
+Steps rise outlined; the ball appears on step 1 at the end of the rise and hops
+(ease-in-out, a 10 pt arc) to the current step; each step turns solid when the
+ball lands on it; the goal label fades in over 0.25 s above the top step as the
+ball lands, with "you are here" by the ball; hold; the overlay fades while the
+stair drifts up 24 pt. A long climb shortens each hop to fit the cap. Reduce
+Motion (cross-fade, 0.18 s) and VoiceOver (none) are unchanged; a tap ends it;
+the watchdog is the longest moment (4.0 s) plus 0.8 s. The timeline is pure
+(`StairMomentPlan.frame(at:variant:current:)`).
+
+**Removed:** the forecast ("would finish ...", "your plan ends ...", "N
+semesters ↑"), `StairFoot.line` / `trailing`, the road-derived step count of
+the old moment, the 1.4 s / 0.7 s timings and the 1.8 s watchdog.
+
 # Revision 2026-11-28: pure yellow, a simpler and longer moment
 
 Olisa, 2026-11-28, after trying the first build: "I want the steps to be pure

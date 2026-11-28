@@ -82,7 +82,8 @@ struct ContentView: View {
     /// The degree road's one-line read for the foot of the stairs, computed in
     /// `.task` and never in `body`: the road reads the audits and the plan, and
     /// a computation like that in `body` is the freeze of 2026-10-20 again.
-    @State private var stairHeadline: DegreeRoadHeadline?
+    /// Where the student is on the stairs; computed in `.task`, never in `body`.
+    @State private var stairPosition: StairPosition?
     /// The scroll view's visible height, so a short list leaves the foot at the
     /// bottom of the screen.
     @State private var scrollHeight: CGFloat = 0
@@ -239,7 +240,9 @@ struct ContentView: View {
                         }
                     }
                     .onPreferenceChange(StairScrollHeightKey.self) { scrollHeight = $0 }
-                    .task(id: state.degreePlan) { await refreshStairHeadline() }
+                    .task(id: StairPositionKey(plan: state.degreePlan, history: state.degree.history)) {
+                        await refreshStairPosition()
+                    }
                     .ignoresSafeArea(edges: .bottom)
                 }
 
@@ -1396,7 +1399,7 @@ struct ContentView: View {
             awaitingCanvasCheck: !state.awaitingCanvasCheck.isEmpty)
         if placement != .none {
             Spacer(minLength: 16)
-            DegreeStairFootView(placement: placement, headline: stairHeadline, open: openDegreeFromFoot)
+            DegreeStairFootView(placement: placement, position: stairPosition, open: openDegreeFromFoot)
                 .padding(.top, 4)
         }
     }
@@ -1415,10 +1418,15 @@ struct ContentView: View {
         withTransaction(transaction) { path.append(.degree) }
     }
 
-    private func refreshStairHeadline() async {
-        guard state.degreeFeatureAvailable else { stairHeadline = nil; return }
+    /// Reads the stored plan and the stored degree history (both on the phone
+    /// already; nothing is fetched) and works out the ball's step. The history is
+    /// loaded at launch with the saved snapshot, so no Path@Penn read is needed.
+    private func refreshStairPosition() async {
+        guard state.degreeFeatureAvailable else { stairPosition = nil; return }
         state.loadDegreePlanIfNeeded()
-        stairHeadline = state.degreeRoad.headline
+        stairPosition = StairPosition.make(
+            history: state.degree.history, targetTermCode: state.degreePlan.summary?.targetTerm,
+            now: Date(), calendar: .current)
     }
 
     // MARK: Class filter
@@ -2150,4 +2158,11 @@ private struct EmptyStateConfettiPiece: View {
 private struct StairScrollHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+
+/// What the foot's position depends on; a change in either re-runs the task.
+private struct StairPositionKey: Equatable {
+    let plan: DegreePlan
+    let history: [String: [String]]
 }

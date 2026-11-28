@@ -2,7 +2,8 @@ import SwiftUI
 import LowHangingFruitKit
 
 // The foot of the stairs: the one way into degree mode from the dashboard. A
-// tiled strip under the list (a card, in todo and all) or, once the list is
+// small stair (solid to the step the student is on, a ball there, outlined
+// beyond) under the list (a card, in todo and all) or, once the list is
 // empty and the celebration is showing, a quiet strip and one line under it.
 // Whether it shows and what it says are the Kit's rules (`StairFoot`); this
 // view only draws them. The tap hands the moment to the degree screen through
@@ -11,7 +12,7 @@ import LowHangingFruitKit
 
 struct DegreeStairFootView: View {
     let placement: StairFootPlacement
-    let headline: DegreeRoadHeadline?
+    let position: StairPosition?
     let open: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -42,39 +43,28 @@ struct DegreeStairFootView: View {
         }
     }
 
-    private var label: String {
-        if let line = StairFoot.line(headline) { return "degree, \(line)" }
-        return "degree"
-    }
+    private var label: String { StairFoot.accessibilityLabel(position) }
 
-    private var strip: some View {
-        StairTilesView(layout: .strip(steps: 6))
-            .frame(height: 30)
-    }
-
+    /// Stairs on the left, the words beside them, a chevron: a position and a
+    /// goal, never a forecast (see `StairFoot`).
     private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        HStack(spacing: 12) {
+            StairTilesView(layout: .progress(position, ballDiameter: 7))
+                .frame(width: 84, height: 34)
+            VStack(alignment: .leading, spacing: 3) {
                 Text("degree")
                     .font(.lhfSans(13, weight: .semibold))
                     .foregroundStyle(Color.smoothInk)
-                Spacer(minLength: 8)
-                Text(StairFoot.trailing(headline))
-                    .font(.lhfMono(10))
-                    .foregroundStyle(Color.smoothMuted)
-            }
-            strip
-            if let line = StairFoot.line(headline) {
-                HStack {
+                if let line = StairFoot.cardLine(position) {
                     Text(line)
-                        .font(.lhfSans(12))
-                        .foregroundStyle(Color.smoothInk)
-                    Spacer(minLength: 8)
-                    Text("›")
-                        .font(.lhfSans(12))
+                        .font(.lhfMono(10.5))
                         .foregroundStyle(Color.smoothMuted)
                 }
             }
+            Spacer(minLength: 8)
+            Text("›")
+                .font(.lhfSans(14))
+                .foregroundStyle(Color.smoothMuted)
         }
         .padding(12)
         .frame(maxWidth: .infinity)
@@ -84,8 +74,9 @@ struct DegreeStairFootView: View {
 
     private var quiet: some View {
         VStack(spacing: 6) {
-            strip.frame(width: 200)
-            Text(StairFoot.quietLine(headline))
+            StairTilesView(layout: .progress(position, ballDiameter: 6))
+                .frame(width: 140, height: 30)
+            Text(StairFoot.quietLine(position))
                 .font(.lhfMono(10))
                 .foregroundStyle(Color.smoothMuted)
         }

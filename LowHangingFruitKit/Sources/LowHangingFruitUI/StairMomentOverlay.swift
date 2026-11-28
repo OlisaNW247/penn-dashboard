@@ -2,20 +2,24 @@ import SwiftUI
 import LowHangingFruitKit
 
 // The moment: yellow steps rise one at a time from the bottom-left to the
-// top-right, then the whole overlay (paper ground and stair) fades to the road,
-// which has been laid out and visible underneath from the first frame. The
-// timing is the Kit's (`StairMomentPlan`); this view only draws it. It can never
-// be the only way to see the road: any tap ends it, and a watchdog ends it after
-// `StairMomentPlan.watchdog` whatever the timeline says, so a stalled animation
-// cannot leave a cover over the student's screen.
+// top-right (outlined, as in the foot), a ball appears on the first and hops up
+// them to the step the student is on, each step filling solid as the ball lands,
+// the goal term fades in above the top step, and then the whole overlay (paper
+// ground and stair) fades to the road, which has been laid out and visible
+// underneath from the first frame. The timing is the Kit's (`StairMomentPlan`);
+// this view only draws it. It can never be the only way to see the road: any tap
+// ends it, and a watchdog ends it after `StairMomentPlan.watchdog` whatever the
+// timeline says, so a stalled animation cannot leave a cover over the screen.
+// With no position (no history yet) it is eight outlined steps and no ball.
 
 struct StairMomentOverlay: View {
     let variant: StairMomentVariant
-    let stepCount: Int
+    let position: StairPosition?
     let onFinish: () -> Void
 
     @State private var start = Date()
     @State private var finished = false
+    @Environment(\.colorScheme) private var scheme
 
     /// About how big a tile is, in points; the grid is fitted to the stair so
     /// tiles come out near-square rather than exactly this.
@@ -26,7 +30,7 @@ struct StairMomentOverlay: View {
             if !finished {
                 TimelineView(.animation) { timeline in
                     let t = timeline.date.timeIntervalSince(start)
-                    let frame = StairMomentPlan.frame(at: t, variant: variant)
+                    let frame = StairMomentPlan.frame(at: t, variant: variant, current: position?.current ?? 1)
                     content(frame)
                         .onChange(of: frame.finished) { _, done in if done { end() } }
                 }
@@ -64,7 +68,7 @@ struct StairMomentOverlay: View {
     }
 
     private func draw(_ f: StairMomentFrame, size: CGSize, into ctx: inout GraphicsContext) {
-        let steps = max(1, stepCount)
+        let steps = max(1, position?.total ?? 8)
         let width = size.width * 0.8
         let left = (size.width - width) / 2
         let baseline = size.height - 120
@@ -72,6 +76,9 @@ struct StairMomentOverlay: View {
         let cols = max(1, Int((stepW / Self.tile).rounded()))
         let tileW = stepW / CGFloat(cols)
         let maxHeight = size.height * 0.45
+        let dark = scheme == .dark
+        // Steps the ball has landed on are solid; the rest stay outlined.
+        let solid = position == nil ? 0 : f.solidSteps
 
         // The fade phase also lifts the stair a little and shrinks it, about the
         // foot of its middle, so it leaves rather than just dimming.
@@ -86,6 +93,13 @@ struct StairMomentOverlay: View {
             let progress = StairMomentPlan.stepRise(step: step, stepCount: steps, rise: f.rise)
             guard progress > 0.001 else { continue }
             let full = maxHeight * CGFloat(step + 1) / CGFloat(steps)
+            if step >= solid {
+                let h = full * CGFloat(progress)
+                StairTileArt.strokeStep(
+                    CGRect(x: left + CGFloat(step) * stepW, y: baseline - h, width: stepW, height: h),
+                    dark: dark, into: &c)
+                continue
+            }
             let rows = max(1, Int((full / Self.tile).rounded()))
             let tileH = full / CGFloat(rows)
             for row in 0..<rows {
@@ -98,6 +112,35 @@ struct StairMomentOverlay: View {
                     StairTileArt.draw(in: CGRect(x: x, y: y, width: tileW, height: h), into: &c)
                 }
             }
+        }
+
+        guard let position else { return }
+        let top = baseline - maxHeight  // top of the last step
+        if f.goal > 0 {
+            let label = c.resolve(
+                Text("⚑ \(DegreePlanMath.termLabel(position.goalTermCode))")
+                    .font(.lhfMono(13)).foregroundColor(.smoothInk))
+            let x = left + (CGFloat(position.total) - 0.5) * stepW
+            var layer = c
+            layer.opacity = f.goal
+            layer.draw(label, at: CGPoint(x: x, y: top - 18), anchor: .center)
+        }
+        guard f.ballVisible else { return }
+        let diameter: CGFloat = 14
+        let place = CGFloat(f.ballStep)
+        let columnTop = baseline - maxHeight * place / CGFloat(steps)
+        // A small arc between landings, up 10 pt at the middle of a hop.
+        let lift = CGFloat(sin(f.hop * .pi)) * 10
+        let center = CGPoint(x: left + (place - 0.5) * stepW, y: columnTop - diameter / 2 - lift)
+        StairTileArt.drawBall(center: center, diameter: diameter, into: &c)
+        if f.goal > 0 {
+            let here = c.resolve(Text("you are here").font(.lhfMono(10)).foregroundColor(.smoothMuted))
+            let width = here.measure(in: CGSize(width: 200, height: 30)).width
+            // Above and to the left, over the lower steps; kept on screen.
+            let x = max(12, center.x + 6 - width)
+            var layer = c
+            layer.opacity = f.goal
+            layer.draw(here, at: CGPoint(x: x, y: center.y - 20), anchor: .leading)
         }
     }
 }
