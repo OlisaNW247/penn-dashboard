@@ -590,6 +590,13 @@ nothing until a code is entered.
   OpenRouter or upstream providers do beyond honoring that setting, but it's
   the strictest option they offer.
 
+Final exam times (Penn). Our server reads each enrolled class's final exam
+day, time and rooms from Path@Penn's public course search, the same page
+anyone can open without signing in, and keeps them with the class's other
+public course information. It asks by course code only; nothing about you,
+your account or your section is sent to Penn, and your phone sends nothing
+new for it.
+
 We do not sell data, run ads, or share anything with data brokers, and we have
 no relationship with Supabase or OpenRouter beyond paying for infrastructure
 and API access.

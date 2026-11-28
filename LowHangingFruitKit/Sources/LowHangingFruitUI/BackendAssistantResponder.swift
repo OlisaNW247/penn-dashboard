@@ -482,7 +482,7 @@ struct BackendAssistantResponder: AssistantResponder, Sendable {
         // deeper than the limit so the reservation has something to choose from.
         if case .policy = timeFrame {
             let deep = topHits(limit: excerptLimit * 3).filter { !$0.isTextlessEdPost }
-            hits = AskExcerptBudget.policySelection(deep, limit: excerptLimit)
+            hits = AskExcerptBudget.policySelection(deep, limit: excerptLimit, question: followUp.query)
         }
         // A question about the newest posts is answered from the newest posts,
         // not from whichever posts share its words (`RecencyIntent` says why).

@@ -17,6 +17,8 @@
 // could get answered from whichever component's syllabus text happened to
 // be retrieved. `components` below is the fact that fixes that.
 
+import type { FinalExamsRead, FinalExamSitting } from "./finalExams.ts";
+
 /** One weekly meeting of one section, resolved from Penn Labs' own
  *  per-section `meetings` array (see `parseMeetings` below). `weekday`
  *  uses the same convention `Foundation`'s `Calendar` does on the iOS side
@@ -75,6 +77,14 @@ export interface CatalogComponent {
    *  them on every `CatalogMeeting` would store a MWF lecture's professor
    *  three times. */
   instructorsBySection: Record<string, string[]>;
+  /** Path@Penn's final exam times for THIS component's own sections
+   *  (`_shared/finalExams.ts`), keyed by bare section number ("001"). Lives
+   *  here, inside the `components` jsonb, because that column is the only
+   *  free-form storage the row has and a migration for one optional blob is
+   *  not worth its deploy ordering. Absent until read; its absence is NOT a
+   *  legacy row (see `componentsLackSectionDetails`) and never triggers a
+   *  Penn Labs refetch. The row-level view is `CatalogCourseRow.finalExams`. */
+  finalExams?: FinalExamsRead;
 }
 
 /** Mirrors `catalog_courses` (see the `20260907120000_catalog.sql`
@@ -134,6 +144,11 @@ export interface CatalogCourseRow {
    *  every manifest call forever. Derived at read time by
    *  `_shared/db.ts`'s `dbRowToCatalogRow`, never persisted. */
   componentsLackSectionDetails?: boolean;
+  /** Every component's `finalExams` merged (earliest `readAt`), derived at
+   *  read time by `db.ts` and by `withFinalExams`; never persisted as a
+   *  field of its own. See `_shared/finalExams.ts` for what absent, `[]`
+   *  and a listed sitting each mean. */
+  finalExams?: FinalExamsRead;
 }
 
 // ---------------------------------------------------------------------
@@ -770,6 +785,230 @@ function sectionsSentence(row: CatalogCourseRow, ownSections: ReadonlySet<string
   return items.length > 0 ? `Sections: ${items.join("; ")}.` : undefined;
 }
 
+// ---------------------------------------------------------------------
+// The "Final exam" sentence (Path@Penn, `_shared/finalExams.ts`)
+// ---------------------------------------------------------------------
+
+/** Most distinct sittings the sentence lists before "and N more": a course
+ *  split into many rooms by section would otherwise spend the cached prefix
+ *  on a list nobody asked for. */
+const MAX_FINAL_EXAM_SITTINGS = 6;
+
+const MONTH_ABBREVIATIONS: readonly string[] = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/** "2026-12-10" -> "Thu Dec 10". Arithmetic on a UTC date made from the
+ *  parts, never a locale or a zone: the day is a calendar day, and any
+ *  conversion could move it. `undefined` for a day that is not that shape,
+ *  so a corrupt stored value is skipped instead of printed. */
+function examDayLabel(day: string): string | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return undefined;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(date.getTime())) return undefined;
+  return `${WEEKDAY_ABBREVIATIONS[date.getUTCDay()]} ${MONTH_ABBREVIATIONS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+}
+
+/** "read Nov 28": the New York calendar date of the read, so a read at 9 pm
+ *  Eastern is not dated tomorrow. */
+function readDateLabel(readAt: string): string | undefined {
+  const date = new Date(readAt);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric" })
+    .formatToParts(date);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  if (!(month >= 1 && month <= 12) || !(day >= 1)) return undefined;
+  return `${MONTH_ABBREVIATIONS[month - 1]} ${day}`;
+}
+
+/** One sitting as prose: "Thu Dec 10, 9:00–11:00 AM in CHEM 102 or CHEM 109".
+ *  `undefined` when the day is unreadable. */
+function sittingText(sitting: FinalExamSitting): string | undefined {
+  const day = examDayLabel(sitting.day);
+  if (day === undefined) return undefined;
+  const rooms = sitting.rooms.length > 0 ? ` in ${sitting.rooms.join(" or ")}` : "";
+  return `${day}, ${timeRange(sitting.startMinutes, sitting.endMinutes)}${rooms}`;
+}
+
+function sittingsText(sittings: readonly FinalExamSitting[]): string | undefined {
+  const texts = sittings.map(sittingText).filter((text): text is string => text !== undefined);
+  return texts.length > 0 ? texts.join(" and ") : undefined;
+}
+
+const MAX_SECTION_LIST = 6;
+const MAX_ROOM_GROUPS = 8;
+
+/** "001, 002, 003, 004, 005, 006, …": a list of section numbers cut at six. */
+function sectionList(keys: readonly string[]): string {
+  return keys.length > MAX_SECTION_LIST ? `${keys.slice(0, MAX_SECTION_LIST).join(", ")}, …` : keys.join(", ");
+}
+
+/** Section number -> its component's lowercase label ("lecture",
+ *  "recitation"), from the row's own components, so a list of sections can
+ *  say what kind they are. A section no component lists has no entry. */
+function sectionKinds(row: CatalogCourseRow): Map<string, string> {
+  const kinds = new Map<string, string>();
+  for (const component of row.components) {
+    const label = (component.label.length > 0 ? component.label : component.activity).toLowerCase();
+    for (const id of component.sectionIDs) kinds.set(sectionDisplayNumber(id), label);
+  }
+  return kinds;
+}
+
+/** "recitation sections 201, 202" / "lecture section 001" / "sections ..."
+ *  (no kind when the sections are of mixed or unknown kinds). */
+function sectionsNoun(keys: readonly string[], kinds: ReadonlyMap<string, string>): string {
+  const distinct = new Set(keys.map((key) => kinds.get(key) ?? ""));
+  const kind = distinct.size === 1 ? [...distinct][0] : "";
+  return `${kind.length > 0 ? `${kind} ` : ""}${keys.length === 1 ? "section" : "sections"} ${sectionList(keys)}`;
+}
+
+function sectionRooms(sittings: readonly FinalExamSitting[]): string {
+  const rooms: string[] = [];
+  for (const sitting of sittings) for (const room of sitting.rooms) if (!rooms.includes(room)) rooms.push(room);
+  return rooms.join(" or ");
+}
+
+/** The day-and-time of a section's sittings with no rooms: the grouping key
+ *  and the words. Rooms are grouped separately UNDER a shared sitting, and
+ *  two different days or times are never merged. */
+function whenText(sittings: readonly FinalExamSitting[]): string | undefined {
+  const texts = sittings.map((sitting) => {
+    const day = examDayLabel(sitting.day);
+    return day === undefined ? undefined : `${day}, ${timeRange(sitting.startMinutes, sitting.endMinutes)}`;
+  }).filter((text): text is string => text !== undefined);
+  return texts.length > 0 ? texts.join(" and ") : undefined;
+}
+
+/** One part per distinct day-and-time among `keys` (all of which list a
+ *  sitting): the sections sharing it, then the rooms, grouped by room set
+ *  when sections differ ("with the room set by section (201, 204: MEYH B1;
+ *  202: LLAB 10)"). At most six sittings, eight room groups each and six
+ *  section numbers per list, each cut marked with "…". */
+function sittingParts(
+  keys: readonly string[],
+  read: FinalExamsRead,
+  kinds: ReadonlyMap<string, string>,
+): string[] {
+  const groups = new Map<string, { when: string; sections: string[]; sortKey: string }>();
+  for (const key of keys) {
+    const sittings = read.bySection[key];
+    const when = whenText(sittings);
+    if (when === undefined) continue;
+    const existing = groups.get(when);
+    if (existing) existing.sections.push(key);
+    else {
+      const first = sittings[0];
+      groups.set(when, { when, sections: [key], sortKey: `${first.day} ${String(first.startMinutes).padStart(4, "0")} ${key}` });
+    }
+  }
+  const ordered = [...groups.values()].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  const parts = ordered.slice(0, MAX_FINAL_EXAM_SITTINGS).map((group) => {
+    const byRooms = new Map<string, string[]>();
+    for (const section of group.sections) {
+      const rooms = sectionRooms(read.bySection[section]);
+      byRooms.set(rooms, [...(byRooms.get(rooms) ?? []), section]);
+    }
+    const head = `${sectionsNoun(group.sections, kinds)}: ${group.when}`;
+    if (byRooms.size === 1) {
+      const [rooms] = [...byRooms.keys()];
+      return rooms.length > 0 ? `${head} in ${rooms}` : head;
+    }
+    const shown = [...byRooms.entries()].slice(0, MAX_ROOM_GROUPS).map(([rooms, sections]) =>
+      `${sectionList(sections)}: ${rooms.length > 0 ? rooms : "room not listed"}`
+    );
+    if (byRooms.size > MAX_ROOM_GROUPS) shown.push("…");
+    return `${head}, with the room set by section (${shown.join("; ")})`;
+  });
+  const cut = ordered.length - MAX_FINAL_EXAM_SITTINGS;
+  if (cut > 0) parts.push(`and ${cut} more ${cut === 1 ? "sitting" : "sittings"}`);
+  return parts;
+}
+
+/**
+ * The "Final exam (Path@Penn, read Nov 28): ..." sentence, or `undefined`
+ * when the row was never read (then the model is told, in the system
+ * instructions, to say the time is not known). Shapes:
+ *
+ * 1. a section of the student's own lists a sitting: those sections with
+ *    their sittings ("the student's section 001: Thu Dec 10, ...");
+ * 2. the student's own sections list nothing but OTHER sections do (ECON
+ *    0100: the lectures list none, the recitations all list the Friday
+ *    exam): say nothing is listed for theirs, then what the other sections
+ *    list, grouped by day and time and, under it, by room set, and that
+ *    which of those the student is in is not known here;
+ * 3. no own section known: every sitting with its sections, then the
+ *    sections that list nothing;
+ * 4. NO section of the course lists anything: "no final is on the
+ *    Registrar's schedule for ...". This is the only place that phrase
+ *    appears, and even then it is the Registrar's schedule that has none:
+ *    an empty listing also covers a take-home, a project or an exam the
+ *    instructor sets.
+ *
+ * Sorted throughout, so identical input is byte-identical in the cached
+ * prefix.
+ */
+export function finalExamSentence(row: CatalogCourseRow, ownSections: ReadonlySet<string>): string | undefined {
+  const read = row.finalExams;
+  if (read === undefined) return undefined;
+  const readLabel = readDateLabel(read.readAt);
+  if (readLabel === undefined) return undefined;
+  const head = `Final exam (Path@Penn, read ${readLabel}): `;
+
+  const sectionKeys = Object.keys(read.bySection).sort();
+  if (sectionKeys.length === 0) return undefined;
+  const kinds = sectionKinds(row);
+  const listsSitting = (key: string): boolean => whenText(read.bySection[key]) !== undefined;
+  const withSitting = sectionKeys.filter(listsSitting);
+  const ownListed = sectionKeys.filter((key) => ownSections.has(key));
+
+  if (withSitting.length === 0) {
+    const subject = ownListed.length > 0
+      ? `the student's ${sectionsNoun(ownListed, kinds)}`
+      : `${sectionKeys.length === 1 ? "section" : "sections"} ${sectionList(sectionKeys)}`;
+    return `${head}no final is on the Registrar's schedule for ${subject}.`;
+  }
+
+  const ownWith = ownListed.filter(listsSitting);
+  if (ownWith.length > 0) {
+    const parts = ownWith.map((key) => `the student's section ${key}: ${sittingsText(read.bySection[key])}`);
+    const ownNone = ownListed.filter((key) => !listsSitting(key));
+    if (ownNone.length > 0) {
+      parts.push(`nothing is listed on the Registrar's schedule for the student's ${sectionsNoun(ownNone, kinds)}`);
+    }
+    return `${head}${parts.join("; ")}.`;
+  }
+
+  const parts = sittingParts(withSitting, read, kinds);
+  if (ownListed.length > 0) {
+    // The kinds of section that list an exam and are not the kind the student
+    // already named: when exactly one, say that the student's section of it
+    // is not known here (`courses.section` holds one number, so the student's other sections are not recorded).
+    const ownKinds = new Set(ownListed.map((key) => kinds.get(key) ?? ""));
+    const missingKinds = [...new Set(withSitting.map((key) => kinds.get(key) ?? ""))].filter((kind) =>
+      kind.length > 0 && !ownKinds.has(kind)
+    );
+    const note = missingKinds.length === 1 ? ` (the student's ${missingKinds[0]} section is not known here)` : "";
+    return `${head}nothing is listed for the student's ${sectionsNoun(ownListed, kinds)}, but other sections list exams: `
+      + `${parts.join("; ")}${note}.`;
+  }
+
+  const none = sectionKeys.filter((key) => !listsSitting(key));
+  if (none.length > 0) {
+    const noneKinds = new Map<string, string[]>();
+    for (const key of none) {
+      const kind = kinds.get(key) ?? "";
+      noneKinds.set(kind, [...(noneKinds.get(kind) ?? []), key]);
+    }
+    for (const kind of [...noneKinds.keys()].sort()) {
+      parts.push(`nothing is listed on the Registrar's schedule for ${sectionsNoun(noneKinds.get(kind)!, kinds)}`);
+    }
+  }
+  return `${head}${parts.join("; ")}.`;
+}
+
 export interface StructureBlockOptions {
   /** Catalog code ("PHYS-0151") -> the student's own section numbers in it
    *  (["401", "151"]), as `courses.section` stores them. Marks those
@@ -777,6 +1016,10 @@ export interface StructureBlockOptions {
    *  per-component cap. Absent for a course the student has no section
    *  recorded for; nothing is then marked. */
   ownSectionsByCatalogCode?: Record<string, string[]>;
+  /** Adds the "Final exam" sentence for every row that was read from
+   *  Path@Penn. Only `ask` passes it: the Announcement Watcher's extraction
+   *  prompt shares `structureBlock` and must not see exam rooms. */
+  finalExams?: boolean;
 }
 
 /**
@@ -819,6 +1062,11 @@ export function structureBlock(rows: CatalogCourseRow[], options: StructureBlock
 
     const sections = sectionsSentence(row, new Set(options.ownSectionsByCatalogCode?.[row.catalogCode] ?? []));
     if (sections !== undefined) sentences.push(sections);
+
+    if (options.finalExams === true) {
+      const finalExam = finalExamSentence(row, new Set(options.ownSectionsByCatalogCode?.[row.catalogCode] ?? []));
+      if (finalExam !== undefined) sentences.push(finalExam);
+    }
 
     if (row.gradeModes.length > 0) {
       sentences.push(`Grade modes offered: ${row.gradeModes.join(", ")}.`);
@@ -885,6 +1133,16 @@ export interface CatalogEntryWire {
   credits: number | null;
   meetings: CatalogEntryMeetingWire[];
   components: CatalogEntryComponentWire[];
+  /** Path@Penn's final exam times, present only when the server has read
+   *  them. One entry per (section, sitting), sorted; `listedNone` is the
+   *  sections the Registrar lists no exam for, which is NOT "no final"
+   *  (take-homes and instructor-set exams are empty there too). Additive:
+   *  older clients ignore the key. */
+  finalExams?: {
+    readAt: string;
+    sections: { section: string; day: string; startMinutes: number; endMinutes: number; rooms: string[] }[];
+    listedNone: string[];
+  };
 }
 
 /**
@@ -941,7 +1199,7 @@ export function catalogEntryWire(row: CatalogCourseRow, courseID: string): Catal
     sectionIDs: component.sectionIDs,
   }));
 
-  return {
+  const wire: CatalogEntryWire = {
     courseID,
     catalogCode: row.catalogCode,
     title: row.title,
@@ -949,6 +1207,29 @@ export function catalogEntryWire(row: CatalogCourseRow, courseID: string): Catal
     meetings,
     components,
   };
+
+  if (row.finalExams !== undefined) {
+    const sections: NonNullable<CatalogEntryWire["finalExams"]>["sections"] = [];
+    const listedNone: string[] = [];
+    for (const section of Object.keys(row.finalExams.bySection).sort()) {
+      const sittings = row.finalExams.bySection[section];
+      if (sittings.length === 0) {
+        listedNone.push(section);
+        continue;
+      }
+      for (const sitting of sittings) {
+        sections.push({
+          section,
+          day: sitting.day,
+          startMinutes: sitting.startMinutes,
+          endMinutes: sitting.endMinutes,
+          rooms: sitting.rooms,
+        });
+      }
+    }
+    wire.finalExams = { readAt: row.finalExams.readAt, sections, listedNone };
+  }
+  return wire;
 }
 
 // ---------------------------------------------------------------------

@@ -101,6 +101,64 @@ public struct CatalogComponent: Sendable, Hashable, Codable {
     }
 }
 
+/// One section's final-exam sitting as the Registrar lists it (read by the
+/// server from Path@Penn). `day` is a New York calendar day ("2026-12-10")
+/// and the minutes are New York local time after midnight, the same
+/// convention `ClassMeeting` uses, so the phone never converts a zone.
+public struct RegistrarFinalSitting: Codable, Sendable, Hashable {
+    public let section: String
+    public let day: String
+    public let startMinutes: Int
+    public let endMinutes: Int
+    public let rooms: [String]
+
+    public init(section: String, day: String, startMinutes: Int, endMinutes: Int, rooms: [String] = []) {
+        self.section = section
+        self.day = day
+        self.startMinutes = startMinutes
+        self.endMinutes = endMinutes
+        self.rooms = rooms
+    }
+
+    private enum CodingKeys: String, CodingKey { case section, day, startMinutes, endMinutes, rooms }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        section = try c.decode(String.self, forKey: .section)
+        day = try c.decode(String.self, forKey: .day)
+        startMinutes = try c.decode(Int.self, forKey: .startMinutes)
+        endMinutes = try c.decode(Int.self, forKey: .endMinutes)
+        rooms = (try? c.decodeIfPresent([String].self, forKey: .rooms)) ?? []
+    }
+}
+
+/// The Registrar's final-exam schedule for one course (the manifest's
+/// optional `finalExams`). `sections` are the sittings it lists;
+/// `listedNone` are lecture sections it lists no final for (a take-home, or
+/// a section with its own arrangement), which must never inherit a sibling's
+/// sitting. Every field decodes leniently: one bad sitting costs only that
+/// sitting.
+public struct RegistrarFinalExams: Codable, Sendable, Hashable {
+    public let readAt: String?
+    public let sections: [RegistrarFinalSitting]
+    public let listedNone: [String]
+
+    public init(readAt: String? = nil, sections: [RegistrarFinalSitting] = [], listedNone: [String] = []) {
+        self.readAt = readAt
+        self.sections = sections
+        self.listedNone = listedNone
+    }
+
+    private enum CodingKeys: String, CodingKey { case readAt, sections, listedNone }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        readAt = try? c.decodeIfPresent(String.self, forKey: .readAt)
+        sections = LossyDecoding.array(RegistrarFinalSitting.self, in: c, forKey: .sections, decoder: decoder)
+        listedNone = (try? c.decodeIfPresent([String].self, forKey: .listedNone)) ?? []
+    }
+}
+
 /// One course from Penn's course catalog, synced down from the backend
 /// (`backend/PROTOCOL.md`'s sync manifest) so the on-device announcement
 /// extractor can resolve "before class" phrasing without ever talking to
@@ -139,6 +197,10 @@ public struct CourseCatalogEntry: Codable, Sendable, Hashable, Identifiable {
     /// this field is newer than either of them, and a knowledge-base file a
     /// student's device already has on disk predates it.
     public let components: [CatalogComponent]
+    /// The Registrar's final-exam schedule, when the server read one
+    /// (2026-11-28). Optional and decoded with `try?`: a malformed value
+    /// costs only this field, never the entry or the manifest around it.
+    public let finalExams: RegistrarFinalExams?
 
     public init(
         courseID: String,
@@ -146,7 +208,8 @@ public struct CourseCatalogEntry: Codable, Sendable, Hashable, Identifiable {
         title: String,
         credits: Double? = nil,
         meetings: [ClassMeeting] = [],
-        components: [CatalogComponent] = []
+        components: [CatalogComponent] = [],
+        finalExams: RegistrarFinalExams? = nil
     ) {
         self.courseID = courseID
         self.catalogCode = catalogCode
@@ -154,10 +217,11 @@ public struct CourseCatalogEntry: Codable, Sendable, Hashable, Identifiable {
         self.credits = credits
         self.meetings = meetings
         self.components = components
+        self.finalExams = finalExams
     }
 
     private enum CodingKeys: String, CodingKey {
-        case courseID, catalogCode, title, credits, meetings, components
+        case courseID, catalogCode, title, credits, meetings, components, finalExams
     }
 
     public init(from decoder: Decoder) throws {
@@ -168,6 +232,7 @@ public struct CourseCatalogEntry: Codable, Sendable, Hashable, Identifiable {
         credits = try container.decodeIfPresent(Double.self, forKey: .credits)
         meetings = try container.decodeIfPresent([ClassMeeting].self, forKey: .meetings) ?? []
         components = try container.decodeIfPresent([CatalogComponent].self, forKey: .components) ?? []
+        finalExams = try? container.decodeIfPresent(RegistrarFinalExams.self, forKey: .finalExams)
     }
 
     /// The component whose `sectionIDs` names this section, or `nil` when

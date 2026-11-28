@@ -20,6 +20,18 @@ public enum AskExcerptBudget {
     /// The most work lines the computed list prints.
     public static let dueListLimit = 20
 
+    /// Whole words that name a sitting, a superset of the exam entries in
+    /// `CourseSearch.policyWords` ("test", "prelim" and "examination" are not
+    /// policy words but are what a post about an exam can say).
+    static let examWords: Set<String> = [
+        "exam", "exams", "examination", "examinations", "midterm", "midterms",
+        "final", "finals", "prelim", "prelims", "test", "tests",
+    ]
+
+    static func mentionsExamWord(_ lowercased: String) -> Bool {
+        CourseSearch.wordTokens(lowercased).contains { examWords.contains($0) }
+    }
+
     static func isStandingMaterial(_ kind: CourseDocument.Kind) -> Bool {
         kind == .syllabus || kind == .page || kind == .file
     }
@@ -34,11 +46,21 @@ public enum AskExcerptBudget {
     /// kept first, when the search has them, and the best of the rest fill the
     /// limit. `candidates` should be a search deeper than `limit`, so the
     /// reservation has something to choose from.
-    public static func policySelection(_ candidates: [SearchHit], limit: Int) -> [SearchHit] {
+    ///
+    /// **An exam question widens that door** (`question:`, the merged query).
+    /// "When is the final" is a policy-mode question (a standing fact, not
+    /// news), but the answer is often a post that says "the final is moved to
+    /// DRLB A1" or "our test is on the 15th", and only the words `policyWords`
+    /// lists got a post through. When the question itself names an exam, a
+    /// post that mentions any exam word (`examWords`) is a candidate too. A
+    /// question that names no exam keeps the old door exactly.
+    public static func policySelection(_ candidates: [SearchHit], limit: Int, question: String? = nil) -> [SearchHit] {
+        let asksAboutAnExam = question.map { mentionsExamWord($0.lowercased()) } ?? false
         let eligible = candidates.filter { hit -> Bool in
             switch hit.document.kind {
             case .ed, .announcement:
-                return CourseSearch.mentionsPolicyWord(hit.document.text.lowercased())
+                let text = hit.document.text.lowercased()
+                return CourseSearch.mentionsPolicyWord(text) || (asksAboutAnExam && mentionsExamWord(text))
             default:
                 return true
             }

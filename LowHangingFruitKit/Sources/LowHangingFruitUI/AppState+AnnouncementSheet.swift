@@ -124,13 +124,14 @@ extension AppState {
     static func foundAnnouncementItems(
         _ candidates: [Assignment],
         dueAt: (Assignment) -> Date?,
+        examEnd: (Assignment) -> Date? = { _ in nil },
         postDates: AnnouncementPostDates = AnnouncementPostDates(),
         now: Date
     ) -> [Assignment] {
         let ahead = candidates.filter {
             !isHiddenAnnouncementTask(
                 $0, dueAt: dueAt($0), postedAt: postDates.postedAt(for: $0),
-                firstSeenAt: postDates.firstSeenAt(for: $0), now: now
+                firstSeenAt: postDates.firstSeenAt(for: $0), examEnd: examEnd($0), now: now
             )
         }
         let distinct = resolvingAnnouncementDuplicates(
@@ -307,6 +308,7 @@ extension AppState {
         return Self.foundAnnouncementItems(
             candidates,
             dueAt: { self.effectiveDueDate(for: $0) },
+            examEnd: { self.registrarExamEnd(for: $0, dueAt: self.effectiveDueDate(for: $0)) },
             postDates: announcementPostDates(for: candidates),
             now: now
         )
@@ -349,7 +351,8 @@ extension AppState {
                 || announcementFindsWithFinishedTwinIDs.contains(find.id)
                 || Self.isHiddenAnnouncementTask(
                     find, dueAt: effectiveDueDate(for: find), postedAt: postDates.postedAt(for: find),
-                    firstSeenAt: postDates.firstSeenAt(for: find), now: now
+                    firstSeenAt: postDates.firstSeenAt(for: find),
+                    examEnd: registrarExamEnd(for: find, dueAt: effectiveDueDate(for: find)), now: now
                 )
         }
     }

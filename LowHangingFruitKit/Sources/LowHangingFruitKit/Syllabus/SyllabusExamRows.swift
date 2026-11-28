@@ -59,12 +59,79 @@ public enum SyllabusExamRows {
     /// The kinds of course material read, most trusted first.
     static let kindOrder: [CourseDocument.Kind] = [.syllabus, .home, .page]
 
+    /// The rows for every class, with the Registrar's own final-exam sitting
+    /// (`catalog`, `RegistrarFinals`) laid over whatever the server and the
+    /// phone read. `ownSectionsByCourseID` is the student's section per Canvas
+    /// site, when the phone knows it.
+    ///
+    /// **The registrar's sitting wins for the FINAL, under the syllabus
+    /// final's own id.** It is the official, per-section schedule; a
+    /// syllabus's "Final: Dec 15" is a guess made before it was published, and
+    /// the server's reading of it is a day with no time. The id is the same
+    /// `syllabus-{course}-final` row, so a final already filed from the
+    /// syllabus is updated in place (its completion, a date edit and the
+    /// ledger row stay with it) and never filed twice; the row keeps the
+    /// syllabus's title and link when there was one. An announcement or an Ed
+    /// post that names the final is a different row and still beats this one
+    /// in the dashboard's own dedup order (feed, then announcement, then
+    /// syllabus). With no sitting for the student (none listed, or the section
+    /// cannot be told, `RegistrarFinals.sitting`), nothing changes.
     public static func assignments(
         from documents: [CourseDocument],
         profiles: [CourseGradingProfile] = [],
+        catalog: [CourseCatalogEntry] = [],
+        ownSectionsByCourseID: [String: String] = [:],
         courseCodesByID: [String: String],
         referenceDate: Date,
         calendar: Calendar = .current
+    ) -> [Assignment] {
+        let own = ownReadings(
+            from: documents, profiles: profiles, courseCodesByID: courseCodesByID,
+            referenceDate: referenceDate, calendar: calendar
+        )
+        return withRegistrarFinals(
+            own, catalog: catalog, ownSectionsByCourseID: ownSectionsByCourseID,
+            courseCodesByID: courseCodesByID, documents: documents
+        )
+    }
+
+    private static func withRegistrarFinals(
+        _ rows: [Assignment],
+        catalog: [CourseCatalogEntry],
+        ownSectionsByCourseID: [String: String],
+        courseCodesByID: [String: String],
+        documents: [CourseDocument]
+    ) -> [Assignment] {
+        var rows = rows
+        for entry in catalog.sorted(by: { $0.courseID < $1.courseID }) {
+            guard let exams = entry.finalExams,
+                  let code = courseCodesByID[entry.courseID],
+                  let sitting = RegistrarFinals.sitting(in: exams, ownSection: ownSectionsByCourseID[entry.courseID]),
+                  let start = RegistrarFinals.start(of: sitting)
+            else { continue }
+            let sourceID = RegistrarFinals.finalSourceID(courseID: entry.courseID, courseCode: code)
+            if let index = rows.firstIndex(where: { $0.sourceID == sourceID }) {
+                let existing = rows[index]
+                rows[index] = row(
+                    sourceID: sourceID, course: existing.course, title: existing.title,
+                    dueAt: start, url: existing.url
+                )
+            } else {
+                rows.append(row(
+                    sourceID: sourceID, course: code, title: "Final Exam",
+                    dueAt: start, url: link(forCourse: entry.courseID, in: documents)
+                ))
+            }
+        }
+        return rows
+    }
+
+    private static func ownReadings(
+        from documents: [CourseDocument],
+        profiles: [CourseGradingProfile],
+        courseCodesByID: [String: String],
+        referenceDate: Date,
+        calendar: Calendar
     ) -> [Assignment] {
         // Gregorian whatever the phone is set to (`Calendar.gregorian(matching:)`);
         // the extractor and `ExamDate.day(in:)` read years off the page.

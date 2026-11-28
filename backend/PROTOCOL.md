@@ -85,7 +85,12 @@ CatalogEntryWire    { courseID, catalogCode, title, credits,
                       meetings: [{ sectionID, activity, weekday,
                                    startMinutes, endMinutes,
                                    room: string | null }],
-                      components: [{ activity, credits, sectionIDs }] }
+                      components: [{ activity, credits, sectionIDs }],
+                      finalExams?: { readAt: ISO,
+                                     sections: [{ section, day: "YYYY-MM-DD",
+                                                  startMinutes, endMinutes,
+                                                  rooms: [string] }],
+                                     listedNone: [string] } }
 CourseProfileWire   { courseID,
                       gradingWeights: [{ name, percent, expectedCount?, dropLowest? }],
                       components: [{ name, gradingBasis?, creditUnits? }],
@@ -656,6 +661,48 @@ those were kept, and it is refetched even when fresh. The test is key
 `instructorsBySection: {}` is a real answer (an online section, no listed
 instructor), and testing the value would refetch such a course on every
 manifest call forever.
+
+Final exams (2026-11-28): Penn Labs carries no exam data, so a second,
+separate read asks Path@Penn's public course search (no login) for it
+(`_shared/finalExams.ts`). `POST https://courses.upenn.edu/api/?page=fose&route=search`
+with `{"other":{"srcdb":"202630"},"criteria":[{"field":"keyword","value":"CIS 2400"}]}`
+lists the sections (`code`, `crn`, `no`, `schd`, `isCancelled`); only the
+exact code is kept. `route=details` with `{"group":"code:CIS 2400","key":"crn:61720","srcdb":"202630","matched":"crn:61720"}`
+returns `exam_time`, HTML with one paragraph per room
+(`Thursday, December 10, 2026: 9:00am to 11:00am in <a>CHEM 102</a>`),
+empty when the Registrar lists none; an unknown CRN answers HTTP 200 with
+`{"fatal":"result is null"}`. `srcdb` is the semester code with A/B/C as
+10/20/30 (`2026C` -> `202630`). Lecture-like sections carry the exam, so
+lecture-like sections are read first and every other exact-code, non-cancelled
+section (recitations, labs) after them, at most 48 sections per course, 4
+requests at a time: ECON 0100's lectures list nothing while all 27 of its
+recitations list the Friday exam, each in its own room. Meaning of the stored values,
+which every reader must keep apart: a section with sittings has a listed
+exam; a section stored as `[]` is *not on the Registrar's schedule* (a
+take-home, a project, an instructor-set exam, or none) and is never "no
+final"; a section absent from the read is unknown (its request failed).
+
+Storage, no migration: each component in the `catalog_courses.components`
+jsonb carries an optional `finalExams: { readAt, bySection }` for its own
+sections (section number -> sittings `{ day, startMinutes, endMinutes,
+rooms }`); `CatalogCourseRow.finalExams` is the merged view derived on read
+(earliest `readAt`) and is not itself stored. Its absence is not a legacy
+row and never triggers a Penn Labs refetch; a Penn Labs refetch carries the
+previous read over (same semester only). Refresh: `sync`'s manifest step
+reads at most 4 courses per call (2 s per request, so a course with many recitations may take a few calls' worth of wall time and is still bounded by the cap) whose row is of the
+current semester and for which `finalExamsNeedRefresh` is true: never read,
+or, only inside exam season (New York dates Sep 20 - Dec 20 and
+Feb 15 - May 20), read more than 12 hours ago. Outside the season a course
+is read once. Every failure keeps the old value and is only logged as a
+count; the step never fails a manifest. `ask` renders it as a `Final exam
+(Path@Penn, read Nov 28): ...` sentence inside COURSE STRUCTURE, grouped by day and time and, under a shared
+sitting, by room set (at most 6 sittings, 8 room groups, 6 section numbers per
+list, cuts marked "…"); when the student's own lecture lists nothing but other
+sections do it says so and gives theirs, and "no final is on the Registrar's
+schedule" appears only when no section lists anything (`finalExams:
+true` on `structureBlock`; the Announcement Watcher's call omits it), then
+a short `FINAL EXAM RULES` paragraph from `_shared/pennCalendar.ts`
+(dates only for semesters listed there).
 
 Structure block: `ask`'s prompt carries a `COURSE STRUCTURE (from the Penn
 registrar via Penn Labs)` system block, built by `_shared/catalog.ts`'s

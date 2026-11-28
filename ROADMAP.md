@@ -44,6 +44,8 @@ dates.
 
 ## Now: before the next release
 
+- **Final exams for the tree, before Dec 10** (2026-11-28, `finals/registrar-exams`). Server half waits for Olisa's go to deploy `sync` then `ask` (no migration, no new secret); then the six-question script in `docs/FINALS_RESEARCH_2026-11-28.md` §4 on a phone. The phone half (registrar exam cards with rooms, a timed exam kept until its end, "Final Exam Date:" lines, all-day items not read as 11:59 pm) needs a Mac build and a release, likely after finals start.
+
 These block shipping, or would make shipping risky. The launch-prep
 work of 2026-10-09/10 is summarised, with the order to take these in,
 in `docs/LAUNCH_PREP_HANDOFF.md`.

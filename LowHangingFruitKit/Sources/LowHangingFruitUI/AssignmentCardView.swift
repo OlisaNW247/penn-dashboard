@@ -388,6 +388,13 @@ struct AssignmentCardView: View {
                     .padding(.top, 4)
             }
 
+            if let rooms = item.roomText {
+                Text(rooms)
+                    .font(.lhfSecondary(9, weight: .semibold))
+                    .foregroundStyle(secondaryTextColor)
+                    .padding(.top, 2)
+            }
+
             if let draft = item.agentDraft, let onReviewDraft {
                 agentDraftRow(draft, onReview: onReviewDraft)
             }

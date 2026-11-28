@@ -54,6 +54,14 @@ struct DashItem: Identifiable, Equatable {
     /// card (`AppState.agentSubmittedNamesByItemID`): prev says "submitted by
     /// you · drafted by claude". Nil everywhere else.
     var agentSubmittedBy: String? = nil
+    /// The Registrar's sitting behind a final-exam card
+    /// (`AppState.registrarSitting`), snapshotted at reload: it makes the
+    /// opened card say "from registrar" and show the room. Nil for every
+    /// other card.
+    var registrarFinal: RegistrarFinalSitting? = nil
+
+    /// "CHEM 102 or CHEM 109" for a registrar final, nil otherwise.
+    var roomText: String? { registrarFinal.flatMap { RegistrarFinals.roomsText($0) } }
 
     /// A fact cancelled it: off todo and reminders, still listed in all.
     var isFactCancelled: Bool { fact?.cancelled == true }
@@ -172,6 +180,7 @@ struct DashItem: Identifiable, Equatable {
     /// the collapsed card so every collapsed card is one height (2026-11-06).
     var sourceText: String? {
         guard isFromAnnouncement else { return nil }
+        if registrarFinal != nil { return "from registrar" }
         switch assignment.announcementOrigin {
         case .ed: return "from ed"
         case .syllabus: return "from syllabus"
@@ -339,7 +348,9 @@ final class DashboardViewModel: ObservableObject {
                                   isExternalTool: state.isExternalTool(a),
                                   removal: OwnTaskRemoval.offered(for: a, isUsingFixtureData: isFixture),
                                   fact: state.factDisplay[a.id],
-                                  agentDraft: state.agentDraftDisplay(forItemID: a.id)))
+                                  agentDraft: state.agentDraftDisplay(forItemID: a.id),
+                                  registrarFinal: state.registrarSitting(
+                                      for: a, dueAt: state.editedDueDate(for: a) ?? prior?.dueOverride ?? a.dueAt)))
         }
 
         // Completed pool: reconstruct from the source feeds, since the grouped

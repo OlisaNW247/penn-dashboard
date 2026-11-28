@@ -196,7 +196,8 @@ public enum ExamDetection {
             let blocked = isBlocked(
                 kind: noun.kind,
                 before: start > 0 ? tokens[start - 1].text : nil,
-                after: next < tokens.count ? tokens[next].text : nil
+                after: next < tokens.count && !statesTheSitting(tokens, at: next, in: text)
+                    ? tokens[next].text : nil
             ) || hasBlockingContext(tokens, phrase: start...end, window: contextWindow)
 
             if !blocked {
@@ -319,6 +320,33 @@ public enum ExamDetection {
             }
             return nil
         }
+    }
+
+    /// Information words that name a sitting when a value follows them:
+    /// "Final Exam Date: Dec 15", "Final exam location: DRLB A1". Only these
+    /// four, and only with a value (below): "Final Exam Schedule", "Final Exam
+    /// Period Dec 10-17" and "final exam dates TBA" stay information pages.
+    private static let sittingValueWords: Set<String> = ["date", "time", "location", "room"]
+
+    private static let monthWords: Set<String> = [
+        "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june",
+        "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october",
+        "nov", "november", "dec", "december",
+        "mon", "monday", "tue", "tues", "tuesday", "wed", "wednesday", "thu", "thur", "thurs", "thursday",
+        "fri", "friday", "sat", "saturday", "sun", "sunday",
+    ]
+
+    /// Whether the token at `index` is one of `sittingValueWords` that is
+    /// followed by a value: a colon straight after it, or a month, weekday or
+    /// number as the next word. A bare "Final Exam Date" heading has neither
+    /// and stays blocked, which is the case the blocker was written for.
+    private static func statesTheSitting(_ tokens: [Token], at index: Int, in text: String) -> Bool {
+        guard sittingValueWords.contains(tokens[index].text) else { return false }
+        let tail = text[tokens[index].range.upperBound...]
+        if let firstSignificant = tail.first(where: { !$0.isWhitespace }), firstSignificant == ":" { return true }
+        guard index + 1 < tokens.count else { return false }
+        let nextWord = tokens[index + 1].text
+        return monthWords.contains(nextWord) || nextWord.first?.isNumber == true
     }
 
     private static func absorbs(_ kind: Kind, _ word: String) -> Bool {

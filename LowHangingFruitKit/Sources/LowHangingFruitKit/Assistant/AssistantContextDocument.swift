@@ -321,7 +321,7 @@ public enum AssistantContextDocument {
 
     private static func render(_ item: WorkFacts, timeZone: TimeZone) -> String {
         let courseLabel = item.course.isEmpty ? "(no course)" : item.course
-        let dueLabel = item.due.map { "due \(isoTimestamp($0, in: timeZone))" } ?? "no due date"
+        let dueLabel = item.due.map { dueText($0, in: timeZone) } ?? "no due date"
         let statusLabel: String
         if item.isCompleted {
             statusLabel = "done"
@@ -337,6 +337,28 @@ public enum AssistantContextDocument {
             statusLabel = "outstanding"
         }
         return "\(courseLabel) | \(item.title) | \(dueLabel) | \(statusLabel) | \(item.source)"
+    }
+
+    /// "due 2026-12-15T09:00:00-05:00" for a timed item, "due 2026-12-15 (all
+    /// day)" for an all-day one. An all-day entry (a syllabus exam, Canvas's
+    /// all-day events) is stored at 23:59:59 of its day (`AllDayDueMoment`),
+    /// and rendered as a timestamp it read to the model as a deadline at 11:59
+    /// pm, so "when is my final" came back "at 11:59 PM". The seconds are the
+    /// marker (a real 11:59 pm deadline is :00), and the day is the item's own
+    /// in the student's zone, like every other date here, so the line stays
+    /// byte-stable and sorted as before.
+    private static func dueText(_ date: Date, in timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard AllDayDueMoment.isEndOfDay(date, calendar: calendar) else {
+            return "due \(isoTimestamp(date, in: timeZone))"
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "due \(formatter.string(from: date)) (all day)"
     }
 
     private static func render(_ item: AnnouncementFacts) -> [String] {

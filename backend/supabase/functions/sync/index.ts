@@ -10,7 +10,14 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, errorResponse, HttpError, json, readJSON } from "../_shared/http.ts";
 import { enforceMinimumVersion } from "../_shared/version.ts";
 import { requireUser } from "../_shared/auth.ts";
-import { academicSemester, catalogCode, fetchCatalogCourse, type CatalogEntryWire } from "../_shared/catalog.ts";
+import {
+  academicSemester,
+  catalogCode,
+  fetchCatalogCourse,
+  type CatalogCourseRow,
+  type CatalogEntryWire,
+} from "../_shared/catalog.ts";
+import { fetchFinalExams, finalExamsNeedRefresh, withFinalExams } from "../_shared/finalExams.ts";
 import type { CourseProfileWire } from "../_shared/profile.ts";
 import { candidateFromLink, olderThan, SEVEN_DAYS_MS, websitesPendingCourses } from "../_shared/websites.ts";
 import {
@@ -91,6 +98,12 @@ const MAX_UPLOAD_LINKS = 400;
 const MAX_CATALOG_FETCHES_PER_MANIFEST = 8;
 const CATALOG_FETCH_TIMEOUT_MS = 2500;
 
+// Path@Penn final exam reads (`_shared/finalExams.ts`): a separate, smaller
+// budget than the Penn Labs fetch, because each course costs one search plus
+// up to 48 details requests (four at a time) and the manifest response is waiting on all of it.
+const MAX_FINAL_EXAM_READS_PER_MANIFEST = 4;
+const FINAL_EXAM_FETCH_TIMEOUT_MS = 2000;
+
 interface ManifestResult {
   coursesFresh: string[];
   serverManifest: DocumentStub[];
@@ -164,24 +177,128 @@ async function refreshCatalog(serviceClient: SupabaseClient, courses: CourseSumm
   const codesToFetch = uniqueCodes
     .filter((code) => catalogNeedsFetch(existingByCode.get(code), now))
     .slice(0, MAX_CATALOG_FETCHES_PER_MANIFEST);
-  if (codesToFetch.length === 0) return;
 
-  const fetchResults = await Promise.allSettled(
-    codesToFetch.map((code) =>
-      fetchCatalogCourse({ fetchImpl: fetch, catalogCode: code, semester, timeoutMs: CATALOG_FETCH_TIMEOUT_MS })
-    ),
-  );
+  // The rows this call knows to be current-semester, by code: what is stored
+  // plus whatever the Penn Labs step below replaces. The final exam step
+  // reads from it, so a row that was just refetched is read in its fresh
+  // form (with the previous exam read carried over) and not the stale one.
+  const currentByCode = new Map<string, CatalogCourseRow>();
+  for (const [code, row] of existingByCode) {
+    if (row.semester === semester) currentByCode.set(code, row);
+  }
 
-  const rowsToUpsert = fetchResults
-    .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof fetchCatalogCourse>>> =>
-      result.status === "fulfilled" && result.value !== undefined
-    )
-    .map((result) => result.value!);
-  await Promise.allSettled(rowsToUpsert.map((row) => upsertCatalogCourse(serviceClient, row)));
+  if (codesToFetch.length > 0) {
+    const fetchResults = await Promise.allSettled(
+      codesToFetch.map((code) =>
+        fetchCatalogCourse({ fetchImpl: fetch, catalogCode: code, semester, timeoutMs: CATALOG_FETCH_TIMEOUT_MS })
+      ),
+    );
 
-  const failedCount = codesToFetch.length - rowsToUpsert.length;
-  if (failedCount > 0) {
-    console.error(`sync: catalog refresh had ${failedCount}/${codesToFetch.length} failure(s)`);
+    // A fresh Penn Labs row has no final exam data of its own, so the old
+    // read is carried over, never wiped: Path@Penn is a separate source, and
+    // a registrar refetch says nothing about whether the exam times changed.
+    // Only a read for the same semester is carried (another term's exam
+    // times are worse than none, like another term's rooms).
+    const rowsToUpsert = fetchResults
+      .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof fetchCatalogCourse>>> =>
+        result.status === "fulfilled" && result.value !== undefined
+      )
+      .map((result) => {
+        const fresh = result.value!;
+        const previous = existingByCode.get(fresh.catalogCode);
+        return previous !== undefined && previous.semester === fresh.semester && previous.finalExams !== undefined
+          ? withFinalExams(fresh, previous.finalExams)
+          : fresh;
+      });
+    await Promise.allSettled(rowsToUpsert.map((row) => upsertCatalogCourse(serviceClient, row)));
+    for (const row of rowsToUpsert) {
+      if (row.semester === semester) currentByCode.set(row.catalogCode, row);
+    }
+
+    const failedCount = codesToFetch.length - rowsToUpsert.length;
+    if (failedCount > 0) {
+      console.error(`sync: catalog refresh had ${failedCount}/${codesToFetch.length} failure(s)`);
+    }
+  }
+
+  // A course can list ~30 sections, and each is one Path@Penn request, so
+  // waiting for the exam read here could add many seconds to the manifest
+  // reply the phone is waiting on (the phone has given up on slow manifests
+  // before; see CLAUDE.md, "manifest failed"). The read is handed to the
+  // runtime to finish after the response instead: the rows it writes are
+  // served from the next manifest call, at most an hour later. Without
+  // `EdgeRuntime` (the tests) it is simply awaited.
+  const examRead = refreshFinalExams(serviceClient, uniqueCodes, currentByCode, semester, now)
+    .catch((error) => console.error("sync: final exam refresh failed", error instanceof Error ? error.message : error));
+  if (typeof EdgeRuntime !== "undefined" && typeof EdgeRuntime.waitUntil === "function") {
+    EdgeRuntime.waitUntil(examRead);
+  } else {
+    await examRead;
+  }
+}
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+/**
+ * Reads Path@Penn's final exam times for the courses whose last read is
+ * missing or (inside exam season) older than 12 hours, at most
+ * `MAX_FINAL_EXAM_READS_PER_MANIFEST` per manifest call, and writes them
+ * into each row's components (`withFinalExams`; no new column). Best effort
+ * in the strictest sense: it never throws, a failed read keeps the previous
+ * value untouched, and failures are only logged as a count, because a
+ * missing exam time degrades `ask` to "not known" and must never cost a
+ * student their manifest. A read that matched none of the row's Penn Labs
+ * sections stores nothing and so is attempted again next call; the cap keeps
+ * that bounded.
+ */
+async function refreshFinalExams(
+  serviceClient: SupabaseClient,
+  uniqueCodes: string[],
+  currentByCode: Map<string, CatalogCourseRow>,
+  semester: string,
+  now: Date,
+): Promise<void> {
+  try {
+    const codes = uniqueCodes
+      .filter((code) => {
+        const row = currentByCode.get(code);
+        return row !== undefined && row.components.length > 0 && finalExamsNeedRefresh(row.finalExams, now);
+      })
+      .slice(0, MAX_FINAL_EXAM_READS_PER_MANIFEST);
+    if (codes.length === 0) return;
+
+    const reads = await Promise.allSettled(
+      codes.map((code) =>
+        fetchFinalExams({
+          fetchImpl: fetch,
+          catalogCode: code,
+          semester,
+          timeoutMs: FINAL_EXAM_FETCH_TIMEOUT_MS,
+        })
+      ),
+    );
+    let failed = 0;
+    const writes: Promise<unknown>[] = [];
+    reads.forEach((result, index) => {
+      const row = currentByCode.get(codes[index]);
+      const read = result.status === "fulfilled" ? result.value : undefined;
+      if (row === undefined || read === undefined) {
+        failed += 1;
+        return;
+      }
+      const updated = withFinalExams(row, read);
+      if (updated.finalExams === undefined) {
+        failed += 1;
+        return;
+      }
+      writes.push(upsertCatalogCourse(serviceClient, updated).catch(() => {
+        failed += 1;
+      }));
+    });
+    await Promise.allSettled(writes);
+    if (failed > 0) console.error(`sync: final exam refresh had ${failed}/${codes.length} failure(s)`);
+  } catch {
+    console.error("sync: final exam refresh failed");
   }
 }
 

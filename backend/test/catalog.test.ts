@@ -12,12 +12,14 @@ import {
   catalogIsStale,
   rowsForSemester,
   fetchCatalogCourse,
+  finalExamSentence,
   parsePennLabsCourse,
   siteLabel,
   structureBlock,
   type CatalogCourseRow,
 } from "../supabase/functions/_shared/catalog.ts";
 import { dbRowToCatalogRow, type CatalogCourseDBRow } from "../supabase/functions/_shared/db.ts";
+import { withFinalExams, type FinalExamSitting, type FinalExamsRead } from "../supabase/functions/_shared/finalExams.ts";
 
 const FIXTURE_PATH = new URL("./fixtures/penn-labs-phys-0151.json", import.meta.url);
 
@@ -827,4 +829,220 @@ Deno.test("rowsForSemester: keeps the asked semester and drops every other", () 
   assert.deepEqual(rowsForSemester(rows, "2026C").map((r) => r.catalogCode), ["CIS-2620", "PHYS-0151"]);
   assert.deepEqual(rowsForSemester(rows, "2027A").map((r) => r.catalogCode), ["CIS-1200"]);
   assert.deepEqual(rowsForSemester(rows, "2026B"), []);
+});
+
+// ---------------------------------------------------------------------
+// The "Final exam" sentence (Path@Penn), and where it is stored
+// ---------------------------------------------------------------------
+
+const READ_AT = "2026-11-28T15:00:00.000Z"; // 10:00 AM in New York: "read Nov 28"
+
+function sitting(day: string, startHour: number, endHour: number, rooms: string[]): FinalExamSitting {
+  return { day, startMinutes: startHour * 60, endMinutes: endHour * 60, rooms };
+}
+
+function examRow(catalogCode: string, lectures: string[], bySection: FinalExamsRead["bySection"]): CatalogCourseRow {
+  const row: CatalogCourseRow = {
+    catalogCode,
+    semester: "2026C",
+    title: "Course",
+    description: "",
+    credits: 1,
+    prerequisites: "",
+    crosslistings: [],
+    gradeModes: [],
+    attributes: [],
+    components: [
+      {
+        activity: "LEC",
+        label: "Lecture",
+        sectionCount: lectures.length,
+        credits: 1,
+        sectionIDs: lectures.map((n) => `${catalogCode}-${n}`),
+        meetings: [],
+        instructorsBySection: {},
+      },
+    ],
+    source: "penn-labs",
+    fetchedAt: "2026-09-07T00:00:00Z",
+  };
+  return { ...row, finalExams: { readAt: READ_AT, bySection } };
+}
+
+const CIS_2400 = examRow("CIS-2400", ["001"], {
+  "001": [sitting("2026-12-10", 9, 11, ["CHEM 102", "CHEM 109"])],
+});
+
+const MATH_1400 = examRow("MATH-1400", ["001", "002", "003", "004", "005", "601"], {
+  "001": [sitting("2026-12-14", 12, 14, ["FAGN AUD"])],
+  "002": [sitting("2026-12-14", 12, 14, ["CHEM 102", "MEYH B1"])],
+  "003": [sitting("2026-12-14", 12, 14, ["CHEM 102", "MEYH B1"])],
+  "004": [sitting("2026-12-14", 12, 14, ["JMHH F85", "JMHH F95"])],
+  "005": [sitting("2026-12-14", 12, 14, ["DRLB A1"])],
+  "601": [sitting("2026-12-14", 18, 20, ["DRLB 3C6"])],
+});
+
+const ECON_0100 = examRow("ECON-0100", ["001", "002", "003", "601"], {
+  "001": [],
+  "002": [],
+  "003": [],
+  "601": [sitting("2026-12-14", 18, 20, ["MCNB 150"])],
+});
+
+Deno.test("finalExamSentence: the student's own listed section, two rooms joined with 'or'", () => {
+  assert.equal(
+    finalExamSentence(CIS_2400, new Set<string>(["001", "201"])),
+    "Final exam (Path@Penn, read Nov 28): the student's section 001: Thu Dec 10, 9:00–11:00 AM in CHEM 102 or CHEM 109.",
+  );
+});
+
+Deno.test("finalExamSentence: with no own section, sections sharing a day and time are one sitting with the rooms grouped under it; times are never merged", () => {
+  assert.equal(
+    finalExamSentence(MATH_1400, new Set<string>()),
+    "Final exam (Path@Penn, read Nov 28): "
+      + "lecture sections 001, 002, 003, 004, 005: Mon Dec 14, 12:00–2:00 PM, with the room set by section "
+      + "(001: FAGN AUD; 002, 003: CHEM 102 or MEYH B1; 004: JMHH F85 or JMHH F95; 005: DRLB A1); "
+      + "lecture section 601: Mon Dec 14, 6:00–8:00 PM in DRLB 3C6.",
+  );
+});
+
+const NOTHING_LISTED = examRow("ECON-0100", ["001", "002"], { "001": [], "002": [] });
+
+Deno.test("finalExamSentence: when the student's lecture lists none but another section lists a sitting, it says so and names that sitting", () => {
+  assert.equal(
+    finalExamSentence(ECON_0100, new Set<string>(["001"])),
+    "Final exam (Path@Penn, read Nov 28): nothing is listed for the student's lecture section 001, "
+      + "but other sections list exams: lecture section 601: Mon Dec 14, 6:00–8:00 PM in MCNB 150.",
+  );
+});
+
+Deno.test("finalExamSentence: 'no final on the Registrar's schedule' only when no section of the course lists anything", () => {
+  assert.equal(
+    finalExamSentence(NOTHING_LISTED, new Set<string>(["001"])),
+    "Final exam (Path@Penn, read Nov 28): no final is on the Registrar's schedule for the student's lecture section 001.",
+  );
+  assert.equal(
+    finalExamSentence(NOTHING_LISTED, new Set<string>()),
+    "Final exam (Path@Penn, read Nov 28): no final is on the Registrar's schedule for sections 001, 002.",
+  );
+  for (const own of [["001"], [], ["601"], ["002", "601"]]) {
+    const text = finalExamSentence(ECON_0100, new Set<string>(own))!;
+    assert.ok(!text.includes("no final"), text);
+  }
+});
+
+Deno.test("finalExamSentence: without an own section, the sections listing none follow the sittings as 'nothing is listed'", () => {
+  assert.equal(
+    finalExamSentence(ECON_0100, new Set<string>()),
+    "Final exam (Path@Penn, read Nov 28): lecture section 601: Mon Dec 14, 6:00–8:00 PM in MCNB 150; "
+      + "nothing is listed on the Registrar's schedule for lecture sections 001, 002, 003.",
+  );
+});
+
+Deno.test("finalExamSentence: an own section with a sitting and one with none are both said", () => {
+  assert.equal(
+    finalExamSentence(ECON_0100, new Set<string>(["002", "601"])),
+    "Final exam (Path@Penn, read Nov 28): the student's section 601: Mon Dec 14, 6:00–8:00 PM in MCNB 150; "
+      + "nothing is listed on the Registrar's schedule for the student's lecture section 002.",
+  );
+});
+
+Deno.test("finalExamSentence: an own section the read does not hold falls through to the whole list", () => {
+  const text = finalExamSentence(CIS_2400, new Set(["201"]))!;
+  assert.ok(text.includes("section 001: Thu Dec 10"), text);
+});
+
+Deno.test("finalExamSentence: byte-stable whatever order the sections were stored in, and undefined when never read", () => {
+  const reversed: CatalogCourseRow = {
+    ...MATH_1400,
+    finalExams: {
+      readAt: READ_AT,
+      bySection: Object.fromEntries(Object.entries(MATH_1400.finalExams!.bySection).reverse()),
+    },
+  };
+  assert.equal(finalExamSentence(reversed, new Set()), finalExamSentence(MATH_1400, new Set<string>()));
+  assert.equal(finalExamSentence({ ...MATH_1400, finalExams: undefined }, new Set()), undefined);
+});
+
+Deno.test("finalExamSentence: at most six sittings, then 'and N more sittings'", () => {
+  const bySection: FinalExamsRead["bySection"] = {};
+  for (let i = 1; i <= 8; i += 1) {
+    bySection[String(i).padStart(3, "0")] = [sitting(`2026-12-${String(10 + i).padStart(2, "0")}`, 12, 14, [`ROOM ${i}`])];
+  }
+  const text = finalExamSentence(examRow("ABCD-1000", Object.keys(bySection), bySection), new Set<string>())!;
+  assert.ok(text.includes("section 006:"), text);
+  assert.ok(!text.includes("section 007:"), text);
+  assert.ok(text.includes("and 2 more sittings"), text);
+});
+
+Deno.test("finalExamSentence: room groups under one sitting are capped at eight and section lists at six, each cut marked", () => {
+  const bySection: FinalExamsRead["bySection"] = {};
+  for (let i = 1; i <= 10; i += 1) {
+    bySection[String(i).padStart(3, "0")] = [sitting("2026-12-14", 12, 14, [`ROOM ${i}`])];
+  }
+  const text = finalExamSentence(examRow("ABCD-1000", Object.keys(bySection), bySection), new Set<string>())!;
+  assert.ok(text.startsWith("Final exam (Path@Penn, read Nov 28): lecture sections 001, 002, 003, 004, 005, 006, …: Mon Dec 14, 12:00–2:00 PM, with the room set by section ("), text);
+  assert.ok(text.includes("008: ROOM 8; …)"), text);
+  assert.ok(!text.includes("ROOM 9"), text);
+});
+
+Deno.test("structureBlock: the Final exam sentence appears only with finalExams: true", () => {
+  const without = structureBlock([CIS_2400]);
+  assert.ok(!without.includes("Final exam"), without);
+  const withOption = structureBlock([CIS_2400], { finalExams: true, ownSectionsByCatalogCode: { "CIS-2400": ["001"] } });
+  assert.ok(withOption.includes("Final exam (Path@Penn, read Nov 28): the student's section 001:"), withOption);
+  // A row that was never read adds nothing, with the option on.
+  assert.ok(!structureBlock([{ ...CIS_2400, finalExams: undefined }], { finalExams: true }).includes("Final exam"));
+  // Byte-stable.
+  assert.equal(structureBlock([MATH_1400], { finalExams: true }), structureBlock([MATH_1400], { finalExams: true }));
+});
+
+Deno.test("final exams survive the jsonb round trip, and their absence is not a legacy row", () => {
+  const stored = withFinalExams({ ...CIS_2400, finalExams: undefined }, CIS_2400.finalExams);
+  assert.deepEqual(stored.finalExams, CIS_2400.finalExams);
+  // What Postgres hands back: the components as plain json.
+  const dbRow: CatalogCourseDBRow = {
+    catalog_code: "CIS-2400",
+    semester: "2026C",
+    title: "Course",
+    description: "",
+    credits: 1,
+    prerequisites: "",
+    crosslistings: [],
+    grade_modes: [],
+    attributes: [],
+    components: JSON.parse(JSON.stringify(stored.components)),
+    source: "penn-labs",
+    fetched_at: "2026-09-07T00:00:00Z",
+    syllabus_url: null,
+  };
+  const row = dbRowToCatalogRow(dbRow);
+  assert.deepEqual(row.finalExams, CIS_2400.finalExams);
+  assert.equal(row.componentsLackMeetings, false);
+  assert.equal(row.componentsLackSectionDetails, false);
+
+  // A row written before any exam read: no key anywhere, still not legacy.
+  const plain = dbRowToCatalogRow({ ...dbRow, components: JSON.parse(JSON.stringify(CIS_2400.components)) });
+  assert.equal(plain.finalExams, undefined);
+  assert.equal(plain.componentsLackSectionDetails, false);
+
+  // Garbage in the stored key is dropped, not thrown on.
+  const garbage = dbRowToCatalogRow({
+    ...dbRow,
+    components: [{ ...JSON.parse(JSON.stringify(CIS_2400.components[0])), finalExams: { readAt: 7, bySection: "x" } }],
+  });
+  assert.equal(garbage.finalExams, undefined);
+});
+
+Deno.test("catalogEntryWire: finalExams is added only when read, one entry per sitting, listed-none apart", () => {
+  assert.equal(catalogEntryWire({ ...ECON_0100, finalExams: undefined }, "c1").finalExams, undefined);
+  const wire = catalogEntryWire(ECON_0100, "c1");
+  assert.deepEqual(wire.finalExams, {
+    readAt: READ_AT,
+    sections: [{ section: "601", day: "2026-12-14", startMinutes: 18 * 60, endMinutes: 20 * 60, rooms: ["MCNB 150"] }],
+    listedNone: ["001", "002", "003"],
+  });
+  // The existing wire fields are unchanged.
+  assert.equal(wire.courseID, "c1");
+  assert.equal(wire.catalogCode, "ECON-0100");
 });

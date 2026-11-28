@@ -1,0 +1,173 @@
+{
+ "89440": {
+  "code": "CIS 1600",
+  "section": "001",
+  "crn": "89440",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Wednesday, December 16, 2026: 3:00pm to 5:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 102</a></p>",
+  "srcdb": "202630"
+ },
+ "89442": {
+  "code": "CIS 1600",
+  "section": "002",
+  "crn": "89442",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Wednesday, December 16, 2026: 3:00pm to 5:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 102</a></p>",
+  "srcdb": "202630"
+ },
+ "89444": {
+  "code": "CIS 1600",
+  "section": "201",
+  "crn": "89444",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89446": {
+  "code": "CIS 1600",
+  "section": "202",
+  "crn": "89446",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89448": {
+  "code": "CIS 1600",
+  "section": "203",
+  "crn": "89448",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89450": {
+  "code": "CIS 1600",
+  "section": "204",
+  "crn": "89450",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89452": {
+  "code": "CIS 1600",
+  "section": "205",
+  "crn": "89452",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89454": {
+  "code": "CIS 1600",
+  "section": "206",
+  "crn": "89454",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89456": {
+  "code": "CIS 1600",
+  "section": "207",
+  "crn": "89456",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89458": {
+  "code": "CIS 1600",
+  "section": "208",
+  "crn": "89458",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89460": {
+  "code": "CIS 1600",
+  "section": "209",
+  "crn": "89460",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89462": {
+  "code": "CIS 1600",
+  "section": "210",
+  "crn": "89462",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89464": {
+  "code": "CIS 1600",
+  "section": "211",
+  "crn": "89464",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89466": {
+  "code": "CIS 1600",
+  "section": "212",
+  "crn": "89466",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89468": {
+  "code": "CIS 1600",
+  "section": "213",
+  "crn": "89468",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89470": {
+  "code": "CIS 1600",
+  "section": "214",
+  "crn": "89470",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89472": {
+  "code": "CIS 1600",
+  "section": "215",
+  "crn": "89472",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89474": {
+  "code": "CIS 1600",
+  "section": "216",
+  "crn": "89474",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89476": {
+  "code": "CIS 1600",
+  "section": "217",
+  "crn": "89476",
+  "title": "Mathematical Foundations of Computer Science",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ }
+}

@@ -612,7 +612,7 @@ struct SyllabusExamDashboardTests {
         }
     }
 
-    @Test("an all-day exam stays on the dashboard all of its day and is put away when the day is over; a timed one when its time passes")
+    @Test("an all-day exam stays on the dashboard all of its day and is put away when the day is over; a timed one three hours after its start (it was at its start until 2026-11-28)")
     func allDayLapsesAtTheEndOfItsDay() async throws {
         let course = "SYLDASH 9632"
         try await withState(
@@ -620,7 +620,10 @@ struct SyllabusExamDashboardTests {
             documents: [syllabus(course, id: "9632", text: "Midterm 1: Oct 18\nMidterm 2: Oct 18, 9 am")]
         ) { state, _ in
             await fileExams(state)
-            // Noon on the day: the morning exam is over, the all-day one is not.
+            // Noon on the day: the 9 am exam is exactly three hours in, still
+            // listed; a minute later it is over and the all-day one is not.
+            #expect(Set(titles(state, course)) == ["Midterm 1", "Midterm 2"])
+            state.rebuildDashboardItemsForTesting(now: Self.date(10, 18, 12, 1))
             #expect(titles(state, course) == ["Midterm 1"])
             #expect(prev(state, course).isEmpty)
 

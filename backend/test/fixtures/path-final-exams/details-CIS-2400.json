@@ -1,0 +1,92 @@
+{
+ "61720": {
+  "code": "CIS 2400",
+  "section": "001",
+  "crn": "61720",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Thursday, December 10, 2026: 9:00am to 11:00am in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 102</a></p><p>Thursday, December 10, 2026: 9:00am to 11:00am in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 109</a></p>",
+  "srcdb": "202630"
+ },
+ "89826": {
+  "code": "CIS 2400",
+  "section": "201",
+  "crn": "89826",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89827": {
+  "code": "CIS 2400",
+  "section": "202",
+  "crn": "89827",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89828": {
+  "code": "CIS 2400",
+  "section": "203",
+  "crn": "89828",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89829": {
+  "code": "CIS 2400",
+  "section": "204",
+  "crn": "89829",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89830": {
+  "code": "CIS 2400",
+  "section": "205",
+  "crn": "89830",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89831": {
+  "code": "CIS 2400",
+  "section": "206",
+  "crn": "89831",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89832": {
+  "code": "CIS 2400",
+  "section": "207",
+  "crn": "89832",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89833": {
+  "code": "CIS 2400",
+  "section": "208",
+  "crn": "89833",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "90107": {
+  "code": "CIS 2400",
+  "section": "209",
+  "crn": "90107",
+  "title": "Introduction to Computer Systems",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ }
+}

@@ -2355,6 +2355,8 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
+**On `finals/registrar-exams` (2026-11-28, the Registrar finals): 4563 tests / 482 suites, all green, `swift test --no-parallel` on Olisa's Mac** (+27 / +3 over `v13`'s 4536 / 479: `RegistrarFinalsTests`, `TimedFinalExamVisibilityTests`, `FinalsAskTests`; `SyllabusExamDashboardTests.allDayLapsesAtTheEndOfItsDay` re-pinned on purpose, a timed exam now stays three hours). Deno is on the runner (no Deno on this Mac).
+
 **Current on `v13` (2026-11-24, `a9384e4`): 4536 tests / 479 suites, all green,
 no known issue, `swift test --no-parallel` on the GitHub macOS runner
 (manual run 45299804944, 116 s), with the unsigned iOS `xcodebuild`, Deno and
@@ -4006,7 +4008,31 @@ client problem. The pieces, all exercised by tests:
   v11**; the rows flip to `2026C` on each install's next manifest call. The system instructions say the
   block never holds an exam room: those come from announcements and Ed
   posts, which the phone's search has to find. Nothing new leaves the
-  phone; the section number was already sent.
+  phone; the section number was already sent. (Superseded for finals on
+  `finals/registrar-exams`, next bullet.)
+- **Final exams from the Registrar** (2026-11-28, `finals/registrar-exams`;
+  written, **not deployed, never on a phone**; research and sources in
+  `docs/FINALS_RESEARCH_2026-11-28.md`). Penn's only official per-section
+  schedule is Path@Penn's section details, and its public search API (no
+  PennKey) carries it: `POST courses.upenn.edu/api/?page=fose&route=details`
+  answers `exam_time` as HTML, one paragraph per room. `sync` reads it in
+  the background after the manifest reply (`EdgeRuntime.waitUntil`), at most
+  4 courses a call, every 12 hours in exam season, every exact-code section
+  up to 48 (`_shared/finalExams.ts`), and keeps it per section inside
+  `catalog_courses.components` jsonb (no migration). `ask`'s COURSE STRUCTURE
+  gains one "Final exam (Path@Penn, read Nov 28): …" sentence per course,
+  the student's section first, and the prompt replaces "never holds exam
+  rooms" with the finals rules (`_shared/pennCalendar.ts`, Fall 2026 only:
+  finals Dec 10-17, reading days Dec 8-9, postponed Jan 21-27; more than
+  two finals in a calendar day may postpone the middle one). The manifest's
+  catalog entry carries `finalExams` to the phone, which files it under the
+  syllabus final's own id (`syllabus-{course}-final`), shows "from
+  registrar" and the room on the opened card, and keeps a timed found exam
+  until its end (`RegistrarFinals.swift`). Two facts from the real data that
+  shaped it: an empty lecture is "not on the Registrar's schedule", never
+  "no final" (ACCT 1010 lists none); and some courses hold the final through
+  their recitations, each in its own room (ECON 0100: lectures empty, every
+  recitation Fri Dec 11 12-2), so recitations are read too.
 
 ### Facts and structured sources (2026-11-04, `v10`; backend live 2026-11-05, redeployed 2026-11-06 as `sync` v22 / `extract-facts` v6 with `finish_fact_extraction` applied)
 
@@ -5647,6 +5673,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `finals/registrar-exams` | **2026-11-28, off `v13` `1c5c4f6`, pushed, no PR.** Final exam times from Path@Penn's public schedule for the tree and as exam cards (Architecture → "Final exams from the Registrar"; `docs/FINALS_RESEARCH_2026-11-28.md`). Swift 4563 / 482 green on Olisa's Mac; Deno on the runner. The server half ships with a `sync` and `ask` deploy at Olisa's go; the phone half needs a release. |
 | `v13` | **The line after 3.5.0 (21), from 2026-11-24.** Cut from `v11` `141ac20` (the 3.5.0 (21) archive commit `0615d3a` plus two docs commits). Carries the McGraw Hill reader's groundwork ported from `feature/mcgraw-hill-reader` (no Sweeper exemption: the buzz-only rule covers Connect), the Chrome extension's 0.1.3 and 0.1.4 fixes and the harness from `v8` (`v8`'s four commits not in `v11`), and the five deferred 3.5.0 test-pass findings fixed (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` → Closed on `v13`). Green on the runner 4536 / 479 at `a9384e4`, iOS build green, never on a phone. Not stamped: the version is chosen at release. Olisa works it from his own Mac. |
 | `feature/mcgraw-hill-reader` | 2026-11-02, off `v8`, draft PR #20 into `v8`; superseded by `v13`, which carries its code. Do not merge it. |
 | `claude/sweeper-build-0a4dd0` | **2026-11-18, off `claude/ambassador-header` `65d3558` with `claude/server-sweeper-3dea9b` merged in, local, not pushed; fast-forwarded into `claude/ambassador-header` the same day at Marco's word (equal to it at `b1a6aa8`).** The Sweeper accuracy work for 3.5.0, both releases of `docs/SWEEPER_ACCURACY_PLAN_2026-11-16.md` in the order of `docs/SWEEPER_BUILD_PLAN_2026-11-18.md`: the pure rules (`0233970`), cancel at observation and the last-hour poll (`ac4c6d1`), the `sweeper-wake` backend (`0916393`, hardened after review in `d612ed5`), the phone's registration and push wake (`2b846bc`). 4254/421 Swift, Deno 942, both iOS builds green; nothing deployed, nothing on a phone, no `aps-environment` entitlement until Olisa enables Push Notifications on the App ID. Merges into the release line at Marco's word. |
@@ -5702,6 +5729,7 @@ none is a ship line.
 
 ## Known gaps
 
+- **Final exams from the Registrar are not deployed and not on a phone** (2026-11-28, `finals/registrar-exams`). Unproven: that Supabase's Edge runtime can reach `courses.upenn.edu` (the Mac and a GitHub runner can; Cloudflare fronts it; if it cannot, the fallback is a scheduled GitHub job writing the same jsonb, not built); the live answers to the test script in `docs/FINALS_RESEARCH_2026-11-28.md` §4. Known limits: a student's recitation is not known to the server, so a recitation-held final (ECON 0100) is listed with every room; the phone's widget fallback still hides a timed exam at its start; a lecture site and a lab site of one course may each file a final row on the same day (not checked); only Fall 2026's calendar is in `pennCalendar.ts`; Weingarten (accommodated) exams and the postponed-exam PDF are not read.
 - **Nothing about McGraw Hill has been seen** (2026-11-24, `v13`). The
   host list in `McGrawHillTool` (`mheducation.com`, `aleks.com`,
   `mcgraw-hill.com`, `mhcampus.com`) is the research's guess, no reader

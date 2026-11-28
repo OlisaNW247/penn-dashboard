@@ -260,10 +260,71 @@ Deno.test("SYSTEM_INSTRUCTIONS tells the model to use earlier turns and to admit
   assert.ok(SYSTEM_INSTRUCTIONS.includes("say the conversation starts fresh rather than guessing"));
 });
 
-Deno.test("SYSTEM_INSTRUCTIONS explains the Sections sentence, including that exam rooms are not in it", () => {
+Deno.test("SYSTEM_INSTRUCTIONS explains the Sections sentence, including that the weekly room is never the exam room", () => {
+  // Golden changed on purpose (2026-11-28): the sentence "The block never
+  // holds exam rooms or one-off room changes" was true until the Path@Penn
+  // final exam times arrived; it now says the weekly room is not the exam
+  // room, and one-off room changes still come only from excerpts.
   assert.ok(SYSTEM_INSTRUCTIONS.includes('"Sections:" sentence'));
-  assert.ok(SYSTEM_INSTRUCTIONS.includes("exam rooms or one-off room changes"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("The weekly room is never the exam room"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("One-off room changes for ordinary classes come only from the retrieved excerpts"));
+  assert.ok(!SYSTEM_INSTRUCTIONS.includes("exam rooms or one-off room changes"));
   assert.ok(SYSTEM_INSTRUCTIONS.includes("(the student's section)"));
+});
+
+Deno.test("SYSTEM_INSTRUCTIONS explains the Final exam sentence: its source and date, newer posts, split rooms, and that no listing is not no final", () => {
+  assert.ok(SYSTEM_INSTRUCTIONS.includes('A "Final exam" sentence'));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("Path@Penn"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("names the date it was read"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("newer than that read date"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("mention the Registrar's listing"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("who goes where"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("never means there is no final"));
+  assert.ok(SYSTEM_INSTRUCTIONS.includes("say the time is not known rather than guessing"));
+});
+
+const EXAM_CATALOG_ROW: CatalogCourseRow = {
+  ...PHYS_CATALOG_ROW,
+  components: [{
+    activity: "LEC",
+    label: "Lecture",
+    sectionCount: 1,
+    credits: 1.5,
+    sectionIDs: ["PHYS-0151-401"],
+    meetings: [],
+    instructorsBySection: {},
+  }],
+  finalExams: {
+    readAt: "2026-11-28T15:00:00.000Z",
+    bySection: { "401": [{ day: "2026-12-10", startMinutes: 540, endMinutes: 660, rooms: ["CHEM 102", "CHEM 109"] }] },
+  },
+};
+
+Deno.test("buildMessages puts the Final exam sentence and the finals rules inside COURSE STRUCTURE", () => {
+  const messages = buildMessages({ ...BASE_INPUT, catalog: [EXAM_CATALOG_ROW], ownSectionsByCatalogCode: { "PHYS-0151": ["401"] } });
+  const structure = messages[2].content;
+  assert.ok(structure.startsWith("COURSE STRUCTURE (from the Penn registrar via Penn Labs):\n"));
+  assert.ok(
+    structure.includes("Final exam (Path@Penn, read Nov 28): the student's section 401: Thu Dec 10, 9:00–11:00 AM in CHEM 102 or CHEM 109."),
+    structure,
+  );
+  assert.ok(structure.includes("FINAL EXAM RULES"), structure);
+  assert.ok(structure.includes("more than two final examinations in one calendar day"), structure);
+  assert.ok(structure.includes("January 21 through 27, 2027"), structure);
+  // Still one system message for the block, and still byte-stable.
+  assert.equal(buildMessages({ ...BASE_INPUT, catalog: [EXAM_CATALOG_ROW] })[2].content, buildMessages({ ...BASE_INPUT, catalog: [EXAM_CATALOG_ROW] })[2].content);
+});
+
+Deno.test("buildMessages: a semester with no calendar entry keeps the finals rules and omits the dates", () => {
+  const messages = buildMessages({ ...BASE_INPUT, catalog: [{ ...EXAM_CATALOG_ROW, semester: "2031A" }] });
+  const structure = messages[2].content;
+  assert.ok(structure.includes("more than two final examinations in one calendar day"));
+  assert.ok(!structure.includes("January 21"));
+});
+
+Deno.test("buildMessages: a course never read has no Final exam sentence", () => {
+  const structure = buildMessages({ ...BASE_INPUT, catalog: [PHYS_CATALOG_ROW] })[2].content;
+  assert.ok(!structure.includes("Final exam ("));
 });
 
 Deno.test("COURSE PROFILES render as Markdown: heading per course, bullets, arrays joined, nesting capped", () => {
