@@ -1072,7 +1072,8 @@ Keep this current. It is the fastest way for a new session to know what exists.
   - **Penn Course Review ratings** (2026-11-28, Olisa's call, overriding
     the research's advice to ask Penn Labs first; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`,
     the login and API from source in `docs/research/pcr-signin-spec.md`;
-    green on the runner, **not deployed, never on a phone**). `PCRPortal`
+    green on the runner, **live on the server since 2026-11-29 (`course-reviews`
+    v1), never on a phone**). `PCRPortal`
     signs in to penncoursereview.com in a hidden web view on the Canvas
     login store (Penn Labs' own OAuth through platform.pennlabs.org to the
     PennKey IdP; every hop top level), typing the saved PennKey only under
@@ -6739,11 +6740,13 @@ none is a ship line.
   the two-failure ceiling unless an ask joins it and the sheet finishes it.
   Not checked: VoiceOver in the sheet, the keyboard over Penn's form, and
   what a rotated or split-screen iPad does.
-- **Penn Course Review is compiled and has never run** (2026-11-28). The
-  function and migration are not deployed (`node
-  backend/scripts/deploy-function.mjs course-reviews` after applying
-  `20261128090000_course_reviews.sql`, at Olisa's go), so until then every
-  `get` fails and nothing shows. Unknown until a phone runs it (the spec's
+- **Penn Course Review is live on the server and has never run on a phone**
+  (2026-11-28 built; **deployed 2026-11-29 at Olisa's "deploy"**: migration
+  `20261128090000_course_reviews.sql` applied through the Management API's
+  `database/query` (both tables RLS on, no policies, anon cannot select, the
+  `bump_course_review_uploads` function present), then `course-reviews`
+  version 1 (`verify_jwt` on; `OPTIONS` 204, an unsigned POST 401;
+  `degree-advisor` 13, `ask` 25 and `sync` 32 unchanged). Unknown until a phone runs it (the spec's
   live list): whether Platform shows a consent page the first time (then
   every attempt ends "consent" and nothing loads: the fix is to show that
   page to the student once, not to click it), whether the IdP page is

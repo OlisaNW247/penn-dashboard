@@ -535,13 +535,12 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
-- **Penn Course Review in degree mode: built, not deployed** (2026-11-28,
+- **Penn Course Review in degree mode: built, live on the server since 2026-11-29** (2026-11-28,
   Olisa: "I want the use of the students penn key to sign in and retrieve
   this data. I also want this data saved in our database", which reverses
   the report's advice to ask Penn Labs first and keep ratings off the
   server; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`). Course-level only,
-  pooled with no student id, shown only to Penn installs. To finish: deploy
-  the migration and `course-reviews` at his go, then a phone run (Known
+  pooled with no student id, shown only to Penn installs. To finish: a phone run (Known
   gaps in CLAUDE.md lists what to watch). Later: the planner's tie-breaks
   and ask reading `course_reviews`; the "closed" seat tag. Never:
   named-instructor ratings, comments, grades.
