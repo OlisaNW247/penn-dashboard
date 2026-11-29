@@ -1,6 +1,6 @@
 # App Store listing — copy & metadata
 
-_Last updated: 2026-11-17. Draft for **3.5.0** (build 21): What's New, the
+_Last updated: 2026-11-28: **3.5.1** (build 22), What's New and the wall list below; 3.5.0 (21) is live since 2026-11-23. Before that, 2026-11-17: draft for **3.5.0** (build 21): What's New, the
 Sweeper paragraph, the Promotional text and the Description count are new
 (the CONNECT AN AI ASSISTANT paragraph of 2026-11-11 came out on 2026-11-17:
 the agent connection is switched off, `docs/V12_ISOLATION_2026-11-17.md`;
@@ -112,6 +112,38 @@ Smooth is an independent app and is not affiliated with or endorsed by
 Instructure (Canvas), Turnitin (Gradescope), Ed Discussion, or any university.
 
 _Description: 3,373 characters including line breaks, within the 4,000 limit (the 3.5.0 assistant paragraph came out on 2026-11-17 with the feature)._
+
+## What's New in 3.5.1 (release notes, ≤4000)
+
+Finals, from Penn's own exam schedule.
+
+• Your finals appear as exam cards with the date, time and room, read from
+  the Registrar's final exam schedule; when a class is split across rooms,
+  the card lists them
+• An exam card stays on the dashboard until the exam is over, not just
+  until it starts
+• Ask answers "when is my final?" and "where is my final?" from the same
+  schedule, and says so plainly when a class has no final listed there yet
+• A syllabus line like "Final Exam Date: Dec 15" now makes an exam card,
+  and all-day items no longer read as due at 11:59 pm
+• Fixes: a card swipe that could stay stuck, and smaller fixes for campus
+  ambassadors
+
+_What's New: about 620 characters. Drafted 2026-11-28 for 3.5.1 (22), built
+from `finals/registrar-exams` (`v13` plus the finals work). Nothing new
+leaves the phone: exam times are read on the server by course code from
+Path@Penn's public schedule (`docs/PRIVACY.md`), so the App Privacy answers
+and the review notes are unchanged from 3.5.0._
+
+### Update wall list for 3.5.1 (the manifest's `changes`)
+
+```json
+"changes": [
+  "finals from penn's exam schedule",
+  "exam cards show the room",
+  "ask knows when your finals are"
+]
+```
 
 ## What's New in 3.5.0 (release notes, ≤4000)
 
@@ -402,11 +434,11 @@ unless it is licensed: confirm the licence is in hand before uploading.)
 
 ## Build / version
 
-- Marketing version: **3.5.0** (draft; **3.4.1 (20)** is live since 2026-11-08;
-  3.4.0 (17) before it since 2026-10-28; before it 3.3.0 (16), 3.2.1 (15), 3.2.0 (14), 3.1.0 (13))
-- Build: **21** (must exceed every build App Store Connect has seen; 20 is
-  3.4.1's. **Before archiving, confirm in App Store Connect → TestFlight →
-  Builds that no build 21 exists**, and pick the next number if one does.)
+- Marketing version: **3.5.1** (draft; **3.5.0 (21)** is live since 2026-11-23;
+  3.4.1 (20) before it since 2026-11-08; 3.4.0 (17), 3.3.0 (16), 3.2.1 (15), 3.2.0 (14), 3.1.0 (13) before that)
+- Build: **22** (must exceed every build App Store Connect has seen; 21 is
+  3.5.0's. **Before archiving, confirm in App Store Connect → TestFlight →
+  Builds that no build 22 exists**, and pick the next number if one does.)
 - The widget target's `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` must match
   the app's or validation fails. Both are stamped from `project.yml` and are
   3.4.1 / 20 in `project.yml` and the committed project until the 3.5.0 stamp.
