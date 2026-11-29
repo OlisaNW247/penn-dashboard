@@ -42,7 +42,7 @@ struct DegreeRoadView: View {
             headline(road)
             whatIfBanner
             bars
-            roadList(road)
+            roadList(road, workLines: state.courseReviewWorkLinesByTerm)
         }
     }
 
@@ -326,10 +326,10 @@ struct DegreeRoadView: View {
         return out
     }
 
-    private func roadList(_ road: DegreeRoad) -> some View {
+    private func roadList(_ road: DegreeRoad, workLines: [String: String]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(road.stops) { stop in
-                stopRow(stop)
+                stopRow(stop, workLines: workLines)
                 // "ask your advisor" is the advisor row itself, already grape
                 // and tappable; a callout under it only repeated the words.
                 if road.nextStepStopID == stop.id, let step = road.nextStep, step != .askAdvisor {
@@ -353,7 +353,7 @@ struct DegreeRoadView: View {
     }
 
     @ViewBuilder
-    private func stopRow(_ stop: DegreeRoadStop) -> some View {
+    private func stopRow(_ stop: DegreeRoadStop, workLines: [String: String]) -> some View {
         switch stop.kind {
         case .done(let termCodes, let classes):
             VStack(alignment: .leading, spacing: 0) {
@@ -406,7 +406,8 @@ struct DegreeRoadView: View {
         case .term(let termCode, let termState, let classes, let credits, let overLimit, let isFinish):
             row(dot: isFinish ? .finish : look(for: termState)) {
                 termContent(termCode: termCode, termState: termState, classes: classes,
-                            credits: credits, overLimit: overLimit, isFinish: isFinish)
+                            credits: credits, overLimit: overLimit, isFinish: isFinish,
+                            workLine: workLines[termCode])
             }
         case .advisor(let open, _):
             row(dot: .advisor) {
@@ -442,11 +443,15 @@ struct DegreeRoadView: View {
     }
 
     private func termContent(termCode: String, termState: DegreeRoadTermState, classes: Int,
-                             credits: Double, overLimit: Bool, isFinish: Bool) -> some View {
+                             credits: Double, overLimit: Bool, isFinish: Bool,
+                             workLine: String? = nil) -> some View {
         let word = isFinish ? "finish" : DegreeRoad.stateWord(termState)
         let title = "\(DegreePlanMath.termLabel(termCode)) · \(word)"
         let showCredits = termState != .now && credits > 0
         let creditsText = "\(DegreePlanSummary.creditsText(credits)) cu"
+        var spoken = "\(title), \(DegreeRoad.classesText(classes))"
+        if showCredits { spoken += ", \(creditsText)" }
+        if let workLine { spoken += ", \(workLine)" }
         return Button { openSemester(termCode) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
@@ -463,13 +468,20 @@ struct DegreeRoadView: View {
                             .font(.lhfMono(11, weight: overLimit ? .semibold : .regular))
                             .foregroundStyle(overLimit ? Color.smoothTomatoInk : Color.smoothMuted)
                     }
+                    // Penn Course Review's work figures added up for the term:
+                    // this app's own sum, so it carries the "≈". Muted, never
+                    // coloured by its size.
+                    if let workLine {
+                        Text(workLine)
+                            .font(.lhfMono(11))
+                            .foregroundStyle(Color.smoothMuted)
+                    }
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            "\(title), \(DegreeRoad.classesText(classes))" + (showCredits ? ", \(creditsText)" : ""))
+        .accessibilityLabel(spoken)
         .accessibilityValue(showCredits && overLimit ? "over the limit" : "")
         .accessibilityHint("opens the semester")
     }

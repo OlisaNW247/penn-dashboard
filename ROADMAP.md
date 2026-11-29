@@ -542,6 +542,9 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   life"), then merge into `degree-progress`. Still open from
   `docs/selaron-entry/README.md`: the Portuguese credit (needs a native
   reader), and whether a pull past the end of the list is wanted.
+- **Merged 2026-11-28:** the stairs, the conversation page and Penn Course
+  Review are one tree on `degree-progress` (on Olisa's phone, not yet looked
+  at). The two entries below are what is left of each.
 - **Degree mode as a conversation** (2026-11-28, built on
   `design/selaron-entry`, on Olisa's phone, not yet looked at). Next: his
   read on the phone (step tap targets at 12 steps, the composer over the
@@ -549,6 +552,15 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   once), whether accept-first plan cards should replace keep/undo, and the
   registration windows checked against Penn's real dates. Then merge into
   `degree-progress`.
+- **Penn Course Review in degree mode: built, live on the server since 2026-11-29** (2026-11-28,
+  Olisa: "I want the use of the students penn key to sign in and retrieve
+  this data. I also want this data saved in our database", which reverses
+  the report's advice to ask Penn Labs first and keep ratings off the
+  server; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`). Course-level only,
+  pooled with no student id, shown only to Penn installs. To finish: a phone run (Known
+  gaps in CLAUDE.md lists what to watch). Later: the planner's tie-breaks
+  and ask reading `course_reviews`; the "closed" seat tag. Never:
+  named-instructor ratings, comments, grades.
 
 - **3.5.0 test pass leftovers** (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` →
   Decisions, 2026-11-22). Deferred from the release night, none blocking:

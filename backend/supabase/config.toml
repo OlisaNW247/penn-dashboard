@@ -58,3 +58,9 @@ verify_jwt = true
 # same as `verify_jwt: false` (`PUBLIC_SLUGS`).
 [functions.sweeper-wake]
 verify_jwt = false
+
+# Course reviews (docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md): a phone function
+# like `sync`, so the gateway checks the student's JWT and `requireUser`
+# resolves the caller in code.
+[functions.course-reviews]
+verify_jwt = true

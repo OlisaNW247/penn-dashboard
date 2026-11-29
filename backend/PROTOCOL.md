@@ -2064,6 +2064,53 @@ row also cascades from `auth.users`).
   `docs/V11_TEST_BACKEND_2026-11-11.md`). Redeploying `delete-account`
   (`deploy-agent.mjs` now includes it) makes this paragraph true.
 
+## Course reviews (`course-reviews`)
+
+Penn Course Review's course-level numbers, read by a student's own phone
+(signed in to Penn Course Review with their PennKey) and pooled so every Penn
+install shares one copy (`docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`). Phone
+function: `verify_jwt = true`, `requireUser`, and `x-smooth-version` required
+(426 otherwise). POST only, plus OPTIONS. Body limit 256 KB.
+
+**`{ "action": "get", "codes": ["CIS-1200", ...] }`** (at most 150 codes;
+codes are normalized, so "CIS 1200" and "cis1200" work, and an invalid code is
+ignored). Answers `{ "reviews": [...], "wanted": [...] }`. `reviews` holds
+every stored row whose `code` or `aliases` matches a requested code, in
+camelCase: `code`, `aliases`, `missing`, `name`, `latestSemester`,
+`numSemesters`, `numSections`, `numSectionsRecent`, `average`, `recent`,
+`registration`, `plots`, `fetchedAt`. `wanted` is the requested codes with no
+row, or a row (a tombstone included) fetched more than 45 days ago, in request
+order, at most 15; it is what the phone should fetch from Penn Course Review
+next.
+
+**`{ "action": "put", "reviews": [...] }`** (at most 15). Each item is
+`{ code, requested, name?, aliases?, latestSemester?, numSemesters?,
+numSections?, numSectionsRecent?, average?, recent?, registration?, plots?,
+missing? }`. `code` is the canonical code from Penn Course Review's answer;
+`requested` (the code the phone asked for) and `aliases` are stored as aliases.
+Answers `{ "stored": n, "rejected": [{ "code", "reason" }] }`; reasons are
+`not_an_object`, `bad_code` and `has_data`. A row is upserted by canonical
+code: aliases are merged, `uploads` goes up by one and `fetched_at` is now.
+`missing: true` stores a tombstone (no ratings), so nobody asks for that code
+again for 45 days; a tombstone never replaces a row that has data (`has_data`).
+
+**Limits.** 300 reviews per user per UTC day (`course_review_uploads`, a count
+and a day, never a course); past it the answer is 429 `rate_limited`. 400 for a
+body that is not a JSON object, an unknown action, a non-array `codes` or
+`reviews`, or more than 150 / 15 items.
+
+**What is stored.** Only allowlisted keys, whatever the phone sends. `average`
+and `recent`: `courseQuality`, `instructorQuality`, `difficulty`,
+`workRequired`, `amountLearned`, each finite 0..4. `registration`:
+`finalEnrollment` 0..2000, `percentOpen` 0..1, `numOpenings` 0..1000,
+`filledInAdvReg` 0..1, `semesterCount` 0..200. `plots`: `percentOpen` and
+`demand`, arrays of at most 120 finite `[x, y]` pairs. `name` is cut at 200
+characters; `latestSemester` must look like `2025C`. Anything else is dropped,
+an `instructors` key above all: no instructor name, id or per-instructor
+score, no comment, no description. **`course_reviews` has no user id column**;
+the table is service-role only (RLS on, no policy). The function logs counts
+only.
+
 ## The Sweeper wake (`sweeper-wake`)
 
 A phone cannot be relied on to wake itself a few minutes before a Sweeper

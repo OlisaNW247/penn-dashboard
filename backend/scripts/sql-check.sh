@@ -31,6 +31,8 @@ P -f /m/20261110090000_agent_uploads.sql >/dev/null 2>&1 || { echo "FAIL: agent_
 echo "agent_uploads migration: idempotent"
 P -f /m/20261118090000_sweeper_wake.sql >/dev/null 2>&1 || { echo "FAIL: sweeper_wake migration is not idempotent"; exit 1; }
 echo "sweeper_wake migration: idempotent"
+P -f /m/20261128090000_course_reviews.sql >/dev/null 2>&1 || { echo "FAIL: course_reviews migration is not idempotent"; exit 1; }
+echo "course_reviews migration: idempotent"
 P -f /t/rls.test.sql 2>&1 | tail -1 || exit 1
 P -f /t/claim_fact_extraction.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
 P -f /t/finish_fact_extraction.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
@@ -38,3 +40,4 @@ P -f /t/agent_connection.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
 P -f /t/agent_hardening.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
 P -f /t/agent_uploads.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
 P -f /t/sweeper_wake.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
+P -f /t/course_reviews.test.sql 2>&1 | grep -E "passed|ERROR" | tail -1

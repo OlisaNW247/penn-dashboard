@@ -1069,6 +1069,47 @@ Keep this current. It is the fastest way for a new session to know what exists.
   a `SmoothSegmentPicker`, **progress · what if · plan**, and the bullets
   after "The road" describe that layout and the parts that survive behind
   it.
+  - **The stairs, the conversation and Penn Course Review together**
+    (2026-11-28, merge of `degree-progress` `9b0114d` into
+    `design/selaron-entry`, at Olisa's "merge this new UI with the most up to
+    date functional aspects of the degree mode"; 4924/513 green, the
+    simulator build checked, on his phone). Where the ratings live now: the
+    conversation page reads them for the road's courses when it opens (the
+    same automatic run the old page made); the "≈ work N" lines are on the
+    road under "the whole plan"; the per-course lines and the "load penn
+    course review ratings" tap are in the semester and add sheets, opened
+    from there; and each AI plan card in the conversation lists the "≈ work"
+    of every semester the edit lands in (`DegreeConversationView.workLines`).
+    Ratings are not sent to the AI: the planner and ask reading
+    `course_reviews` is ROADMAP → Later, his earlier plan.
+  - **Penn Course Review ratings** (2026-11-28, Olisa's call, overriding
+    the research's advice to ask Penn Labs first; `docs/PCR_REVIEWS_BUILD_PLAN_2026-11-28.md`,
+    the login and API from source in `docs/research/pcr-signin-spec.md`;
+    green on the runner, **live on the server since 2026-11-29 (`course-reviews`
+    v1), never on a phone**). `PCRPortal`
+    signs in to penncoursereview.com in a hidden web view on the Canvas
+    login store (Penn Labs' own OAuth through platform.pennlabs.org to the
+    PennKey IdP; every hop top level), typing the saved PennKey only under
+    `PathPortal.mayFillCredential` and the shared budget, never tapping Duo
+    in an automatic attempt and never clicking anything on Platform. Signed
+    in is `/accounts/me/` answering 200, read by status only (the body is
+    the PennKey and name). `PCRScripts.courses` copies an allowlist of
+    course-level fields from `/api/review/course/{CODE}` and the
+    percent-open and demand plots; `instructors` never crosses. The phone
+    asks the `course-reviews` function which codes it holds (only codes not
+    cached fresh), reads up to 15 wanted ones, uploads them with a
+    tombstone per 404 (`course_reviews`, no user id; a per-user daily cap
+    of 300; data only fills missing or stale rows), and caches
+    `course-reviews.json`, cleared with the degree data. Shown: "≈ work N"
+    per semester on the road (the app's sum), a muted "pcr · work 2.7 ·
+    difficulty 3.1" per course in the semester sheet and the add sheet
+    (Penn Course Review's numbers, never in "+N%", never a sort). The
+    sheets read automatically; when that cannot sign in they show "load
+    penn course review ratings", the student's own tap. A failure after
+    the site was reached never stamps the shared PennKey failure clock
+    (`CourseReviewFreshness.credentialStanding`). Accepted risk, his word:
+    Penn Labs gates this data and storing it for other students is
+    redistribution they have not approved. `FeatureFlags.courseReviews`.
   - **The road** (2026-11-27, `4e65269`; Olisa chose it from the three
     directions in `reports/Degree mode design directions.md`: "Build the
     road with the finish that you recommend. Make all the decisions that you
@@ -1193,8 +1234,8 @@ Keep this current. It is the fastest way for a new session to know what exists.
     "⚑ spring 2028 ↑" (`lhfMono(13)`); it fades up late only under the
     celebration. The registration line moved off the foot (the briefing
     still has it). Checked in the iOS simulator against his screenshot before
-    it went to his phone. **Trap:** `scripts/build-to-phone.sh` installs onto
-    a booted simulator if one is running; `xcrun simctl shutdown all` first.
+    it went to his phone. (The script once installed onto a booted simulator;
+    `degree-progress`'s `e3ca745` made it never pick one.)
   - **The way in, proposed: the Selarón stairs** (2026-11-28, branch
     `design/selaron-entry`, design only, **no Swift changed**; Olisa: degree
     mode should "celebrate and champion the Escadaria Selarón" in how a
@@ -3435,9 +3476,19 @@ Plus 9 for the worker's collection run (throttle, back-offs, persistence
 on a stop, follow-up calls). `node --test` takes
 a quoted glob (`"test/*.test.js"`), not a directory, on node 22.
 
-**Current on `design/selaron-entry` (2026-11-28, the conversation page): 4888 tests / 508 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39 s), and the unsigned iOS Debug build succeeded.** Before it, the pure-yellow revision was 4848 / 503 and the ball 4853 / 504; the conversation page added `DegreeConversationTests` and `DegreeConversationWiringTests` and re-pointed seven existing degree tests from the old sheet and road to where those things now live (listed in that commit). +17 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests` (the revision rewrote the frame and tile tests for the new model and added four). One run during the revision had a single unidentified failure that did not recur in two full reruns.
+**Current on `degree-progress` and `design/selaron-entry` after the merge (2026-11-28): 4924 tests / 513 suites, all green, `swift test --no-parallel` on Olisa's Mac (39 s); the iOS simulator build succeeded and the degree page was looked at there.** 4888 + 34 (Penn Course Review) + 2 (the plan cards' work lines).
 
-**Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
+Before it, **Current on `design/selaron-entry` (2026-11-28, the conversation page): 4888 tests / 508 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39 s), and the unsigned iOS Debug build succeeded.** Before it, the pure-yellow revision was 4848 / 503 and the ball 4853 / 504; the conversation page added `DegreeConversationTests` and `DegreeConversationWiringTests` and re-pointed seven existing degree tests from the old sheet and road to where those things now live (listed in that commit). +17 tests and +2 suites over `degree-progress`'s 4831 / 501: `StairMomentPlanTests` and `StairFootWiringTests` (the revision rewrote the frame and tile tests for the new model and added four). One run during the revision had a single unidentified failure that did not recur in two full reruns.
+
+**Current on `degree-progress` (2026-11-28, Penn Course Review): 4865 tests /
+505 suites, all green, `swift test --no-parallel` on the GitHub macOS runner,
+with the unsigned iOS `xcodebuild`, Deno (1181) and the extension suite green
+in the same run (manual run 46186934739); the migration and its SQL test pass
+in Postgres 16 (`sql-check.sh`, Docker in the cloud container).** +34 tests
+and +4 suites over 4831 / 501: `CourseReviewTests` and
+`CourseReviewsWiringTests`. Not deployed, not on a phone.
+
+Before it, **Current on `degree-progress` (2026-11-27, the chat's moves): 4831 tests /
 501 suites, all green, `swift test --no-parallel` on the GitHub macOS runner
 in 99 s, with the unsigned iOS `xcodebuild`, Deno and the extension suite
 green in the same run (manual run 46047036103 at `003b9c7`).** +2 over the
@@ -6689,7 +6740,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
-| `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, pushed, no PR.** Design first, then built the same day at Olisa's word (option c, the foot of the stairs; What the app does → Degree). Merge into `degree-progress` only after he has tried it on his phone. The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed").  |
+| `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, pushed, no PR; `degree-progress` (Penn Course Review) merged into it the same day and the result fast-forwarded onto `degree-progress`.** Design first, then built the same day at Olisa's word (option c, the foot of the stairs; What the app does → Degree). Merge into `degree-progress` only after he has tried it on his phone. The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed").  |
 | `degree-progress` | **Where degree work continues (2026-11-12 onward).** Cut from `v12` `4aadc3c` at Olisa's ask: "keep v12 for the ambassador mode and work further on this in another branch". It differs from `v12` in one constant (`FeatureFlags.degreeProgress = true`), the "switched off" line removed from `docs/PRIVACY.md` and `docs/site/privacy.html`, its own name added to the `tests` workflow's push branches, and these notes. Everything else, ambassador mode included, was `v12`'s as of that commit. **On 2026-11-26 `v13` (`1c5c4f6`) was merged in** (`git merge origin/v13`: four files conflicted, `tests.yml`, `project.yml` and the two notes files; `AppState.swift` and `FeatureFlags.swift` merged without a marker and were read; the build number became 21), so it now carries the 3.5.0 (21) look and features with degree progress on. Later ambassador work lands on `v12` and has to be merged in here from time to time (`git merge origin/v12`; expect the flag, the privacy line and these notes to be the conflicts, and keep this branch's side of all three). Merging this branch back into the line switches degree progress on there, so do that only when Olisa says the feature is ready. Build it onto a phone with `git checkout degree-progress && git pull && bash scripts/build-to-phone.sh`. |
 | `v13` | **The line after 3.5.0 (21), from 2026-11-24.** Cut from `v11` `141ac20` (the 3.5.0 (21) archive commit `0615d3a` plus two docs commits). Carries the McGraw Hill reader's groundwork ported from `feature/mcgraw-hill-reader` (no Sweeper exemption: the buzz-only rule covers Connect), the Chrome extension's 0.1.3 and 0.1.4 fixes and the harness from `v8` (`v8`'s four commits not in `v11`), and the five deferred 3.5.0 test-pass findings fixed (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` → Closed on `v13`). Green on the runner 4536 / 479 at `a9384e4`, iOS build green, never on a phone. Not stamped: the version is chosen at release. Olisa works it from his own Mac. |
 | `feature/mcgraw-hill-reader` | 2026-11-02, off `v8`, draft PR #20 into `v8`; superseded by `v13`, which carries its code. Do not merge it. |
@@ -6820,6 +6871,20 @@ none is a ship line.
   the two-failure ceiling unless an ask joins it and the sheet finishes it.
   Not checked: VoiceOver in the sheet, the keyboard over Penn's form, and
   what a rotated or split-screen iPad does.
+- **Penn Course Review is live on the server and has never run on a phone**
+  (2026-11-28 built; **deployed 2026-11-29 at Olisa's "deploy"**: migration
+  `20261128090000_course_reviews.sql` applied through the Management API's
+  `database/query` (both tables RLS on, no policies, anon cannot select, the
+  `bump_course_review_uploads` function present), then `course-reviews`
+  version 1 (`verify_jwt` on; `OPTIONS` 204, an unsigned POST 401;
+  `degree-advisor` 13, `ask` 25 and `sync` 32 unchanged). Unknown until a phone runs it (the spec's
+  live list): whether Platform shows a consent page the first time (then
+  every attempt ends "consent" and nothing loads: the fix is to show that
+  page to the student once, not to click it), whether the IdP page is
+  `idp.` or `weblogin.`, whether the shared SSO session spares the PennKey,
+  and the real response shapes. Read `debugDegreeLogV1` for "pcr:" lines.
+  The "approve the duo push" status is not shown for a PCR sign-in.
+
 - **The degree sign-in rule of 2026-11-26 is compiled, reviewed and unseen
   on a phone.** To watch for: the status "tap to sign in to path@penn" on
   opening Degree (expected while Duo does not remember the phone); a tap

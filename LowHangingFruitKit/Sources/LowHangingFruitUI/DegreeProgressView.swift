@@ -260,6 +260,14 @@ struct DegreeProgressView: View {
     @State private var momentPosition: StairPosition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Reads and pools Penn Course Review's numbers for the road's courses.
+    private func refreshCourseReviewsForRoad() async {
+        guard state.courseReviewsAvailable else { return }
+        state.loadCourseReviewsIfNeeded()
+        await state.refreshCourseReviews(
+            catalogCodes: state.courseReviewCodesOnTheRoad(), userInitiated: false)
+    }
+
     private var hasAudit: Bool { state.degree.current != nil || !state.degreeAudits.isEmpty }
 
     /// "computer science, bse", or "2 degrees". Read from the record, never
@@ -294,6 +302,15 @@ struct DegreeProgressView: View {
             state.loadDegreePlanIfNeeded()
             Task { await state.refreshDegreeAudit(force: false) }
             startMomentIfAsked()
+        }
+        // Penn Course Review's numbers for the courses on the road, read when
+        // the conversation page opens so "the whole plan" and the semester
+        // sheet have them. Automatic: it types the PennKey only while Duo
+        // remembers the phone, at most every ten minutes, and says nothing if
+        // it cannot read.
+        .task { await refreshCourseReviewsForRoad() }
+        .onChange(of: state.degree.history) { _, _ in
+            Task { await refreshCourseReviewsForRoad() }
         }
         .overlay {
             if let variant = moment {

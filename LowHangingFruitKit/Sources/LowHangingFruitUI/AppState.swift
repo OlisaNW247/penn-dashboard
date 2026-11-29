@@ -592,7 +592,11 @@ final class AppState: ObservableObject {
     /// not Penn's, so it has a file and a loaded flag of its own; the scratch
     /// directory under the test runner is distinct from the audit's for the
     /// same reason as above.
-    @Published var degreePlan: DegreePlan = .empty
+    @Published var degreePlan: DegreePlan = .empty {
+        // The road's "≈ work" lines follow the plan; computed here, when it
+        // changes, never inside a view's body.
+        didSet { refreshCourseReviewWorkLines() }
+    }
     /// Set by the dashboard's foot of the stairs just before it pushes the
     /// degree screen, read once and cleared by that screen on appear. Memory
     /// only and not published: it is a one-shot hand-off, and Profile's row
@@ -612,6 +616,37 @@ final class AppState: ObservableObject {
     /// The student's own goal term (`degreeGoalTermV1`), published so the
     /// dashboard's foot redraws when the conversation moves the goal.
     @Published var degreeGoalTerm: String? = DegreeGoalStore.load(UserDefaults.lhf)
+    /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),
+    /// keyed by catalog code ("CIS 1200") through `CourseReviewIndex`. Public
+    /// numbers with no student in them, kept in a file of their own.
+    @Published var courseReviews: [String: CourseReview] = [:]
+    var courseReviewStore: CourseReviewStore = SharedDefaults.isTestRunner
+        ? CourseReviewStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("course-reviews-\(UUID().uuidString)", isDirectory: true))
+        : .default()
+    var courseReviewsLoaded = false
+    /// The reviews behind `courseReviews`, as stored.
+    var courseReviewList: [CourseReview] = []
+    /// The one run in flight, and when the last automatic one started.
+    var courseReviewsTask: Task<Void, Never>?
+    var courseReviewsAutomaticAt: Date?
+    /// Bumped by `clearCourseReviews()`: a run in flight drops its results when
+    /// the number it captured is no longer current.
+    var courseReviewsGeneration = 0
+    let pcrPortal = PCRPortal()
+    /// An automatic run could not sign in to Penn Course Review (it stopped at
+    /// Penn's form or was blocked): the two sheets then offer one tappable line
+    /// that is the student's own ask.
+    @Published var courseReviewsNeedSignIn = false
+    /// The road's "≈ work N" lines by term code, refreshed when the reviews or
+    /// the plan change.
+    @Published var courseReviewWorkLinesByTerm: [String: String] = [:]
+    /// Memory only: when the portal was last asked for each code (read, unknown
+    /// or answered with an error status); a code is not asked again for six hours.
+    var courseReviewTriedAt: [String: Date] = [:]
+    /// Memory only: the UTC day on which Smooth's server answered 429 to an
+    /// upload; no reading for the rest of that day.
+    var courseReviewStoppedDay: String?
     /// A message the chat should send as soon as it is open, set by the
     /// "ask your advisor" sheet's "update plan" when it is opened from the
     /// table. One prompt at most; the chat clears it where it takes it.

@@ -64,6 +64,13 @@ struct DegreeSemesterSheet: View {
                         plannedRow(course, others: others,
                                    gains: coverage[DegreePlanMath.normalizedCode(course.code)] ?? [])
                     }
+                    if state.courseReviewsAvailable, !state.courseReviews.isEmpty,
+                       !(column.taken.isEmpty && column.planned.isEmpty) {
+                        Text("ratings from penn course review")
+                            .font(.lhfSans(11))
+                            .foregroundStyle(Color.smoothMuted)
+                    }
+                    CourseReviewSignInLine(codes: { state.courseReviewCodes(forTerm: termCode) })
                     if column.kind == .future {
                         Button { addTarget = PlanSheetTarget(termCode: termCode) } label: {
                             Text("+ course")
@@ -78,6 +85,14 @@ struct DegreeSemesterSheet: View {
                 .padding(20)
             }
             .background(Color.smoothPaper.ignoresSafeArea())
+            // Opening a semester is not an ask to sign in: this read is
+            // automatic; the line above "+ course" is the student's own tap.
+            .task {
+                guard state.courseReviewsAvailable else { return }
+                state.loadCourseReviewsIfNeeded()
+                await state.refreshCourseReviews(
+                    catalogCodes: state.courseReviewCodes(forTerm: termCode), userInitiated: false)
+            }
             .navigationTitle("")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -130,17 +145,31 @@ struct DegreeSemesterSheet: View {
     }
 
     private func takenRow(_ course: TimelineCourse) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            codeText(course.code)
-            if let title = course.title, !title.isEmpty {
-                Text(title.lowercased())
-                    .font(.lhfSans(13))
-                    .foregroundStyle(Color.smoothMuted)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                codeText(course.code)
+                if let title = course.title, !title.isEmpty {
+                    Text(title.lowercased())
+                        .font(.lhfSans(13))
+                        .foregroundStyle(Color.smoothMuted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            reviewLine(course.code)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Penn Course Review's own figures for a course, one muted line, shown
+    /// as they are. No colour or word judges them.
+    @ViewBuilder
+    private func reviewLine(_ code: String) -> some View {
+        if let line = state.courseReviewLine(for: code) {
+            Text(line)
+                .font(.lhfMono(11))
+                .foregroundStyle(Color.smoothMuted)
+        }
     }
 
     private func plannedRow(_ course: PlannedCourse, others: [String], gains: [DegreeGain]) -> some View {
@@ -201,6 +230,7 @@ struct DegreeSemesterSheet: View {
                     .foregroundStyle(Color.smoothInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            reviewLine(course.code)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

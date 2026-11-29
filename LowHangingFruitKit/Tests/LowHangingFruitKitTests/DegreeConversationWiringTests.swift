@@ -220,3 +220,40 @@ struct DegreeConversationStateTests {
         #expect(after?.goalTermCode == "202730")
     }
 }
+
+/// Penn Course Review's work figures on the conversation's plan cards (the
+/// merge of 2026-11-28): one line per semester an edit lands in, keyed by
+/// label to the road's work lines, nothing when no rating is known.
+@Suite("Degree conversation page: course review work on plan cards")
+struct DegreeConversationWorkLineTests {
+    private func code(_ year: Int, _ season: Term.Season) -> String {
+        DegreePlanMath.termCode(of: Term(year: year, season: season))
+    }
+
+    @Test("one line per touched semester, a move counts where it lands, none without ratings")
+    func lines() {
+        let fall = code(2027, .fall), spring = code(2028, .spring)
+        let fallLabel = DegreePlanMath.termLabel(fall), springLabel = DegreePlanMath.termLabel(spring)
+        let byTerm = [fall: "≈ work 12", spring: "≈ work 9.5 · 2 of 3 rated"]
+        let changes = [
+            DegreeAdvisorChange(op: .add, code: "CIS 3200", termLabel: fallLabel, toTermLabel: nil),
+            DegreeAdvisorChange(op: .add, code: "STAT 4300", termLabel: fallLabel, toTermLabel: nil),
+            DegreeAdvisorChange(op: .move, code: "MATH 2400", termLabel: fallLabel, toTermLabel: springLabel),
+        ]
+        #expect(DegreeConversationView.workLines(for: changes, byTerm: byTerm)
+                == ["\(fallLabel) · ≈ work 12", "\(springLabel) · ≈ work 9.5 · 2 of 3 rated"])
+        #expect(DegreeConversationView.workLines(for: changes, byTerm: [:]).isEmpty)
+        #expect(DegreeConversationView.workLines(for: [], byTerm: byTerm).isEmpty)
+    }
+
+    @Test("the card draws them, and the page still reads ratings for the road")
+    func wiring() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/LowHangingFruitUI")
+        let view = try String(contentsOf: root.appendingPathComponent("DegreeConversationView.swift"), encoding: .utf8)
+        #expect(view.contains("Self.workLines(for: message.changes, byTerm: state.courseReviewWorkLinesByTerm)"))
+        let page = try String(contentsOf: root.appendingPathComponent("DegreeProgressView.swift"), encoding: .utf8)
+        #expect(page.contains(".task { await refreshCourseReviewsForRoad() }"))
+    }
+}

@@ -557,6 +557,15 @@ struct DegreeConversationView: View {
                 ForEach(Array(summary.enumerated()), id: \.offset) { _, line in
                     Text(line).font(.lhfSans(13)).foregroundStyle(Color.smoothInk)
                 }
+                // Penn Course Review's work, added up for each semester this
+                // edit touched: the same "≈ work N" line the whole plan's road
+                // shows, so the student sees what the change weighs before
+                // keeping it. Muted and never a verdict; absent when no rating
+                // is known.
+                ForEach(Self.workLines(for: message.changes, byTerm: state.courseReviewWorkLinesByTerm),
+                        id: \.self) { line in
+                    Text(line).font(.lhfMono(11)).foregroundStyle(Color.smoothMuted)
+                }
                 HStack(spacing: 16) {
                     Button { keep(message) } label: {
                         Text("keep")
@@ -575,6 +584,23 @@ struct DegreeConversationView: View {
                 }
             }
         }
+    }
+
+    /// "fall 2027 · ≈ work 12.4" for each semester the changes land in, in the
+    /// order they first appear. A change names its term by label, the work
+    /// lines are keyed by term code, so the code is found by its label. Pure.
+    nonisolated static func workLines(for changes: [DegreeAdvisorChange], byTerm: [String: String]) -> [String] {
+        guard !byTerm.isEmpty else { return [] }
+        var codeByLabel: [String: String] = [:]
+        for code in byTerm.keys { codeByLabel[DegreePlanMath.termLabel(code)] = code }
+        var seen = Set<String>()
+        var lines: [String] = []
+        for change in changes {
+            let label = change.toTermLabel ?? change.termLabel
+            guard seen.insert(label).inserted, let code = codeByLabel[label], let work = byTerm[code] else { continue }
+            lines.append("\(label) · \(work)")
+        }
+        return lines
     }
 
     private func emailDisclosure(_ email: String) -> some View {

@@ -146,11 +146,22 @@ struct DegreePlanAddSheet: View {
                 entryRow
                 typedNote
                 options
+                CourseReviewSignInLine(codes: { suggestions.map { $0.course.code } })
             }
             .task {
                 suggestions = DegreeContribution.suggestions(
                     plan: plan, audits: audits, history: state.degree.history)
                 groups = DegreeContribution.grouped(filtered, audits: audits)
+                // Penn Course Review's figures for what the list offers. Opening
+                // a sheet is not an ask to sign in: this read is automatic and
+                // stops at Penn's form; the line under the list is the student's
+                // own tap. The list, its order and the badges do not depend on
+                // the answer.
+                if state.courseReviewsAvailable {
+                    state.loadCourseReviewsIfNeeded()
+                    await state.refreshCourseReviews(
+                        catalogCodes: suggestions.map { $0.course.code }, userInitiated: false)
+                }
             }
             .task(id: trimmed) {
                 groups = DegreeContribution.grouped(filtered, audits: audits)
@@ -310,6 +321,12 @@ struct DegreePlanAddSheet: View {
                 ForEach(Array(suggestion.gains.prefix(2).enumerated()), id: \.offset) { _, gain in
                     Text(Self.gainLine(gain))
                         .font(.lhfSans(11))
+                        .foregroundStyle(Color.smoothMuted)
+                        .lineLimit(1)
+                }
+                if let line = state.courseReviewLine(for: suggestion.course.code) {
+                    Text(line)
+                        .font(.lhfMono(11))
                         .foregroundStyle(Color.smoothMuted)
                         .lineLimit(1)
                 }
