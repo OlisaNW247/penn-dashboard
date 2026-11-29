@@ -37,9 +37,24 @@ def rank(d):
     hw = d.get("hardwareProperties", {})
     conn = d.get("connectionProperties", {})
     return (
-        0 if conn.get("tunnelState") == "connected" else 1,
         0 if conn.get("transportType") == "wired" else 1,
+        0 if conn.get("tunnelState") == "connected" else 1,
         0 if hw.get("deviceType") == "iPhone" else 1,
+    )
+
+
+def is_simulator(d):
+    # Since Xcode 27 devicectl lists Simulators beside real devices, with
+    # platform "iOS", tunnelState "connected" and transportType "sameMachine".
+    # On 2026-11-29 a Simulator named "iPhone 17" outranked the cabled iPhone 17
+    # and the phone build was installed into it ("does not contain code for any
+    # platform ... runnable on this device"). A Simulator is never the target.
+    hw = d.get("hardwareProperties", {})
+    conn = d.get("connectionProperties", {})
+    return (
+        hw.get("reality") == "virtual"
+        or conn.get("transportType") == "sameMachine"
+        or "simulator" in str(hw.get("platform", "")).lower()
     )
 
 
@@ -49,6 +64,7 @@ ios = [
     if d.get("hardwareProperties", {}).get("platform") == "iOS"
     and d.get("hardwareProperties", {}).get("udid")
     and d.get("identifier")
+    and not is_simulator(d)
 ]
 ios.sort(key=rank)
 if ios:
