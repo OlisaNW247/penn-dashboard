@@ -17,10 +17,10 @@ import { build } from "esbuild";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AddPostersError, addPosters, hostDesigns } from "./lib/add-posters.mjs";
+import { AddPostersError, addPosters, hostDesigns, setImages } from "./lib/add-posters.mjs";
 import { AddSchoolError, addSchools, addSchoolImages, missingImages } from "./lib/add-school.mjs";
 import { SchoolEditionError, makeSchoolEdition } from "./lib/school-edition.mjs";
-import { DESIGNS, POSTER_NAMES, SCHOOLS, UPENN_ONLY } from "../worker/catalog.js";
+import { DESIGNS, GENERIC, POSTER_NAMES, SCHOOLS, UPENN_ONLY } from "../worker/catalog.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.argv[2] && resolve(process.argv[2]);
@@ -129,6 +129,29 @@ try {
   if (missing.length) fail(`${missing.length} school and design pair(s) have no picture: ${missing.slice(0, 8).join(", ")}`);
 } catch (err) {
   if (err instanceof AddSchoolError || err instanceof SchoolEditionError) fail(`adding schools: ${err.message}`);
+  throw err;
+}
+
+// Printed codes on the generic designs (2026-12-02). The generic previews carry
+// an empty dashed slot, so a poster put up without its sticker counted nothing.
+// Each built-in school gets its own edition with its own scan code
+// (posters/previews/{school}/{design}.jpg, scripts/render-school-posters.mjs);
+// invited schools get the code-free originals under the pseudo school "generic".
+// setImages replaces by key, so a second run changes nothing.
+try {
+  const entries = [];
+  const load = (key, rel) => {
+    const file = join(root, "posters/previews", rel);
+    if (!existsSync(file)) fail(`${key}: posters/previews/${rel} is missing`);
+    entries.push({ key, jpeg: readFileSync(file) });
+  };
+  for (const school of Object.keys(SCHOOLS)) for (const d of GENERIC) load(`${school}/${d}`, `${school}/${d}.jpg`);
+  for (const d of GENERIC) load(`generic/${d}`, `${d}.jpg`);
+  const r = setImages(text, entries);
+  text = r.text;
+  console.log(`build-sites: set ${entries.length} generic picture(s) (${r.changed.length} changed)`);
+} catch (err) {
+  if (err instanceof AddPostersError) fail(`setting pictures: ${err.message}`);
   throw err;
 }
 

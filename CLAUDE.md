@@ -5746,9 +5746,33 @@ none is a ship line.
 
 ## Known gaps
 
+- **The five generic posters had no scan code anywhere, and the tenth site
+  zip, rebuilt 2026-12-02 and not deployed, prints one per school.** Olisa:
+  "some of the harvard posters and posters in general do not have qr codes".
+  Missed, moved, one-list, sweeper and ask were drawn on 2026-11-22 with an
+  empty "qr sticker goes here" box so one print served every school; posters
+  went up without the sticker and counted nothing. An audit that decoded all
+  104 pictures in the site build found those 30 (five designs at six schools)
+  and nothing else missing: every other design carries its school's code (the
+  UPenn and Clark soccer codes need a contrast boost for jsQR, UPenn's
+  best-actor reads `/scan/upenn/best-actor`, which the original site counts
+  for Penn). `scripts/render-school-posters.mjs --origin https://<host>`
+  renders each built-in school's edition with Playwright's Chromium, the QR of
+  `/scan/{scanKey}` where the box was, decodes each 700 px preview back, and
+  writes `posters/previews/{school}/{design}.jpg` (committed) and print PNGs to
+  the ignored `posters/print/`; `build-sites.mjs` puts them in `imageData`
+  (`setImages`, idempotent). Invited schools borrowed UPenn's pictures, which
+  now carry UPenn's code, so they get the code-free originals as
+  `/posters/generic/{design}.jpg` (`generic` reserved as a school id) and keep
+  the stickers page. Worker suite 131 / 91 skipped, 222 of 222 beside the
+  original site, rehearsal 28 PASS. Olisa has the 30 print PNGs (sent
+  2026-12-02); the codes count on the live site already, so printing does not
+  wait for the deploy, only the gallery does. Not checked: a phone camera on a
+  printed copy; and a school invited later still has no coded poster (its
+  pictures would need building per school, which a runtime school cannot get).
 - **A tracked link per ambassador per channel has existed since the first
-  deploy; a tenth site zip (2026-11-25, not deployed) lets a founder copy one
-  and read its opens.** Olisa asked for "a special link to smooth on the app
+  deploy; the tenth site zip (2026-11-25, rebuilt 2026-12-02 with the posters
+  above, not deployed) lets a founder copy one and read its opens.** Olisa asked for "a special link to smooth on the app
   store" for the Case Western ambassador's Fizz posts, counted. It was already
   there: `/r/{ref}/s/fizz` redirects to the App Store and writes one
   `amb_hits` row, and the 3.5.0 app fills it into the example replies of the

@@ -48,10 +48,11 @@ These block shipping, or would make shipping risky. The launch-prep
 work of 2026-10-09/10 is summarised, with the order to take these in,
 in `docs/LAUNCH_PREP_HANDOFF.md`.
 
-- **Tenth site zip: share links per channel on the founder page and the
-  ambassador page** (2026-11-25, `claude/new-session-b3ylkg`; built and
-  tested, in Olisa's hands, **not deployed**). It is the ninth plus two page
-  changes and nothing else: no route, table, plan key or variable. Olisa
+- **Tenth site zip: share links per channel, and printed scan codes on the
+  five generic posters** (2026-11-25, rebuilt 2026-12-02 with the posters,
+  `claude/new-session-b3ylkg`; built and tested, in Olisa's hands, **not
+  deployed**). Page changes and 35 pictures: no route, table, plan key or
+  variable. Olisa
   gives the zip to the ChatGPT session; the checks are at the foot of
   `smooth-ambassadors/sites/CHANGES_FOR_DEPLOYMENT.md`. Open afterwards:
   whether Fizz fetches a link preview (it would count as an open), and

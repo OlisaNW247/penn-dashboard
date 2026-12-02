@@ -103,6 +103,31 @@ export function addPosters(text, additions, schools) {
   return { text: out, added: fresh.map((a) => a.key) };
 }
 
+// Sets whole pictures by key: entries [{ key: "school/design", jpeg: Buffer }].
+// Existing keys are replaced in place, new ones appended, everything else is
+// kept as parsed. Only a dictionary keyed "school/design" is accepted. A second
+// run with the same entries returns the same text.
+export function setImages(text, entries) {
+  for (const e of entries) {
+    if (typeof e.key !== "string" || !/^[a-z0-9-]+\/[a-z0-9-]+$/.test(e.key)) fail(`bad image key ${JSON.stringify(e.key)}`);
+    if (!Buffer.isBuffer(e.jpeg) || e.jpeg.length < 4 || e.jpeg[0] !== 0xff || e.jpeg[1] !== 0xd8) fail(`${e.key}: the picture is not a JPEG`);
+  }
+  const { lines, i, data } = imageLine(text);
+  const { keyed, prefix } = imageShape(data, []);
+  if (keyed !== "school/design") fail(`the imageData dictionary is keyed "${keyed}", not school/design`);
+  const changed = [];
+  for (const e of entries) {
+    const value = prefix + e.jpeg.toString("base64");
+    if (data[e.key] !== value) {
+      data[e.key] = value;
+      changed.push(e.key);
+    }
+  }
+  if (!changed.length) return { text, changed };
+  lines[i] = IMAGE_PREFIX + JSON.stringify(data) + ";";
+  return { text: lines.join("\n"), changed };
+}
+
 // For package-sites: every image the original had is still there, unchanged.
 export function imagesKept(originalText, editedText) {
   const a = imageLine(originalText).data;

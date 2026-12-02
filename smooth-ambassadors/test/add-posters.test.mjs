@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addPosters, hostDesigns, imagesKept, imageShape, AddPostersError } from "../scripts/lib/add-posters.mjs";
+import { addPosters, hostDesigns, imagesKept, imageShape, imageLine, setImages, AddPostersError } from "../scripts/lib/add-posters.mjs";
 import { DESIGNS, POSTER_NAMES } from "../worker/catalog.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,4 +83,29 @@ test("every catalog design has a name, and a design not yet live has a preview t
     const r = addPosters(host(schoolKeyed), [{ key, name: POSTER_NAMES[key], jpeg }], SCHOOLS);
     assert.deepEqual(r.added, [key]);
   }
+});
+
+test("setImages inserts, replaces, keeps the rest byte for byte, and is idempotent", () => {
+  const J2 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+  const h = host(schoolKeyed);
+  const r = setImages(h, [{ key: "uva/ib", jpeg: J2 }, { key: "generic/ask", jpeg: JPEG }]);
+  assert.deepEqual(r.changed, ["uva/ib", "generic/ask"]);
+  const d = imageLine(r.text).data;
+  assert.equal(d["uva/ib"], `data:image/jpeg;base64,${J2.toString("base64")}`);
+  assert.equal(d["generic/ask"], `data:image/jpeg;base64,${b64}`);
+  assert.equal(d["upenn/ib"], schoolKeyed["upenn/ib"]);
+  assert.deepEqual(Object.keys(d), ["upenn/ib", "uva/ib", "generic/ask"]);
+  const again = setImages(r.text, [{ key: "uva/ib", jpeg: J2 }, { key: "generic/ask", jpeg: JPEG }]);
+  assert.deepEqual(again.changed, []);
+  assert.equal(again.text, r.text);
+  // everything outside the dictionary line is untouched
+  assert.equal(r.text.split("\n").filter((_, i) => i !== 2).join("\n"), h.split("\n").filter((_, i) => i !== 2).join("\n"));
+});
+
+test("setImages refuses a bad key, a non-JPEG and a dictionary not keyed school/design", () => {
+  const h = host(schoolKeyed);
+  for (const key of ["ib", "UVA/ib", "a/b/c", "uva/", "/ib", "uva/i b"]) assert.throws(() => setImages(h, [{ key, jpeg: JPEG }]), AddPostersError, key);
+  assert.throws(() => setImages(h, [{ key: "uva/ib", jpeg: Buffer.from("png!") }]), AddPostersError);
+  assert.throws(() => setImages(host(flat), [{ key: "uva/ib", jpeg: JPEG }]), AddPostersError);
+  assert.throws(() => setImages(host(nested), [{ key: "uva/ib", jpeg: JPEG }]), AddPostersError);
 });

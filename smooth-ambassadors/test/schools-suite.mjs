@@ -270,13 +270,17 @@ export function schoolsTests({ test, skip, req, founder, db, label = "", origin 
     assert.equal("invite" in p, false);
     assert.equal("schoolInstalls" in p.numbers, false);
     for (const x of p.posters) {
-      assert.equal(x.image, `${origin}/posters/upenn/${x.key}.jpg`);
+      assert.equal(x.image, `${origin}/posters/generic/${x.key}.jpg`);
       if (imagesServed) {
         const r = await req(new URL(x.image).pathname);
         assert.equal(r.status, 200, x.key);
         assert.equal(r.headers.get("content-type"), "image/jpeg", x.key);
       }
     }
+    // The page's own pictures are the code-free generic ones, never UPenn's (which print UPenn's code).
+    const html = await (await req(`/a/${code}`)).text();
+    assert.ok(html.includes("/posters/generic/missed.jpg"), "the page shows generic pictures");
+    assert.equal(html.includes("/posters/upenn/"), false, "the page never points at UPenn's pictures");
     const ref = await refOf(code);
     const total = async (k) => (await (await db()).prepare("SELECT total FROM scans WHERE poster = ?1").bind(k).first())?.total ?? 0;
     const before = await total(`${id}/missed`);

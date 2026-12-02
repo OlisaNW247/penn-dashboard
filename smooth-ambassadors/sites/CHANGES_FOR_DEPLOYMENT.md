@@ -507,6 +507,34 @@ count):
 4. `POST /a/{unknown code}/invite` answers 404; `GET /a/{code}/invite` is 404.
 5. `GET /api/leaderboard` lists the same schools as before.
 
+## Update, 2026-12-02 (tenth, rebuilt): printed codes on the generic posters
+
+This archive replaces the tenth of 2026-11-25, which was never deployed, and
+carries its share-links change (next section) as well. **The live site is the
+ninth.** No new route, table, column, plan key or runtime variable.
+
+Why: the five generic designs (missed, moved, one-list, sweeper, ask) had an
+empty "qr sticker goes here" box at every school, and posters went up without
+the sticker, so they counted nothing.
+
+- **Pictures:** `imageData["{school}/{design}"]` for the six built-in schools
+  and those five designs is now that school's own edition, with the QR of
+  `/scan/{school}/{design}` printed in the box (`/scan/{design}` for UPenn),
+  30 pictures. The scan route and its counters are unchanged: those addresses
+  already counted.
+- **Five new picture keys,** `generic/{design}`: the code-free originals.
+  Schools created by an invite now show these (`/posters/generic/{design}.jpg`)
+  instead of borrowing UPenn's pictures, which would now carry UPenn's code.
+  `generic` can no longer be taken as a school id.
+- Every other picture and every other route is unchanged.
+
+Read-only checks after deploying (open no `/scan/` or `/r/` link):
+
+1. `GET /api/stats`: the same rows as before, no total lower.
+2. `GET /posters/harvard/ask.jpg`: the picture has a QR code in its lower
+   right corner (decode it, do not open it): `/scan/harvard/ask`.
+3. `GET /posters/generic/ask.jpg`: 200, the dashed empty box.
+
 ## Update, 2026-11-25 (tenth, small): share links per channel
 
 This archive is the ninth plus two page changes. **The live site is the

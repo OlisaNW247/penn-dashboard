@@ -15,6 +15,17 @@ people.
   and `/posters/{school}/{key}.jpg` show. Committed, because the Sites build
   embeds them (`scripts/build-sites.mjs` adds any catalog design the live
   Worker does not have yet, for every school).
+- `previews/{school}/{design}.jpg` — the five generic designs again, one
+  edition per built-in school, with that school's scan code printed in the
+  slot (`node scripts/render-school-posters.mjs --origin https://<host>`;
+  each code is decoded back after drawing). The code-free originals stay at
+  `previews/{design}.jpg`. They are what a school made by an invite sees, as
+  `/posters/generic/{design}.jpg`, because that school's ambassadors put the
+  stickers-page code in the slot, and handing them UPenn's edition would
+  count their posters for Penn. Why (2026-12-02, Olisa: "some of the harvard
+  posters and posters in general do not have qr codes"): a poster put up
+  without its sticker counted nothing. `scripts/build-sites.mjs` embeds both
+  sets (`setImages`), so a rebuild is needed after either changes.
 - `node scripts/render-posters.mjs` re-renders both from `src/` with the
   Google Chrome on this Mac (print PNGs land in `posters/print/`, which is
   git-ignored).

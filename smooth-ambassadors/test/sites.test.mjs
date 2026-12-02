@@ -515,3 +515,22 @@ test("harvard: an ambassador there gets a harvard- code and a plan whose posters
     assert.equal(r.headers.get("content-type"), "image/jpeg", p.key);
   }
 });
+
+// ---- Printed codes on the generic designs (2026-12-02)
+
+test("generic posters: each built-in school's edition prints its own scan code; invited schools get the code-free originals", { skip }, async () => {
+  const { GENERIC, SCHOOLS, scanKey } = await import("../worker/catalog.js");
+  for (const school of Object.keys(SCHOOLS)) {
+    for (const d of GENERIC) {
+      const data = await qrOf(edited, `/posters/${school}/${d}.jpg`);
+      assert.match(data ?? "", new RegExp(`/scan/${scanKey(school, d).replace("/", "\\/")}$`), `${school}/${d}`);
+    }
+  }
+  for (const d of GENERIC) {
+    const r = await req(edited, `/posters/generic/${d}.jpg`);
+    assert.equal(r.status, 200, d);
+    assert.equal(r.headers.get("content-type"), "image/jpeg", d);
+    const img = jpeg.decode(Buffer.from(await r.arrayBuffer()), { useTArray: true, formatAsRGBA: true });
+    assert.equal(jsQR(new Uint8ClampedArray(img.data.buffer, img.data.byteOffset, img.data.length), img.width, img.height), null, `generic/${d} has no code`);
+  }
+});

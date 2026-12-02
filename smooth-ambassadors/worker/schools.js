@@ -9,7 +9,7 @@ import allowlist from "./canvas-hosts.json" with { type: "json" };
 
 export const GENERIC = cat.GENERIC;
 // Words that are routes, and so can never be a school id.
-export const RESERVED_IDS = ["all", "a", "r", "f", "api", "scan", "posters", "new"];
+export const RESERVED_IDS = ["all", "a", "r", "f", "api", "scan", "posters", "new", "generic"];
 export const SCHOOL_ID_RE = /^[a-z0-9][a-z0-9-]{1,23}$/;
 export const INVITE_DAILY_LIMIT = 20;
 export const INVITED_TOTAL_LIMIT = 300;
@@ -78,10 +78,10 @@ export function buildSchools(rows = []) {
     },
     offeredDesignsFor: (id) => view.designsFor(id).filter((d) => !cat.RETIRED.includes(d)),
     isValidCombo: (id, d) => view.designsFor(id).includes(d),
-    // A dynamic school has no pictures of its own. The generic posters are the
-    // same JPEG for every school (a dashed slot for a QR sticker), so it borrows
-    // UPenn's path, a legacy host route that is left exactly as it is.
-    posterImagePath: (id, d) => cat.posterImagePath(view.isDynamic(id) ? "upenn" : id, d),
+    // A dynamic school has no pictures of its own. It gets the code-free generic
+    // posters (a dashed slot for the stickers-page QR), served as /posters/generic/.
+    // Never UPenn's: those now carry UPenn's own printed scan code.
+    posterImagePath: (id, d) => cat.posterImagePath(view.isDynamic(id) ? "generic" : id, d),
     scanKey: (id, d) => cat.scanKey(id, d),
     // All Canvas hosts any school maps (built-in or dynamic).
     mappedHosts: () => view.ids().flatMap((id) => view.canvasHosts(id)),
