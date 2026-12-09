@@ -1149,7 +1149,8 @@ struct ContentView: View {
             .foregroundStyle(glyphColor)
             .frame(width: Self.headerButtonSize, height: Self.headerButtonSize)
             .background(Self.headerShape.fill(color.opacity(fillOpacity)))
-            .overlay { Self.headerShape.stroke(color.opacity(0.48), lineWidth: 1.25) }
+            // No outline since 2026-12-08 (Marco: "remove the outline of the
+            // announcements button"): the 18% wash alone draws the squircle.
             // Touched 1pt beyond the drawing all round. When the button was
             // 42pt that made the 44pt minimum; at 48 it is a margin for a thumb.
             .contentShape(Self.headerShape.inset(by: -1))

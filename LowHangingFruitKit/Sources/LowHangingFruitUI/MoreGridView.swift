@@ -132,8 +132,8 @@ struct MoreGridView: View {
     }
 
     /// The gear (2026-12-08), drawn the way `ContentView.headerButton` draws
-    /// the megaphone: a 42pt squircle with an 18% fill and a 48% stroke at
-    /// 1.25pt, touched at 44pt. Only this tab has it.
+    /// the megaphone: a squircle the megaphone's size with an 18% fill and,
+    /// like it since the same night, no outline. Only this tab has it.
     private var gearButton: some View {
         Button { open(.settings) } label: {
             Image(systemName: MoreTile.settings.symbol)
@@ -141,7 +141,7 @@ struct MoreGridView: View {
                 .foregroundStyle(MoreTile.settings.accentInk)
                 .frame(width: ContentView.headerButtonSize, height: ContentView.headerButtonSize)
                 .background(Self.gearShape.fill(MoreTile.settings.accent.opacity(0.18)))
-                .overlay { Self.gearShape.stroke(MoreTile.settings.accent.opacity(0.48), lineWidth: 1.25) }
+                // No outline, like the megaphone it mirrors (2026-12-08).
                 .contentShape(Self.gearShape.inset(by: -1))
         }
         .buttonStyle(MoreTilePressStyle())

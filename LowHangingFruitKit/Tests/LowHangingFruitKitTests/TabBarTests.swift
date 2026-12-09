@@ -274,10 +274,11 @@ struct TabBarTests {
         #expect(bar.contains(".fill(SmoothSegmentStyle.selectedFill)"))
         #expect(controls.contains(".fill(SmoothSegmentStyle.selectedFill)"))
         // Marco, 2026-12-08: "the picked one is filled, the other ones are
-        // white", the tan kept, and the fill touching the outline.
-        #expect(controls.contains("static let track: Color = .smoothPaper"))
-        #expect(controls.contains("static let selectedFill: Color = Color.smoothRule.opacity(0.72)"))
-        #expect(controls.contains("static let trackStroke: Color = Color.smoothRule.opacity(0.72)"))
+        // white", then, on the phone, the cream back with both colours a
+        // step lighter; the fill still touches the outline.
+        #expect(controls.contains("static let track: Color = Color.smoothSurface.opacity(0.42)"))
+        #expect(controls.contains("static let selectedFill: Color = Color.smoothRule.opacity(0.55)"))
+        #expect(controls.contains("static let trackStroke: Color = Color.smoothRule.opacity(0.55)"))
         #expect(!controls.contains("        .padding(3)\n        .frame(maxWidth: .infinity)"))
         #expect(controls.contains(".frame(height: 38)"))
         #expect(!bar.contains("smoothRule"))

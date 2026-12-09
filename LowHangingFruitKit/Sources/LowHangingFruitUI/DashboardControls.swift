@@ -23,22 +23,26 @@ struct DashViewPicker: View {
 /// "whited out instead of lightly colored". The same evening the home-polish
 /// pass also turned the highlight into a 7% grey wash, and on seeing the
 /// options page he set the rule plainly: "the picked one is filled, the other
-/// ones are white", and otherwise "the same as now". So the track is the
-/// page's own paper, and the highlight and the outline keep the tan they had
-/// (`smoothRule` at 0.72, 1.25pt). The wrong reading, built first and kept
-/// out: an outlined, unfilled highlight. The bottom bar's pill wears
-/// `selectedFill`, so the two controls change together.
+/// ones are white". On the phone the white track did not work ("nah the
+/// white bar doesn't work, change it back, just make the colors both
+/// slightly lighter"), so the cream track is back and both colours are a
+/// step lighter than they were: the cream at 0.42 instead of 0.58, the tan
+/// highlight and outline at 0.55 instead of 0.72. The highlight still fills
+/// the option to the outline (no inner padding), which he asked for the same
+/// night. An outlined, unfilled highlight was an early wrong reading and was
+/// never shipped. The bottom bar's pill wears `selectedFill`, so the two
+/// controls change together.
 ///
 /// Until 2026-12-08: track `smoothSurface` at 0.58 (cream), stroke and
 /// highlight `smoothRule` at 0.72 (tan).
 enum SmoothSegmentStyle {
-    /// Under the options you are not on: white, the page's own paper.
-    static let track: Color = .smoothPaper
+    /// Under the options you are not on: the cream, a step lighter.
+    static let track: Color = Color.smoothSurface.opacity(0.42)
     /// The capsule's edge, the same tan as the highlight.
-    static let trackStroke: Color = Color.smoothRule.opacity(0.72)
+    static let trackStroke: Color = Color.smoothRule.opacity(0.55)
     static let trackStrokeWidth: CGFloat = 1.25
     /// The option you are on, filled, and the bottom bar's pill.
-    static let selectedFill: Color = Color.smoothRule.opacity(0.72)
+    static let selectedFill: Color = Color.smoothRule.opacity(0.55)
     static let selectedText: Color = .smoothInk
     static let unselectedText: Color = .smoothMuted
 }
