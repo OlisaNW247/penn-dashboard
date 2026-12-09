@@ -1015,7 +1015,7 @@ struct ContentView: View {
                     }
                 }
                 .layoutPriority(1)
-                .frame(height: 48, alignment: .center)
+                .frame(height: Self.headerButtonSize, alignment: .center)
 
                 // An ambassador gets no date line (Marco, 2026-11-22: "remove
                 // the date entirely on the dashboard, just the users underneath
@@ -1045,9 +1045,9 @@ struct ContentView: View {
             // with nothing to list: a control that appears and disappears
             // with the sync leaves the header a different shape on every
             // launch, and the sheet says "no announcements" by itself. The
-            // title block is 48pt tall, and so is the button since 2026-12-08.
+            // title block is as tall as the button (`headerButtonSize`).
             announcementFindsButton
-                .frame(height: 48)
+                .frame(height: Self.headerButtonSize)
         }
     }
 
@@ -1119,12 +1119,18 @@ struct ContentView: View {
     /// down to 24). Larger than 48 would stand taller than the title it sits
     /// beside and start to read as the screen's main control.
     ///
+    /// **52pt since the same night** (Marco, on the phone: "announcements
+    /// button should maybe be slightly larger and just stay in the top
+    /// right"; he had looked at moving it into the control row and kept it
+    /// here). The title block grows with it (`header` sizes both from this
+    /// constant), so the button never overhangs the row; the glyph is 22pt.
+    ///
     /// From 2026-11-10 to 2026-12-08 it was 42pt: with the broom the row held
     /// three buttons beside "Smooth Wednesday", and the owner's rule was that
     /// the buttons give way before the title does.
-    static let headerButtonSize: CGFloat = 48
+    static let headerButtonSize: CGFloat = 52
     /// The glyph in it: about 0.4 of the side, as 17pt was of 42.
-    static let headerGlyphSize: CGFloat = 20
+    static let headerGlyphSize: CGFloat = 22
     private static let headerShape = RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)
 
     private func headerButton(icon: String, color: Color) -> some View {

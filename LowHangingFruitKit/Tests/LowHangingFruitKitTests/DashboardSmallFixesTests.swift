@@ -42,10 +42,11 @@ struct DashboardSmallFixesTests {
         let megaphone = try declarationBody("private var announcementFindsButton: some View", in: source)
         #expect(megaphone.contains("headerButton(icon: \"megaphone.fill\""))
         // 42pt from 2026-11-10 while three buttons shared the header; 48pt
-        // again since 2026-12-08, when the megaphone was left alone there and
-        // Marco asked for it larger. Touched 1pt beyond the drawing.
+        // on 2026-12-08, when the megaphone was left alone there and Marco
+        // asked for it larger, then 52pt the same night ("slightly larger").
+        // Touched 1pt beyond the drawing.
         let squircle = try declarationBody("private func headerButton<Glyph: View>(", in: source)
-        #expect(source.contains("static let headerButtonSize: CGFloat = 48"))
+        #expect(source.contains("static let headerButtonSize: CGFloat = 52"))
         #expect(squircle.contains(".frame(width: Self.headerButtonSize, height: Self.headerButtonSize)"))
         #expect(squircle.contains(".contentShape(Self.headerShape.inset(by: -1))"))
         #expect(source.contains("RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)"))

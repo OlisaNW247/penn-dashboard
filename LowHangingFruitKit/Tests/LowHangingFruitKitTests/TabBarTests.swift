@@ -115,7 +115,7 @@ struct TabBarTests {
 
     /// Marco, 2026-12-08: "Center everything in the last page", and a gear
     /// at the top right like ChatGPT's. The gear sits where the megaphone
-    /// sits on home (the header's 18pt + 48pt row, 20pt in), drawn like the
+    /// sits on home (the header's 18pt + megaphone-high row, 20pt in), drawn like the
     /// header's squircles, and opens the settings page through the grid's
     /// own `open`.
     @Test("the grid is centred on the page and the gear opens settings from the top right")
@@ -130,7 +130,7 @@ struct TabBarTests {
         #expect(more.contains(".frame(width: ContentView.headerButtonSize, height: ContentView.headerButtonSize)"))
         #expect(more.contains("cornerRadius: ContentView.headerButtonSize * 0.32"))
         #expect(more.contains("private static let headerTop: CGFloat = 18"))
-        #expect(more.contains("private static let headerRow: CGFloat = 48"))
+        #expect(more.contains("private static let headerRow: CGFloat = ContentView.headerButtonSize"))
         #expect(more.contains("private static let edge: CGFloat = 20"))
         #expect(MoreTile.settings.accessibilityLabel == "settings")
     }
@@ -273,6 +273,13 @@ struct TabBarTests {
         let controls = try uiSource("DashboardControls.swift")
         #expect(bar.contains(".fill(SmoothSegmentStyle.selectedFill)"))
         #expect(controls.contains(".fill(SmoothSegmentStyle.selectedFill)"))
+        // Marco, 2026-12-08: "the picked one is filled, the other ones are
+        // white", the tan kept, and the fill touching the outline.
+        #expect(controls.contains("static let track: Color = .smoothPaper"))
+        #expect(controls.contains("static let selectedFill: Color = Color.smoothRule.opacity(0.72)"))
+        #expect(controls.contains("static let trackStroke: Color = Color.smoothRule.opacity(0.72)"))
+        #expect(!controls.contains("        .padding(3)\n        .frame(maxWidth: .infinity)"))
+        #expect(controls.contains(".frame(height: 38)"))
         #expect(!bar.contains("smoothRule"))
     }
 

@@ -57,20 +57,23 @@ struct HeaderMegaphoneTests {
         #expect(!source.contains("if state.showsAnnouncementsButton"))
     }
 
-    @Test("the lone megaphone is 48pt, the height the title block reserves, with a 20pt glyph")
+    @Test("the lone megaphone is 52pt, top right, the title block as tall as it, with a 22pt glyph")
     func size() throws {
         // Marco, 2026-12-08: "make the announcements button larger". It was
-        // 42pt while it shared the header with two other buttons.
-        #expect(ContentView.headerButtonSize == 48)
-        #expect(ContentView.headerGlyphSize == 20)
+        // 42pt while it shared the header with two other buttons, 48pt for
+        // an evening, then 52 ("slightly larger and just stay in the top
+        // right").
+        #expect(ContentView.headerButtonSize == 52)
+        #expect(ContentView.headerGlyphSize == 22)
         let source = try GradeWatcherRemovalTests.uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
         let headerStart = try #require(source.range(of: "private var header: some View"))
         let headerEnd = try #require(source.range(of: "private func headerTitle", range: headerStart.upperBound..<source.endIndex))
         let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
-        // The title block and the button's slot are the same 48pt.
-        #expect(header.contains(".frame(height: 48, alignment: .center)"))
-        #expect(header.contains("announcementFindsButton\n                .frame(height: 48)"))
+        // The title block and the button's slot are both sized from the
+        // button, so it never overhangs the row.
+        #expect(header.contains(".frame(height: Self.headerButtonSize, alignment: .center)"))
+        #expect(header.contains("announcementFindsButton\n                .frame(height: Self.headerButtonSize)"))
         #expect(source.contains(".font(.system(size: Self.headerGlyphSize, weight: .semibold))"))
     }
 }

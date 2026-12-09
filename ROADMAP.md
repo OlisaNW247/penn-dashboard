@@ -1251,13 +1251,22 @@ Kept so nobody rebuilds them blind.
 ## Done recently
 
 - **2026-12-08, night.** ChatGPT-style bottom bar on
-  `design/tab-bar-2026-12-08` (off the degree + finals merge on Marco's
-  phone, `519c21f`): home, ask (sparkles) and a "more" grid of sweeper,
-  degree, profile and ambassador tiles; the header keeps only the
-  megaphone; the floating ask button and the stairs foot are gone. 4961
-  tests / 517 suites green (`--no-parallel`), iOS build OK. Not merged,
-  not pushed; Olisa has not seen it. Next: Marco's look on his phone, then
-  merging with the degree-stair fix being made in `olisa-degree`.
+  `design/tab-bar-2026-12-08` (off the degree + finals merge `519c21f`):
+  home, wizard (a goggled pixel owl) and a "more" grid of sweeper, degree,
+  classes and reminders with a settings gear; Profile is split across those
+  three. Built by three parallel sessions (wizard-page, more-settings,
+  home-polish) and merged with Marco's calls from the phone: megaphone 52pt
+  and top right (he looked at moving it into the switch row, option D, and
+  kept it), the switch white with the picked option filled tan to its
+  outline. 4995 tests / 519 suites green (`--no-parallel`); on Marco's phone
+  2026-12-08 23:31. Not pushed; Olisa has not seen it. Before any App Store
+  submission: `docs/appstore/REVIEW_NOTES.md` (App Review reads it) and
+  `docs/site/privacy.html` still say "Profile". Also open: semester rollover
+  and "add a class" have never been on any page (`ProfileSemesterSection` is
+  preview-only); back from ambassador lands on the more grid. Design options
+  for the header and switch: artifact `94MnrAvxgUWoV2BiiNNvAi`; degree-mode
+  redesign plan ("the mosaic"): `docs/DEGREE_PLANNER_REDESIGN_2026-12-08.md`
+  on `claude/degree-redesign-research-b1a187`.
 - **2026-11-27, afternoon.** Degree mode is one page, the road: the finish
   term as the headline, the sooner finish as one line, a bar per degree,
   the semesters as a vertical line with one next step on it, and the

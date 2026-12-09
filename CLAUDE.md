@@ -474,19 +474,38 @@ Keep this current. It is the fastest way for a new session to know what exists.
   opens through "update password" once Penn has rejected a saved password.
 - **The bottom bar** (2026-12-08, `design/tab-bar-2026-12-08`, not merged
   or pushed; Marco asked for ChatGPT's new iPhone layout). Three buttons
-  (`SmoothTabBar`): **home** (the dashboard), **ask** (`AssistantView` as a
-  full page, `sparkles`) and **more** (`MoreGridView`, big tiles: sweeper,
-  degree where degree mode is available, profile, ambassador only when
-  signed in). It replaces the header's Sweeper, profile and ambassador
-  buttons, the floating ask button and the dashboard's stairs foot; the
-  header keeps only the megaphone. Not a system `TabView`: ContentView's
-  refresh loop, Sweeper reads and notification routing are modifiers on
-  its stack and must run whatever tab shows, so the pages are layered in
-  one `ZStack` (home always alive, ask built on first visit and rebuilt
-  only while its chat is empty, through `AskSnapshot`/`AskTabPage` so a
-  dashboard redraw never re-runs `AssistantView.init`'s disk read).
-  Pushed pages cover the bar; the keyboard hides it. Grade Watcher has no
-  entry point at all now (it was behind its off flag anyway).
+  (`SmoothTabBar`, drawn outline glyphs `SmoothTabGlyph` that fill when
+  selected; the pill shares the switch's tan `SmoothSegmentStyle.selectedFill`):
+  - **home**: the dashboard. Its header is the title, the date and the
+    megaphone alone, 52pt, top right. The todo · all · prev switch is white
+    with the picked option filled tan, touching the tan outline (Marco: "the
+    picked one is filled, the other ones are white"). The floating ask button
+    and the stairs foot are gone.
+  - **ask**, now **wizard** (`AssistantView` with `embeddedInTab`): a pixel
+    owl with aviator goggles (`WizardOwl`, a 24×24 character map drawn in a
+    `Canvas`) on a "wizard" pill, history left and new chat right. A tap
+    above the composer or a downward swipe closes the keyboard, which brings
+    the bar back.
+  - **more** (`MoreGridView`): centred tiles sweeper, degree (where degree
+    mode is available), classes (`ClassesPage`: Canvas and Gradescope
+    accounts, then the class list) and reminders (`RemindersPage`: reminders,
+    then notifications with the ai-assist opt-out), and a gear at the top
+    right for settings (`SettingsPage`: appearance, ambassador mode, send
+    feedback, privacy policy, then name, iCloud sync and the agent rows).
+    There is no Profile page any more (`ProfileView` deleted, `DashRoute`
+    has `.classes`, `.reminders`, `.settings`); `docs/PRIVACY.md` names the
+    new paths. `docs/appstore/REVIEW_NOTES.md` and `docs/site/privacy.html`
+    still say "Profile" (see Known gaps).
+
+  Not a system `TabView`: ContentView's refresh loop, Sweeper reads and
+  notification routing are modifiers on its stack and must run whatever tab
+  shows, so the pages are layered in one `ZStack` (home always alive, ask
+  built on first visit and rebuilt only while its chat is empty, through
+  `AskSnapshot`/`AskTabPage` so a dashboard redraw never re-runs
+  `AssistantView.init`'s disk read). Pages slide in from their tab's side on
+  a soft spring (a cross-fade under Reduce Motion). Pushed pages cover the
+  bar; the keyboard hides it. Grade Watcher has no entry point at all now
+  (it was behind its off flag anyway).
 - **Dashboard** (`ContentView`):
   - **Header.** The "Smooth" wordmark and the weekday. Tapping the wordmark
     ripples its squiggle and sweeps a shine across it; since 2026-11-11 three

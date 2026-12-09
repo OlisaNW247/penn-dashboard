@@ -19,28 +19,26 @@ struct DashViewPicker: View {
 /// How the capsule switch looks, in one place (2026-12-08), so the style can
 /// be swapped without touching the switch or the bar.
 ///
-/// Marco, on the old cream track and beige highlight: "maybe the other ones
-/// that are not selected could be whited out instead of lightly colored, and
-/// then the one that's selected could have a more minimal color." So the
-/// options you are not on sit on the page's own paper, with only a hairline
-/// to say they are one control, and the one you are on is a quiet wash of the
-/// ink: warm grey on the white paper, a lifted navy after sunset. Both are
-/// the ink at a low alpha rather than a fixed colour, so the switch reads the
-/// same on the dashboard, on the megaphone sheet and on the draft review
-/// sheet, whatever their grounds. The bottom bar's pill wears
+/// Marco, on the old cream track: the options you are not on should be
+/// "whited out instead of lightly colored". The same evening the home-polish
+/// pass also turned the highlight into a 7% grey wash, and on seeing the
+/// options page he set the rule plainly: "the picked one is filled, the other
+/// ones are white", and otherwise "the same as now". So the track is the
+/// page's own paper, and the highlight and the outline keep the tan they had
+/// (`smoothRule` at 0.72, 1.25pt). The wrong reading, built first and kept
+/// out: an outlined, unfilled highlight. The bottom bar's pill wears
 /// `selectedFill`, so the two controls change together.
 ///
 /// Until 2026-12-08: track `smoothSurface` at 0.58 (cream), stroke and
 /// highlight `smoothRule` at 0.72 (tan).
 enum SmoothSegmentStyle {
-    /// Under the options you are not on.
+    /// Under the options you are not on: white, the page's own paper.
     static let track: Color = .smoothPaper
-    /// The capsule's edge: there only so the row still reads as one control
-    /// on white. `.clear` takes it away.
-    static let trackStroke = Color.dynamic(light: 0x1B1714, lightAlpha: 0.10, dark: 0xF8F1E5, darkAlpha: 0.12)
-    static let trackStrokeWidth: CGFloat = 1
-    /// The option you are on, and the bottom bar's pill.
-    static let selectedFill = Color.dynamic(light: 0x1B1714, lightAlpha: 0.07, dark: 0xF8F1E5, darkAlpha: 0.13)
+    /// The capsule's edge, the same tan as the highlight.
+    static let trackStroke: Color = Color.smoothRule.opacity(0.72)
+    static let trackStrokeWidth: CGFloat = 1.25
+    /// The option you are on, filled, and the bottom bar's pill.
+    static let selectedFill: Color = Color.smoothRule.opacity(0.72)
     static let selectedText: Color = .smoothInk
     static let unselectedText: Color = .smoothMuted
 }
@@ -63,7 +61,7 @@ struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 32)
+                    .frame(height: 38)
                     .background {
                         if isActive {
                             Capsule()
@@ -71,25 +69,29 @@ struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
                                 .matchedGeometryEffect(id: "active", in: indicator)
                         }
                     }
-                    // Visual capsule stays 32pt tall (Marco's call); the tap
-                    // target reaches the 44pt minimum by padding out to 44,
-                    // capturing that as the hit shape, then padding back in
-                    // by the same amount so the reported layout size — and
-                    // therefore the row's height and every sibling's
+                    // The highlight fills the switch's whole 38pt height and
+                    // meets the outline (Marco, 2026-12-08: "remove the space
+                    // between the fill and the borderline, it should touch"),
+                    // so the track has no inner padding any more; the switch
+                    // is still 38pt overall, level with the row's 38pt
+                    // buttons. Until then a 32pt highlight sat 3pt inside it.
+                    // The tap target reaches the 44pt minimum by padding out
+                    // to 44, capturing that as the hit shape, then padding
+                    // back in by the same amount so the reported layout size
+                    // — and therefore the row's height and every sibling's
                     // position — is unchanged. (`contentShape` fixes the hit
                     // region to the view's bounds at the point it's applied,
                     // before the negative padding shrinks what's reported
                     // to the parent for layout.)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 3)
                     .contentShape(Rectangle())
-                    .padding(.vertical, -6)
+                    .padding(.vertical, -3)
                     .onTapGesture { select(filter) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(label(filter))
                     .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .padding(3)
         .frame(maxWidth: .infinity)
         .background(SmoothSegmentStyle.track, in: Capsule())
         .overlay { Capsule().stroke(SmoothSegmentStyle.trackStroke, lineWidth: SmoothSegmentStyle.trackStrokeWidth) }

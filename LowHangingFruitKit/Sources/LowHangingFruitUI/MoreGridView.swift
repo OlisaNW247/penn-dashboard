@@ -94,12 +94,12 @@ struct MoreGridView: View {
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
-    /// The header's metrics (`ContentView.dashboardPage`: 18pt above a 48pt
-    /// title row, 20pt from the edges), so the gear on this tab lands exactly
+    /// The header's metrics (`ContentView.dashboardPage`: 18pt above a title
+    /// row as tall as its megaphone, 20pt from the edges), so the gear on this tab lands exactly
     /// where the megaphone sits on home, and the grid keeps the same height
     /// clear above and below it.
     private static let headerTop: CGFloat = 18
-    private static let headerRow: CGFloat = 48
+    private static let headerRow: CGFloat = ContentView.headerButtonSize
     private static let edge: CGFloat = 20
     private static let gearShape = RoundedRectangle(cornerRadius: ContentView.headerButtonSize * 0.32,
                                                     style: .continuous)
