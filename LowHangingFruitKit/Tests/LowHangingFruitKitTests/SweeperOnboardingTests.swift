@@ -132,6 +132,9 @@ struct SweeperOnboardingTests {
         #expect(!page.contains("scheduler.setLoudAlertEnabled("))
         #expect(!page.contains("loud 10-minute alert"))
         #expect(!(try ui("SettingsPage.swift")).contains("SweeperSettingsSection"))
+        // Nor do the pages Profile was split into (2026-12-08).
+        #expect(!(try ui("RemindersPage.swift")).contains("SweeperSettingsSection"))
+        #expect(!(try ui("ClassesPage.swift")).contains("SweeperSettingsSection"))
     }
 
     @Test("The Sweeper page has one title, then the next-alarm card, and no on row")

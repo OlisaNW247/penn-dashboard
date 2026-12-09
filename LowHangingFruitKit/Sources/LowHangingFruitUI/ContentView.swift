@@ -107,13 +107,22 @@ struct ContentView: View {
     /// walking through the cards.
     ///
     enum DashRoute: Hashable {
-        case profile
+        /// The more tab's pages (2026-12-08). They replace the one `profile`
+        /// route: Marco split Profile into a "classes" tile (accounts and the
+        /// class list, `ClassesPage`), a "reminders" tile (reminders and
+        /// notifications, `RemindersPage`) and the gear's settings page
+        /// (everything else, `SettingsPage`).
+        case classes
+        case reminders
+        case settings
         case grades
         case report(courseID: String, courseName: String)
         case degree
-        /// Profile → ambassador mode (2026-11-09). A route of its own so a
-        /// reminder tap can land on it (`path = [.ambassador]`)
-        /// with Profile underneath for the back button.
+        /// Ambassador mode (2026-11-09), opened from settings, the header's
+        /// "Ambassador" title, a reminder tap or a `smooth://ambassador`
+        /// link. Always the whole path (`path = [.ambassador]`, Marco
+        /// 2026-11-22), so back lands on the tab it was opened over, never
+        /// on a page under it.
         case ambassador
     }
 
@@ -178,8 +187,16 @@ struct ContentView: View {
             .background(Color.smoothPaper.ignoresSafeArea())
             .navigationDestination(for: DashRoute.self) { route in
                 switch route {
-                case .profile:
-                    ProfileView()
+                case .classes:
+                    ClassesPage()
+                        .environmentObject(state)
+                        .environmentObject(scheduler)
+                case .reminders:
+                    RemindersPage()
+                        .environmentObject(state)
+                        .environmentObject(scheduler)
+                case .settings:
+                    SettingsPage()
                         .environmentObject(state)
                         .environmentObject(scheduler)
                 case .grades:
@@ -258,7 +275,7 @@ struct ContentView: View {
                 state.loadSampleData()
                 vm.loadSampleData()
                 state.gradeWatcher.loadPreviewSnapshots(SampleData.gradeSnapshots())
-                if args.contains("-LHFShowSettings") { path = [.profile] }
+                if args.contains("-LHFShowSettings") { path = [.settings] }
                 if args.contains("-LHFShowSweeper") { showSweeper = true }
                 if args.contains("-LHFDemoAgentState") || args.contains("-LHFDemoAgentOff")
                     || args.contains("-LHFDraftReviewHarness") {
@@ -270,7 +287,10 @@ struct ContentView: View {
                     if args.contains("-LHFShowCodeSheet") { debugShowCodeSheet = true }
                     if args.contains("-LHFShowApproveSheet") { debugApproveLookup = state.debugAgentDemo?.lookup }
                 }
-                if args.contains("-LHFShowProfile") { path = [.profile] }
+                // Profile was split on 2026-12-08; its old argument lands on
+                // the classes page, which kept its accounts and class list.
+                if args.contains("-LHFShowProfile") || args.contains("-LHFShowClasses") { path = [.classes] }
+                if args.contains("-LHFShowReminders") { path = [.reminders] }
                 if args.contains("-LHFShowGrades") { path = [.grades] }
                 if args.contains("-LHFShowAssistant") { tab = .ask; rebuildAskPage() }
                 if args.contains("-LHFShowDegree") { path = [.degree] }
@@ -647,8 +667,9 @@ struct ContentView: View {
         switch tile {
         case .sweeper: showSweeper = true
         case .degree: path.append(.degree)
-        case .profile: path.append(.profile)
-        case .ambassador: path = [.ambassador]
+        case .classes: path.append(.classes)
+        case .reminders: path.append(.reminders)
+        case .settings: path.append(.settings)
         }
     }
 
@@ -902,7 +923,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
         case .passwordChanged:
-            Button { path.append(.profile) } label: {
+            Button { path.append(.classes) } label: {
                 statusLineLabel("pennkey password changed \u{00B7} update in profile")
             }
             .buttonStyle(.plain)
@@ -912,7 +933,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
         case .couldntSavePassword:
-            Button { path.append(.profile) } label: {
+            Button { path.append(.classes) } label: {
                 statusLineLabel("couldn\u{2019}t save pennkey \u{00B7} try again in profile")
             }
             .buttonStyle(.plain)

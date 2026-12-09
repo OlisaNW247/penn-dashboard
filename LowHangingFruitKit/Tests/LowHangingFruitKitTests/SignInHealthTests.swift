@@ -3,8 +3,9 @@ import Testing
 @testable import LowHangingFruitKit
 @testable import LowHangingFruitUI
 
-/// Pure coverage for `SettingsPage.healthLines` and its parts, the text behind
-/// Profile -> accounts' sign-in health lines (docs/SIGNOUT_INVESTIGATION.md,
+/// Pure coverage for `ClassesPage.healthLines` and its parts, the text behind
+/// More → classes → accounts' sign-in health lines (Profile → accounts until
+/// 2026-12-08) (docs/SIGNOUT_INVESTIGATION.md,
 /// fix plan step 6). The lines are what separates the sign-out causes when a
 /// student can only describe a banner, so the wording of each branch is
 /// pinned, and so is the rule that nothing URL-shaped (a feed link is a
@@ -42,29 +43,29 @@ struct SignInHealthTests {
 
     @Test("password line: saved and healthy")
     func passwordSavedHealthy() {
-        #expect(SettingsPage.passwordLine(saved: true, rejected: false, awaitingDuo: false) == Self.saved)
+        #expect(ClassesPage.passwordLine(saved: true, rejected: false, awaitingDuo: false) == Self.saved)
     }
 
     @Test("password line: saved but penn rejected it")
     func passwordSavedRejected() {
-        #expect(SettingsPage.passwordLine(saved: true, rejected: true, awaitingDuo: false) == Self.savedRejected)
+        #expect(ClassesPage.passwordLine(saved: true, rejected: true, awaitingDuo: false) == Self.savedRejected)
     }
 
     @Test("password line: saved while duo is awaited")
     func passwordSavedAwaitingDuo() {
-        #expect(SettingsPage.passwordLine(saved: true, rejected: false, awaitingDuo: true) == Self.savedAwaitingDuo)
+        #expect(ClassesPage.passwordLine(saved: true, rejected: false, awaitingDuo: true) == Self.savedAwaitingDuo)
     }
 
     @Test("password line: rejected wins over awaiting duo")
     func passwordRejectedBeatsAwaitingDuo() {
-        #expect(SettingsPage.passwordLine(saved: true, rejected: true, awaitingDuo: true) == Self.savedRejected)
+        #expect(ClassesPage.passwordLine(saved: true, rejected: true, awaitingDuo: true) == Self.savedRejected)
     }
 
     @Test("password line: nothing saved ignores the other two states")
     func passwordNotSaved() {
         for rejected in [true, false] {
             for awaiting in [true, false] {
-                #expect(SettingsPage.passwordLine(saved: false, rejected: rejected, awaitingDuo: awaiting) == Self.notSaved)
+                #expect(ClassesPage.passwordLine(saved: false, rejected: rejected, awaitingDuo: awaiting) == Self.notSaved)
             }
         }
     }
@@ -73,19 +74,19 @@ struct SignInHealthTests {
 
     @Test("duo line: omitted before the first cookie read, even with a live cookie")
     func duoOmittedBeforeFirstRead() {
-        #expect(SettingsPage.duoLine(hasRead: false, expiry: nil) == nil)
-        #expect(SettingsPage.duoLine(hasRead: false, expiry: Self.reference) == nil)
+        #expect(ClassesPage.duoLine(hasRead: false, expiry: nil) == nil)
+        #expect(ClassesPage.duoLine(hasRead: false, expiry: Self.reference) == nil)
     }
 
     @Test("duo line: read with no live cookie says not trusted yet")
     func duoReadNoExpiry() {
-        #expect(SettingsPage.duoLine(hasRead: true, expiry: nil) == Self.duoUnknown)
+        #expect(ClassesPage.duoLine(hasRead: true, expiry: nil) == Self.duoUnknown)
     }
 
     @Test("duo line: read with a live cookie says remembered, with no date")
     func duoReadWithExpiry() throws {
         let far = Self.reference.addingTimeInterval(399 * 86_400)
-        let line = try #require(SettingsPage.duoLine(hasRead: true, expiry: far))
+        let line = try #require(ClassesPage.duoLine(hasRead: true, expiry: far))
         #expect(line == Self.duoTrusted)
         #expect(!line.contains("2027") && !line.contains("2028"))
     }
@@ -158,7 +159,7 @@ struct SignInHealthTests {
                                               at: Date(timeIntervalSince1970: 1_791_551_040), // 2026-10-09 13:04 UTC
                                               context: .background,
                                               timeZone: Self.utc)
-        let line = try #require(SettingsPage.lastRenewalLine(fromSummary: summary, locale: Self.enUS, timeZone: Self.utc))
+        let line = try #require(ClassesPage.lastRenewalLine(fromSummary: summary, locale: Self.enUS, timeZone: Self.utc))
         #expect(line.hasPrefix("last silent sign-in: landed on the login page, Oct 9, 2026"))
         #expect(line.contains("1:04"))
         #expect(line.hasSuffix(" (in the background)"))
@@ -171,21 +172,21 @@ struct SignInHealthTests {
                                               at: Date(timeIntervalSince1970: 1_791_551_040),
                                               context: .foreground,
                                               timeZone: Self.utc)
-        let line = try #require(SettingsPage.lastRenewalLine(fromSummary: summary, locale: Self.enUS, timeZone: Self.utc))
+        let line = try #require(ClassesPage.lastRenewalLine(fromSummary: summary, locale: Self.enUS, timeZone: Self.utc))
         #expect(line.hasPrefix("last silent sign-in: signed in silently, Oct 9, 2026"))
         #expect(line.hasSuffix(" (foreground)"))
     }
 
     @Test("last sign-in line: omitted for no summary or an unknown outcome")
     func renewalLineOmitted() {
-        #expect(SettingsPage.lastRenewalLine(fromSummary: nil, locale: Self.enUS, timeZone: Self.utc) == nil)
-        #expect(SettingsPage.lastRenewalLine(fromSummary: "", locale: Self.enUS, timeZone: Self.utc) == nil)
-        #expect(SettingsPage.lastRenewalLine(fromSummary: "weird \u{00B7} x \u{00B7} y", locale: Self.enUS, timeZone: Self.utc) == nil)
+        #expect(ClassesPage.lastRenewalLine(fromSummary: nil, locale: Self.enUS, timeZone: Self.utc) == nil)
+        #expect(ClassesPage.lastRenewalLine(fromSummary: "", locale: Self.enUS, timeZone: Self.utc) == nil)
+        #expect(ClassesPage.lastRenewalLine(fromSummary: "weird \u{00B7} x \u{00B7} y", locale: Self.enUS, timeZone: Self.utc) == nil)
     }
 
     @Test("last sign-in line: an unreadable time or context drops that part, not the outcome")
     func renewalLineDegrades() {
-        let line = SettingsPage.lastRenewalLine(fromSummary: "needsDuo \u{00B7} nonsense \u{00B7} elsewhere",
+        let line = ClassesPage.lastRenewalLine(fromSummary: "needsDuo \u{00B7} nonsense \u{00B7} elsewhere",
                                                 locale: Self.enUS, timeZone: Self.utc)
         #expect(line == "last silent sign-in: stopped at duo")
     }
@@ -198,7 +199,7 @@ struct SignInHealthTests {
                        hasReadDuo: Bool = true,
                        expiry: Date? = nil,
                        renewal: String? = nil) -> [String] {
-        SettingsPage.healthLines(passwordSaved: passwordSaved,
+        ClassesPage.healthLines(passwordSaved: passwordSaved,
                                  passwordRejected: rejected,
                                  awaitingDuo: awaitingDuo,
                                  hasReadDuo: hasReadDuo,

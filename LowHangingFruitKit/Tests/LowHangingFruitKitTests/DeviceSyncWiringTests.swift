@@ -222,21 +222,24 @@ struct DeviceSyncWiringTests {
         #expect(source.contains("if paired { dismiss() }"))
     }
 
-    @Test("Profile → accounts has a laptop row behind a system confirmation, only while paired, after the sign-in rows")
+    @Test("more → classes → accounts has a laptop row behind a system confirmation, only while paired, after the sign-in rows")
     func profileRow() throws {
-        let page = try uiSource("SettingsPage.swift")
-        guard !page.isEmpty else { return }
+        // The accounts section moved from Profile to the classes page on
+        // 2026-12-08, laptop row and all.
+        let page = try uiSource("ClassesPage.swift")
+        try #require(!page.isEmpty)
         let bodyStart = try #require(page.range(of: "var body: some View"))
         let bodyEnd = try #require(page.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<page.endIndex))
         let body = String(page[bodyStart.lowerBound..<bodyEnd.upperBound])
         let accounts = try #require(body.range(of: "SmoothSectionHeader(\"accounts\""))
         let stay = try #require(body.range(of: "stayLoggedInRows"))
         let laptop = try #require(body.range(of: "ProfileLaptopRow()"))
-        let appearance = try #require(body.range(of: "SmoothSectionHeader(\"appearance\""))
+        let classes = try #require(body.range(of: "ProfileClassesSection"))
         // The section's header closure follows its content in the source, so
         // "accounts" is written after the rows it heads.
         #expect(laptop.lowerBound < accounts.lowerBound)
-        #expect(stay.lowerBound < laptop.lowerBound && laptop.lowerBound < appearance.lowerBound)
+        #expect(stay.lowerBound < laptop.lowerBound && laptop.lowerBound < classes.lowerBound)
+        #expect(!(try uiSource("SettingsPage.swift")).contains("ProfileLaptopRow()"))
 
         let row = try uiSource("PairLaptopSheet.swift")
         let rowStart = try #require(row.range(of: "struct ProfileLaptopRow"))
@@ -249,8 +252,8 @@ struct DeviceSyncWiringTests {
 
     @Test("disconnecting Canvas forgets the key and the change times on the phone")
     func disconnectForgets() throws {
-        let page = try uiSource("SettingsPage.swift")
-        guard !page.isEmpty else { return }
+        let page = try uiSource("ClassesPage.swift")
+        try #require(!page.isEmpty)
         let disconnect = try #require(page.range(of: "state.disconnectCanvas()\n"))
         let forget = try #require(page.range(of: "state.forgetPairedLaptopLocally()"))
         let delete = try #require(page.range(of: "deleteServerData()\n", range: disconnect.upperBound..<page.endIndex))

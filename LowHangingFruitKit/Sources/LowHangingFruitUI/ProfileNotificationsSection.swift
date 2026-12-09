@@ -8,8 +8,9 @@ import LowHangingFruitKit
 ///
 /// ## The one design problem this screen has
 ///
-/// Every class starts out **inheriting** the global reminder times from
-/// Profile → Reminders. That is what makes the global control worth having:
+/// Every class starts out **inheriting** the global reminder times from the
+/// reminders section above it on `RemindersPage` (Profile → Reminders until
+/// 2026-12-08). That is what makes the global control worth having:
 /// a student sets "1 day and 1 hour before" once, and six classes follow it
 /// without anyone configuring six classes. `CoursePreferences.leadOffsets` is
 /// optional for exactly this reason, and `nil` — inherit — is the state almost
@@ -43,8 +44,9 @@ import LowHangingFruitKit
 ///
 /// ## The signature is the contract
 ///
-/// `ProfileView` composes this as `ProfileNotificationsSection()` and is never
-/// edited again: no init parameters, everything from the environment, `Section`s
+/// `RemindersPage` composes this as `ProfileNotificationsSection()` (it was
+/// `ProfileView` until Profile was split into the more tab's tiles on
+/// 2026-12-08): no init parameters, everything from the environment, `Section`s
 /// rather than a `Form`. Per-course state comes through `state.coursePreferences`
 /// — the `AppState` seam — rather than a fourth `@EnvironmentObject` that nobody
 /// injects.

@@ -91,7 +91,8 @@ struct UIPassNov11Tests {
         #expect(chrome.contains("TimelineView(.animation"))
         #expect(!chrome.contains("Timer."))
         // Every other caller keeps the default: still.
-        for name in ["SettingsPage.swift", "AgentLinkApproveSheet.swift", "SweeperView.swift", "PairLaptopSheet.swift"] {
+        for name in ["SettingsPage.swift", "ClassesPage.swift", "RemindersPage.swift",
+                     "AgentLinkApproveSheet.swift", "SweeperView.swift", "PairLaptopSheet.swift"] {
             #expect(!(try uiSource(name)).contains("hovers:"), "\(name)")
         }
     }

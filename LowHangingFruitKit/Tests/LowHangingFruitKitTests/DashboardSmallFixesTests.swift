@@ -10,8 +10,8 @@ struct DashboardSmallFixesTests {
 
     @Test("the disconnect confirmation is titled in lowercase like the rest of the app")
     func disconnectTitleIsLowercase() {
-        #expect(SettingsPage.DisconnectTarget.canvas.label == "canvas")
-        #expect(SettingsPage.DisconnectTarget.gradescope.label == "gradescope")
+        #expect(ClassesPage.DisconnectTarget.canvas.label == "canvas")
+        #expect(ClassesPage.DisconnectTarget.gradescope.label == "gradescope")
     }
 
     @Test("the rename prompt is titled in lowercase")

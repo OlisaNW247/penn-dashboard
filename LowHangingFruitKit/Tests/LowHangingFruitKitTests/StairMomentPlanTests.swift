@@ -360,5 +360,8 @@ struct StairFootWiringTests {
         let progress = try source("DegreeProgressView.swift")
         #expect(progress.contains("state.pendingStairEntry = false"))
         #expect(try !source("SettingsPage.swift").contains("pendingStairEntry"))
+        // Profile's degree row is on the classes page since 2026-12-08.
+        #expect(try !source("ClassesPage.swift").contains("pendingStairEntry"))
+        #expect(try !source("ProfileClassesSection.swift").contains("pendingStairEntry"))
     }
 }

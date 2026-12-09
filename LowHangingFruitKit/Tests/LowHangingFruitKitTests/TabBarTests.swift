@@ -81,26 +81,58 @@ struct TabBarTests {
         #expect(SmoothTabBar.glyphSize == 24)
     }
 
-    @Test("the tiles are sweeper, degree, profile, ambassador, in that order")
+    /// Profile became two tiles on 2026-12-08 (Marco: classes, reminders);
+    /// ambassador mode went behind the gear, so it is never a tile.
+    @Test("the tiles are sweeper, degree, classes, reminders, in that order")
     func tileOrder() {
         #expect(MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: true)
-                == [.sweeper, .degree, .profile, .ambassador])
+                == [.sweeper, .degree, .classes, .reminders])
     }
 
-    @Test("degree is hidden when unavailable, ambassador unless signed in")
+    @Test("degree is hidden when unavailable; being an ambassador adds no tile; settings is never a tile")
     func tileGates() {
-        #expect(MoreGridView.tiles(degreeAvailable: false, ambassadorSignedIn: false) == [.sweeper, .profile])
-        #expect(MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: false) == [.sweeper, .degree, .profile])
-        #expect(MoreGridView.tiles(degreeAvailable: false, ambassadorSignedIn: true) == [.sweeper, .profile, .ambassador])
+        for signedIn in [false, true] {
+            #expect(MoreGridView.tiles(degreeAvailable: false, ambassadorSignedIn: signedIn)
+                    == [.sweeper, .classes, .reminders])
+            #expect(MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: signedIn)
+                    == [.sweeper, .degree, .classes, .reminders])
+            for degree in [false, true] {
+                #expect(!MoreGridView.tiles(degreeAvailable: degree, ambassadorSignedIn: signedIn).contains(.settings))
+            }
+        }
     }
 
     @Test("tile titles are lowercase and the symbols are the agreed ones")
     func tileLook() {
-        #expect(MoreTile.allCases.map(\.title) == ["sweeper", "degree", "profile", "ambassador"])
+        #expect(MoreTile.allCases.map(\.title) == ["sweeper", "degree", "classes", "reminders", "settings"])
+        #expect(MoreTile.allCases.allSatisfy { $0.title == $0.title.lowercased() })
         #expect(MoreTile.sweeper.symbol == "alarm.fill")
         #expect(MoreTile.degree.symbol == "stairs")
-        #expect(MoreTile.profile.symbol == "person.crop.circle.fill")
-        #expect(MoreTile.ambassador.symbol == ContentView.ambassadorBadgeSymbol)
+        #expect(MoreTile.classes.symbol == "books.vertical.fill")
+        #expect(MoreTile.reminders.symbol == "bell.fill")
+        #expect(MoreTile.settings.symbol == "gearshape")
+    }
+
+    /// Marco, 2026-12-08: "Center everything in the last page", and a gear
+    /// at the top right like ChatGPT's. The gear sits where the megaphone
+    /// sits on home (the header's 18pt + 48pt row, 20pt in), drawn like the
+    /// header's squircles, and opens the settings page through the grid's
+    /// own `open`.
+    @Test("the grid is centred on the page and the gear opens settings from the top right")
+    func centredGridAndGear() throws {
+        let more = try uiSource("MoreGridView.swift")
+        #expect(more.contains("GeometryReader { page in"))
+        #expect(more.contains(".frame(maxWidth: .infinity, minHeight: page.size.height)"))
+        #expect(more.contains(".padding(.vertical, Self.headerTop + Self.headerRow)"))
+        #expect(!more.contains(".padding(.top, 18 + 48)"))
+        #expect(more.contains(".overlay(alignment: .topTrailing) { gearButton }"))
+        #expect(more.contains("Button { open(.settings) }"))
+        #expect(more.contains(".frame(width: ContentView.headerButtonSize, height: ContentView.headerButtonSize)"))
+        #expect(more.contains("cornerRadius: ContentView.headerButtonSize * 0.32"))
+        #expect(more.contains("private static let headerTop: CGFloat = 18"))
+        #expect(more.contains("private static let headerRow: CGFloat = 48"))
+        #expect(more.contains("private static let edge: CGFloat = 20"))
+        #expect(MoreTile.settings.accessibilityLabel == "settings")
     }
 
     @Test("the dashboard keeps its lifecycle: pages are layered, not swapped, and the ask button is gone")
@@ -150,15 +182,18 @@ struct TabBarTests {
         #expect(!assistant.contains("composerFocused = true"))
     }
 
-    @Test("the more grid opens the Sweeper sheet and pushes the rest")
+    @Test("the more grid opens the Sweeper sheet and pushes the rest, the gear's settings included")
     func tileActions() throws {
         let source = try uiSource("ContentView.swift")
         let open = try #require(source.range(of: "private func openMoreTile"))
         let body = String(source[open.lowerBound...].prefix(400))
         #expect(body.contains("case .sweeper: showSweeper = true"))
         #expect(body.contains("case .degree: path.append(.degree)"))
-        #expect(body.contains("case .profile: path.append(.profile)"))
-        #expect(body.contains("case .ambassador: path = [.ambassador]"))
+        #expect(body.contains("case .classes: path.append(.classes)"))
+        #expect(body.contains("case .reminders: path.append(.reminders)"))
+        #expect(body.contains("case .settings: path.append(.settings)"))
+        #expect(!body.contains(".profile"))
+        #expect(!body.contains(".ambassador"))
     }
 
     // MARK: The page change (2026-12-08: "a nice jump kind of sensation that's smooth")
