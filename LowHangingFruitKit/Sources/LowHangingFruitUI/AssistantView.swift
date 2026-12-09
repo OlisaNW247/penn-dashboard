@@ -21,6 +21,10 @@ struct AssistantView: View {
     @State private var draft = ""
     @State private var sendPulse: Double = 0
     @State private var greetingIndex = 0
+    /// Which mascot stands at the top: wiz, prof or sage (2026-12-08). A
+    /// preference, kept in `UserDefaults.lhf`; the owl is the default.
+    @AppStorage(WizardMascot.storageKey, store: UserDefaults.lhf)
+    private var mascotRaw = WizardMascot.default.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var composerFocused: Bool
     #if os(iOS)
@@ -109,7 +113,7 @@ struct AssistantView: View {
             Color.v2Bg.ignoresSafeArea()
             if conversation.isFresh {
                 // The shape cluster that sat above the greeting is gone
-                // (2026-12-08): the owl at the top is the page's mark now,
+                // (2026-12-08): the mascot at the top is the page's mark now,
                 // and two mascots would be one too many. The greeting stays.
                 greetingBlock
                     .padding(.horizontal, 24)
@@ -175,14 +179,14 @@ struct AssistantView: View {
 
     /// New chat (only once there is a chat) and history, for a pushed
     /// screen's toolbar. The tab draws the same two actions in its top row,
-    /// one each side of the owl (`header`).
+    /// one each side of the mascot (`header`).
     private var actionButtons: some View {
         HStack(spacing: 16) {
             if !conversation.isFresh {
                 Button(action: startNewChat) { Image(systemName: "square.and.pencil") }
                     .accessibilityLabel("New chat")
             }
-            Button(action: openHistory) { Image(systemName: "clock.arrow.circlepath") }
+            Button(action: openHistory) { Image(systemName: "line.3.horizontal") }
                 .accessibilityLabel("Chat history")
         }
         .foregroundStyle(Color.v2Ink)
@@ -202,41 +206,51 @@ struct AssistantView: View {
 
     // MARK: Header
 
-    /// The top of the page (2026-12-08): the owl on its "wizard" pill in the
-    /// middle, after ChatGPT's agent page. In the tab, its two corner buttons
-    /// map onto ours: the menu on the left is chat history, the button on the
-    /// right is a new chat. New chat only exists once there is a chat; an
-    /// empty slot of the same size holds its place so the owl stays centred.
-    /// A pushed screen keeps both buttons in its toolbar and shows only the
-    /// owl here.
+    /// The top of the page (2026-12-08): the mascot standing on its name tag
+    /// in the middle, after ChatGPT's agent page. Tapping the mascot or its
+    /// tag opens the menu of all three (`WizardBadge`).
     ///
-    /// The owl bobs while the fresh screen waits, and stops while the
+    /// History is the top-right button, three lines like Claude's chat list
+    /// (Marco, the same day: the rewind clock it had did not make sense). It
+    /// stands where every tab's top-right button stands, so moving between
+    /// tabs moves nothing there: a 52pt squircle, its top 18pt down and its
+    /// trailing edge 36pt in from the screen's right, the spot the
+    /// dashboard's megaphone and the more page's gear take too. New chat is
+    /// its mirror on the left, and only exists once there is a chat. The
+    /// badge sits on its own layer, centred, so a button coming or going
+    /// never moves it. A pushed screen keeps both buttons in its toolbar and
+    /// shows only the mascot here.
+    ///
+    /// The mascot bobs while the fresh screen waits, and stops while the
     /// student types, once a conversation is under way, and under Reduce
     /// Motion: the rule the shape cluster it replaces hovered by.
     private var header: some View {
-        HStack(alignment: .top, spacing: 0) {
+        ZStack(alignment: .top) {
+            WizardBadge(mascot: mascot, hovers: conversation.isFresh && !composerFocused && !reduceMotion)
+                // 6, not the 10 the 56pt owl had: the 30% larger mascots of
+                // the same day already make the header 19pt taller, and the
+                // transcript and the greeting sit below it (the inset moves
+                // them down by itself).
+                .padding(.top, embeddedInTab ? 6 : 4)
             if embeddedInTab {
-                cornerButton("clock.arrow.circlepath", label: "Chat history", action: openHistory)
-            }
-            Spacer(minLength: 8)
-            WizardBadge(hovers: conversation.isFresh && !composerFocused && !reduceMotion)
-            Spacer(minLength: 8)
-            if embeddedInTab {
-                if conversation.isFresh {
-                    Color.clear.frame(width: Self.cornerSize, height: Self.cornerSize)
-                } else {
-                    cornerButton("square.and.pencil", label: "New chat", action: startNewChat)
+                HStack(spacing: 0) {
+                    if !conversation.isFresh {
+                        cornerButton("square.and.pencil", label: "New chat", action: startNewChat)
+                    }
+                    Spacer(minLength: 0)
+                    cornerButton("line.3.horizontal", label: "Chat history", action: openHistory)
                 }
+                .padding(.horizontal, Self.topRightInset)
+                .padding(.top, Self.cornerTop)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, embeddedInTab ? 10 : 4)
+        .frame(maxWidth: .infinity)
         .padding(.bottom, 8)
         .background(
             // The transcript scrolls under the header. Solid paper behind
-            // the owl and the pill, fading only in the last strip below
+            // the mascot and its tag, fading only in the last strip below
             // them, like the composer's fade, so answer text never runs
-            // behind the word "wizard".
+            // behind the mascot's name.
             LinearGradient(
                 stops: [
                     .init(color: Color.v2Bg, location: 0),
@@ -252,23 +266,37 @@ struct AssistantView: View {
         .modifier(ComposerKeyboardDismissal(focus: $composerFocused))
     }
 
-    private static let cornerSize: CGFloat = 44
+    /// The top-right button's spot, shared by every tab (2026-12-08): its
+    /// trailing edge this far in from the screen's right. To be replaced by
+    /// the shared constant when the tabs are merged.
+    private static let topRightInset: CGFloat = 36
+    /// And its top this far down from the top of the page.
+    private static let cornerTop: CGFloat = 18
+    /// The dashboard header's squircle size, so the two buttons match the
+    /// megaphone they stand in for.
+    private static let cornerSize: CGFloat = 52
+    private static let cornerShape = RoundedRectangle(cornerRadius: cornerSize * 0.32, style: .continuous)
+    /// Grape: ask's own colour in the app, as marigold is the megaphone's.
+    private static let cornerAccent = Color.smoothGrape
 
-    /// A round neutral button, as ChatGPT draws the two beside its owl: the
-    /// same faint ink wash the pill and the source chips use, so it reads in
-    /// light and after sunset alike. Sits a little below the row's top so
-    /// its centre lines up with the owl's goggles rather than its ear tufts.
+    /// The stored mascot as a binding the badge's menu can set.
+    private var mascot: Binding<WizardMascot> {
+        Binding(get: { WizardMascot.stored(mascotRaw) }, set: { mascotRaw = $0.rawValue })
+    }
+
+    /// One of the two corner buttons, drawn like the dashboard's header
+    /// button: a continuous-cornered squircle (0.32 of its side) with an 18%
+    /// wash of its accent, no outline, and an ink glyph.
     private func cornerButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Color.v2Ink)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.smoothInk)
                 .frame(width: Self.cornerSize, height: Self.cornerSize)
-                .background(Circle().fill(Color.v2Ink.opacity(0.06)))
-                .contentShape(Circle())
+                .background(Self.cornerShape.fill(Self.cornerAccent.opacity(0.18)))
+                .contentShape(Self.cornerShape)
         }
         .buttonStyle(.plain)
-        .padding(.top, 4)
         .accessibilityLabel(label)
     }
 
@@ -286,7 +314,11 @@ struct AssistantView: View {
     }
 
     private var greeting: String {
-        AssistantPresentation.greeting(index: greetingIndex, date: Date())
+        AssistantFlourish.greeting(
+            AssistantPresentation.greeting(index: greetingIndex, date: Date()),
+            index: greetingIndex,
+            mascot: WizardMascot.stored(mascotRaw)
+        )
     }
 
     // MARK: Transcript
@@ -477,7 +509,7 @@ struct AssistantView: View {
     private var composer: some View {
         HStack(spacing: 11) {
             HStack(spacing: 8) {
-                TextField("What’s due this week?", text: $draft, axis: .vertical)
+                TextField(AssistantFlourish.placeholder, text: $draft, axis: .vertical)
                     .font(.lhfSans(16, weight: .regular))
                     .foregroundStyle(Color.v2Ink)
                     .lineLimit(1...4)
@@ -677,6 +709,33 @@ private struct InlineTitleIfPushed: ViewModifier {
     }
 }
 #endif
+
+/// The small emoji at the end of the page's example text (Marco,
+/// 2026-12-08: "for the example texts with the ai like: Ask a question about
+/// your classes. Or just add some like design element to this ai page"). One
+/// emoji each, and the first greeting's is the chosen mascot's own, which is
+/// the page's one touch that follows the mascot.
+///
+/// Display only. None of this text is ever sent: the placeholder is a hint
+/// in an empty field (the send button is off while the field is empty), the
+/// greeting is a heading, and the page has no suggestion buttons whose text
+/// could become the question. So there is nothing to strip before `ask`.
+enum AssistantFlourish {
+    /// The composer's example question.
+    static let placeholder = "What’s due this week? 📅"
+
+    /// The greeting with its emoji: the mascot's own on the first line (the
+    /// one about classes), a sparkle on the second, a sun on the weekday.
+    static func greeting(_ text: String, index: Int, mascot: WizardMascot) -> String {
+        let emoji: String
+        switch index % 3 {
+        case 0: emoji = mascot.emoji
+        case 1: emoji = "✨"
+        default: emoji = "☀️"
+        }
+        return "\(text) \(emoji)"
+    }
+}
 
 /// Closing the keyboard from outside the composer (2026-12-08, Marco: "you
 /// can't click off the AI once you start typing").
