@@ -269,7 +269,7 @@ struct AssistantView: View {
     /// The top-right button's spot, shared by every tab (2026-12-08): its
     /// trailing edge this far in from the screen's right. To be replaced by
     /// the shared constant when the tabs are merged.
-    private static let topRightInset: CGFloat = 36
+    private static let topRightInset: CGFloat = ContentView.topRightInset
     /// And its top this far down from the top of the page.
     private static let cornerTop: CGFloat = 18
     /// The dashboard header's squircle size, so the two buttons match the

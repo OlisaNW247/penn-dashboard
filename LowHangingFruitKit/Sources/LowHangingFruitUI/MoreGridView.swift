@@ -11,7 +11,7 @@ import SwiftUI
 /// ChatGPT's grid page keeps its settings. A calendar tile is decided and
 /// arrives at merge (2026-12-09); the grid below is laid out for five.
 enum MoreTile: Hashable, CaseIterable {
-    case sweeper, degree, classes, reminders, settings
+    case sweeper, degree, classes, reminders, calendar, settings
 
     /// The whole of the tile's copy, capitalised. The app writes its labels
     /// in lower case everywhere else; this page is the one exception, by the
@@ -23,6 +23,7 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: "Degree"
         case .classes: "Classes"
         case .reminders: "Reminders"
+        case .calendar: "Calendar"
         case .settings: "Settings"
         }
     }
@@ -54,6 +55,7 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: "🎓"
         case .classes: "🎒"
         case .reminders: "🔔"
+        case .calendar: "🗓️"
         case .settings: ""
         }
     }
@@ -68,6 +70,7 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: "stairs"
         case .classes: "books.vertical.fill"
         case .reminders: "bell.fill"
+        case .calendar: "calendar"
         case .settings: "gearshape"
         }
     }
@@ -87,6 +90,7 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: .smoothLemon
         case .classes: .smoothTeal
         case .reminders: .smoothCobalt
+        case .calendar: CalendarPage.accent
         case .settings: .smoothMuted
         }
     }
@@ -100,6 +104,7 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: .smoothLemonInk
         case .classes: .smoothTealInk
         case .reminders: .smoothCobaltInk
+        case .calendar: .smoothGrapeInk
         case .settings: .smoothInk
         }
     }
@@ -177,7 +182,9 @@ struct MoreGridView: View {
     static func tiles(degreeAvailable: Bool, ambassadorSignedIn: Bool) -> [MoreTile] {
         var result: [MoreTile] = [.sweeper]
         if degreeAvailable { result.append(.degree) }
-        result += [.classes, .reminders]
+        // The calendar (2026-12-09, Marco: "a tile on the more page") is
+        // `CalendarPage`, pushed like classes and reminders.
+        result += [.classes, .reminders, .calendar]
         return result
     }
 
@@ -187,11 +194,10 @@ struct MoreGridView: View {
     /// between tabs is smaller: 18pt from the top and 36pt from the right
     /// edge (the 20pt edge and 16pt more), centred over home's filter and +
     /// buttons, where the megaphone and the wizard's history button sit.
-    /// `topRightInset` is replaced by the shared constant at merge.
     private static let headerTop: CGFloat = 18
     private static let headerRow: CGFloat = ContentView.headerButtonSize
     private static let edge: CGFloat = 20
-    private static let topRightInset: CGFloat = 36
+    private static let topRightInset: CGFloat = ContentView.topRightInset
     private static let gearShape = RoundedRectangle(cornerRadius: ContentView.headerButtonSize * 0.32,
                                                     style: .continuous)
 

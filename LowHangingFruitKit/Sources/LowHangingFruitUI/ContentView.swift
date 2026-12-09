@@ -132,6 +132,9 @@ struct ContentView: View {
         /// a settings page. Neither way in can fire under a sheet today: the
         /// tile is covered by it, and the launch argument runs before one.
         case sweeper
+        /// The month calendar of the dashboard's own cards (2026-12-09), from
+        /// the more tab's Calendar tile.
+        case calendar
         case grades
         case report(courseID: String, courseName: String)
         case degree
@@ -215,6 +218,12 @@ struct ContentView: View {
                     SettingsPage()
                         .environmentObject(state)
                         .environmentObject(scheduler)
+                case .calendar:
+                    // Built from `vm.items` each time the path re-renders, so a
+                    // card swiped off here leaves the grid at once. Its class
+                    // filter starts from home's and never writes back.
+                    CalendarPage(items: vm.items, courses: filterableCourses,
+                                 classFilter: classFilter, actions: calendarActions)
                 case .sweeper:
                     // The Sweeper's choices reschedule themselves as they are
                     // made (`NotificationScheduler.rescheduleAfterPreferenceChange`);
@@ -703,6 +712,7 @@ struct ContentView: View {
         case .degree: path.append(.degree)
         case .classes: path.append(.classes)
         case .reminders: path.append(.reminders)
+        case .calendar: path.append(.calendar)
         case .settings: path.append(.settings)
         }
     }
@@ -1082,6 +1092,11 @@ struct ContentView: View {
             // title block is as tall as the button (`headerButtonSize`).
             announcementFindsButton
                 .frame(height: Self.headerButtonSize)
+                // Centred over the filter and + below it (2026-12-09, Marco's
+                // own idea, option A on the options page), which puts its
+                // right edge at the shared `topRightInset`; the header itself
+                // is already 20pt in.
+                .padding(.trailing, Self.topRightInset - 20)
         }
     }
 
@@ -1163,6 +1178,15 @@ struct ContentView: View {
     /// three buttons beside "Smooth Wednesday", and the owner's rule was that
     /// the buttons give way before the title does.
     static let headerButtonSize: CGFloat = 52
+    /// Where every tab's top-right button stands (2026-12-09): the right
+    /// edge of home's megaphone, the wizard page's history (three lines) and
+    /// the more tab's gear, all 52pt and 18pt from the top. Marco: the same
+    /// spot on every page "adds a little bit of formatting consistency that
+    /// makes the jump a little less large". 36 is not a tuned number: the
+    /// control row's filter and + are 38pt each, 8pt apart, 20pt from the
+    /// edge, so their pair's centre is 62pt in, and a 52pt button centred
+    /// over it ends 36pt in.
+    static let topRightInset: CGFloat = 20 + (38 + 8 + 38) / 2 - headerButtonSize / 2
     /// The glyph in it: about 0.4 of the side, as 17pt was of 42.
     static let headerGlyphSize: CGFloat = 22
     private static let headerShape = RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)
@@ -1460,6 +1484,37 @@ struct ContentView: View {
             guard !item.isCompleted else { return }
             counts[item.assignment.course, default: 0] += 1
         }
+    }
+
+    /// What a card on the calendar page can do: the same closures the
+    /// timeline's cards use, so completing, editing or undoing there is the
+    /// same act as on home (the edit and draft sheets hang off this view,
+    /// outside the stack, so they open over the pushed page).
+    private var calendarActions: CalendarActions {
+        CalendarActions(
+            complete: { item in
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { vm.complete(item) }
+                rescheduleNotifications()
+            },
+            commit: { vm.commitCompletion($0) },
+            edit: { editing = $0 },
+            remove: { item in
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { vm.removeOwnTask(item) }
+                rescheduleNotifications()
+            },
+            undo: { vm.undoFacts($0); rescheduleNotifications() },
+            reviewDraft: { item in
+                if let draft = item.agentDraft { reviewingDraft = AgentDraftReview(draftID: draft.draftID) }
+            },
+            draftOpened: { item in
+                guard let draft = item.agentDraft else { return }
+                Task { await state.markAgentDraftSeen(draft.draftID) }
+            },
+            uncomplete: { item in
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { vm.uncomplete(item) }
+                rescheduleNotifications()
+            }
+        )
     }
 
     private func matchesClassFilter(_ item: DashItem) -> Bool {

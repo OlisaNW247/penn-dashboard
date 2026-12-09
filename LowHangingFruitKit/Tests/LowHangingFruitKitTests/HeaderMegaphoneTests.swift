@@ -75,5 +75,9 @@ struct HeaderMegaphoneTests {
         #expect(header.contains(".frame(height: Self.headerButtonSize, alignment: .center)"))
         #expect(header.contains("announcementFindsButton\n                .frame(height: Self.headerButtonSize)"))
         #expect(source.contains(".font(.system(size: Self.headerGlyphSize, weight: .semibold))"))
+        // Centred over the filter and + (2026-12-09): right edge 36pt in,
+        // the spot the wizard page's history and the more tab's gear share.
+        #expect(header.contains(".padding(.trailing, Self.topRightInset - 20)"))
+        #expect(ContentView.topRightInset == 36)
     }
 }

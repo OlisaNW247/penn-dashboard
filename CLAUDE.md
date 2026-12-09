@@ -473,37 +473,54 @@ Keep this current. It is the fastest way for a new session to know what exists.
   Continue, and the vault is only the repair tool Profile → accounts
   opens through "update password" once Penn has rejected a saved password.
 - **The bottom bar** (2026-12-08, `design/tab-bar-2026-12-08`, not merged
-  or pushed; Marco asked for ChatGPT's new iPhone layout). Three buttons
+  or pushed; Marco asked for ChatGPT's new iPhone layout, and on 2026-12-09
+  said "we're probably going to end up taking it"). Three buttons
   (`SmoothTabBar`, drawn outline glyphs `SmoothTabGlyph` that fill when
-  selected; the pill shares the switch's tan `SmoothSegmentStyle.selectedFill`):
+  selected; the pill shares the switch's tan `SmoothSegmentStyle.selectedFill`).
+  Every tab's top-right button stands in one spot, `ContentView.topRightInset`
+  (36pt from the right edge, 18pt from the top, 52pt), centred over home's
+  filter and + so the jump between tabs is smaller:
   - **home**: the dashboard. Its header is the title, the date and the
-    megaphone alone, 52pt, top right. The todo · all · prev switch is white
-    with the picked option filled tan, touching the tan outline (Marco: "the
-    picked one is filled, the other ones are white"). The floating ask button
-    and the stairs foot are gone.
-  - **ask**, now **wizard** (`AssistantView` with `embeddedInTab`): a pixel
-    owl with aviator goggles (`WizardOwl`, a 24×24 character map drawn in a
-    `Canvas`) on a "wizard" pill, history left and new chat right. A tap
-    above the composer or a downward swipe closes the keyboard, which brings
-    the bar back.
-  - **more** (`MoreGridView`): centred tiles sweeper, degree (where degree
-    mode is available), classes (`ClassesPage`: Canvas and Gradescope
-    accounts, then the class list) and reminders (`RemindersPage`: reminders,
-    then notifications with the ai-assist opt-out), and a gear at the top
-    right for settings (`SettingsPage`: appearance, ambassador mode, send
-    feedback, privacy policy, then name, iCloud sync and the agent rows).
-    There is no Profile page any more (`ProfileView` deleted, `DashRoute`
-    has `.classes`, `.reminders`, `.settings`); `docs/PRIVACY.md` names the
-    new paths. `docs/appstore/REVIEW_NOTES.md` and `docs/site/privacy.html`
-    still say "Profile" (see Known gaps).
+    megaphone alone (52pt squircle, 18% marigold, no outline), over the
+    filter and +. The todo · all · prev switch has a cream track with the
+    picked option filled tan to its outline (Marco: "the picked one is
+    filled", then "make the colors both slightly lighter": 0.42 and 0.55).
+    The floating ask button and the stairs foot are gone.
+  - **wizard** (`AssistantView` with `embeddedInTab`): three pixel mascots
+    a student picks from (`WizardMascot.swift`, 32×32 maps drawn in a
+    `Canvas`): **wiz** the owl in a wizard hat and goggles (default),
+    **prof** the white yak, **sage** the frog. Each stands on its lower-case
+    name tag; tapping either opens the picker (a `UserDefaults.lhf`
+    preference). Visual and name only: nothing sent to the model changes.
+    History is three lines in the top-right spot; new chat mirrors it on
+    the left once a chat has started. The greeting and placeholder end in a
+    small emoji. A tap above the composer or a downward swipe closes the
+    keyboard, which brings the bar back.
+  - **more** (`MoreGridView`): tiles with capitalised names and large Apple
+    emoji that fill the page in pairs (an odd one spans the width): Sweeper
+    🚨, Degree 🎓 (where degree mode is available), Classes 🎒
+    (`ClassesPage`: Canvas and Gradescope accounts, then the class list),
+    Reminders 🔔 (`RemindersPage`: reminders, then notifications with the
+    ai-assist opt-out) and Calendar 🗓️ (`CalendarPage`: a month grid of the
+    dashboard's own cards with class-coloured dots, its own class filter
+    seeded from home's). The gear in the top-right spot opens settings
+    (`SettingsPage`: appearance, ambassador mode, send feedback, privacy
+    policy, then name, iCloud sync and the agent rows). Every tile pushes a
+    `DashRoute` (the Sweeper too since 2026-12-09; it was a sheet). There
+    is no Profile page any more (`ProfileView` deleted); `docs/PRIVACY.md`
+    names the new paths. `docs/appstore/REVIEW_NOTES.md` and
+    `docs/site/privacy.html` still say "Profile" (see Known gaps).
 
   Not a system `TabView`: ContentView's refresh loop, Sweeper reads and
   notification routing are modifiers on its stack and must run whatever tab
   shows, so the pages are layered in one `ZStack` (home always alive, ask
   built on first visit and rebuilt only while its chat is empty, through
   `AskSnapshot`/`AskTabPage` so a dashboard redraw never re-runs
-  `AssistantView.init`'s disk read). Pages slide in from their tab's side on
-  a soft spring (a cross-fade under Reduce Motion). Pushed pages cover the
+  `AssistantView.init`'s disk read; since 2026-12-09 it is built in the
+  tap, before the change, so the slide drops no frames). Pages slide in
+  from their tab's side on a soft spring (a cross-fade under Reduce Motion);
+  DEBUG builds can try other styles with `-LHFTabTransition <name>` or a
+  0.7 s hold on the bar. Marco on the slide: "isn't actually that bad". Pushed pages cover the
   bar; the keyboard hides it. Grade Watcher has no entry point at all now
   (it was behind its off flag anyway).
 - **Dashboard** (`ContentView`):

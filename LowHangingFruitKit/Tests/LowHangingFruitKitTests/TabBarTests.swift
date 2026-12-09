@@ -83,19 +83,19 @@ struct TabBarTests {
 
     /// Profile became two tiles on 2026-12-08 (Marco: classes, reminders);
     /// ambassador mode went behind the gear, so it is never a tile.
-    @Test("the tiles are sweeper, degree, classes, reminders, in that order")
+    @Test("the tiles are sweeper, degree, classes, reminders, calendar, in that order")
     func tileOrder() {
         #expect(MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: true)
-                == [.sweeper, .degree, .classes, .reminders])
+                == [.sweeper, .degree, .classes, .reminders, .calendar])
     }
 
     @Test("degree is hidden when unavailable; being an ambassador adds no tile; settings is never a tile")
     func tileGates() {
         for signedIn in [false, true] {
             #expect(MoreGridView.tiles(degreeAvailable: false, ambassadorSignedIn: signedIn)
-                    == [.sweeper, .classes, .reminders])
+                    == [.sweeper, .classes, .reminders, .calendar])
             #expect(MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: signedIn)
-                    == [.sweeper, .degree, .classes, .reminders])
+                    == [.sweeper, .degree, .classes, .reminders, .calendar])
             for degree in [false, true] {
                 #expect(!MoreGridView.tiles(degreeAvailable: degree, ambassadorSignedIn: signedIn).contains(.settings))
             }
@@ -106,13 +106,14 @@ struct TabBarTests {
     /// one exception to the app's lower case.
     @Test("tile titles are capitalised and the symbols are the agreed ones")
     func tileLook() {
-        #expect(MoreTile.allCases.map(\.title) == ["Sweeper", "Degree", "Classes", "Reminders", "Settings"])
+        #expect(MoreTile.allCases.map(\.title) == ["Sweeper", "Degree", "Classes", "Reminders", "Calendar", "Settings"])
         #expect(MoreTile.allCases.allSatisfy { $0.title.first?.isUppercase == true })
         #expect(MoreTile.allCases.allSatisfy { $0.title.dropFirst() == $0.title.dropFirst().lowercased() })
         #expect(MoreTile.sweeper.symbol == "alarm.fill")
         #expect(MoreTile.degree.symbol == "stairs")
         #expect(MoreTile.classes.symbol == "books.vertical.fill")
         #expect(MoreTile.reminders.symbol == "bell.fill")
+        #expect(MoreTile.calendar.symbol == "calendar")
         #expect(MoreTile.settings.symbol == "gearshape")
     }
 
@@ -133,7 +134,8 @@ struct TabBarTests {
         #expect(MoreGridView.gridTop == 18 + ContentView.headerButtonSize + 16)
         #expect(MoreGridView.gridBottom == 16)
         #expect(!more.contains(".padding(.vertical, Self.headerTop + Self.headerRow)"))
-        #expect(more.contains("private static let topRightInset: CGFloat = 36"))
+        #expect(more.contains("private static let topRightInset: CGFloat = ContentView.topRightInset"))
+        #expect(ContentView.topRightInset == 36)
         #expect(more.contains(".padding(.trailing, Self.topRightInset)"))
         #expect(!more.contains(".padding(.trailing, Self.edge)"))
         #expect(more.contains(".overlay(alignment: .topTrailing) { gearButton }"))
@@ -340,7 +342,7 @@ struct TabBarTests {
         #expect(tiles.allSatisfy { !$0.emoji.isEmpty })
         #expect(Set(tiles.map(\.emoji)).count == tiles.count)
         // Picked from a contact sheet of four per tile (2026-12-09).
-        #expect(tiles.map(\.emoji) == ["🚨", "🎓", "🎒", "🔔"])
+        #expect(tiles.map(\.emoji) == ["🚨", "🎓", "🎒", "🔔", "🗓️"])
         #expect(MoreTile.settings.emoji.isEmpty)
         // Marco, 2026-12-09, of the first set: "the current emojis are pretty
         // bad". The Sweeper's alarm clock and the stack of books are gone.
@@ -376,9 +378,9 @@ struct TabBarTests {
         #expect(four == [["sweeper"], ["classes", "reminders"], ["calendar"]])
         let five = MoreGridLayout.rows(["sweeper", "degree", "classes", "reminders", "calendar"])
         #expect(five == [["sweeper", "degree"], ["classes", "reminders"], ["calendar"]])
-        // Today's tiles, before the calendar: one wide Sweeper, a pair, one wide.
+        // Today's tiles, with the calendar: two pairs and a wide Calendar.
         let today = MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: false)
-        #expect(MoreGridLayout.rows(today) == [[.sweeper], [.degree, .classes], [.reminders]])
+        #expect(MoreGridLayout.rows(today) == [[.sweeper, .degree], [.classes, .reminders], [.calendar]])
     }
 
     @Test("rows share the page between the gear and the bar, within a floor and a ceiling")

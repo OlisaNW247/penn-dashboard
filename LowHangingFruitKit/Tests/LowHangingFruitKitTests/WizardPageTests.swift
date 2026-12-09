@@ -441,7 +441,8 @@ struct WizardPageTests {
         // The spot every tab's top-right button shares: 52pt, 18pt down, 36pt in.
         #expect(header.contains(".padding(.horizontal, Self.topRightInset)"))
         #expect(header.contains(".padding(.top, Self.cornerTop)"))
-        #expect(ask.contains("private static let topRightInset: CGFloat = 36"))
+        #expect(ask.contains("private static let topRightInset: CGFloat = ContentView.topRightInset"))
+        #expect(ContentView.topRightInset == 36)
         #expect(ask.contains("private static let cornerTop: CGFloat = 18"))
         #expect(ask.contains("private static let cornerSize: CGFloat = 52"))
         // Drawn like the dashboard's header button: a squircle, an 18% wash, no outline.

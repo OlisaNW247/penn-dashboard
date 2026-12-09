@@ -1261,6 +1261,15 @@ Kept so nobody rebuilds them blind.
 
 ## Done recently
 
+- **2026-12-09.** The tab-bar line takes a night of parallel sessions,
+  merged by the master on `design/tab-bar-2026-12-08`: three wizard mascots
+  (wiz, prof, sage) on name tags; the more tab's big emoji tiles,
+  capitalised; a Calendar tile and page; the Sweeper pushed like the other
+  tiles; the wizard page built before the tab change; one top-right spot on
+  every tab (`ContentView.topRightInset`), with the megaphone centred over
+  the filter and + (Marco's option A, not the options page's pill C).
+  `scripts/build-to-phone.sh` refuses to install a build older than the
+  phone's.
 - **2026-12-09.** Degree mode redesigned to Marco's spec on
   `claude/degree-hub-61d0de` (off `design/tab-bar-2026-12-08`): an "Audit my
   degree" start page whose first audit plays the stair moment once; a hub in
