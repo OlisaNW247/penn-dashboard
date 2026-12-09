@@ -163,7 +163,7 @@ struct ContentView: View {
             // degree, ambassador) covers it without any hiding logic.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !keyboardVisible {
-                    SmoothTabBar(selection: $tab)
+                    SmoothTabBar(selection: $tab, willSelect: prepareForTab)
                 }
             }
             #if os(iOS)
@@ -175,14 +175,13 @@ struct ContentView: View {
             }
             #endif
             .onChange(of: tab) { oldTab, newTab in
-                guard newTab == .ask else { return }
-                // The first visit mounts the page; it arrives from the side of
-                // the tab it left. Written only then, so an ordinary tab
-                // switch costs no second redraw of this view.
-                if askSnapshot == nil { askArrivesFrom = oldTab }
-                // First visit, or an empty chat: open on a fresh snapshot of
-                // the student's data. A chat in progress is left alone.
-                if askSnapshot == nil || askIsFresh { rebuildAskPage() }
+                // The bar prepares the ask page before it changes the tab
+                // (`prepareForTab`). This only catches a change the bar did
+                // not make, so the page is never missing; it never rebuilds
+                // a page the bar has just built.
+                guard newTab == .ask, askSnapshot == nil else { return }
+                askArrivesFrom = oldTab
+                rebuildAskPage()
             }
             .background(Color.smoothPaper.ignoresSafeArea())
             .navigationDestination(for: DashRoute.self) { route in
@@ -617,10 +616,12 @@ struct ContentView: View {
     /// grid is stateless.
     ///
     /// Since 2026-12-08 the change between pages is animated (Marco: "a nice
-    /// jump kind of sensation that's smooth"): the page you open slides in
-    /// from its side of the bar and the one you leave eases out the other way
-    /// (`SmoothTabMotion`). The layering is unchanged: `TabPageMotion` only
-    /// poses home and ask in place, and `TabPageSlot` mounts the more grid
+    /// jump kind of sensation that's smooth"). The first try slid the pages
+    /// sideways; the same night, at "not that clean", it became a fade
+    /// through: the page you leave fades where it stands and the page you open
+    /// rises into place a beat later (`TabTransitionStyle`, `SmoothTabMotion`;
+    /// a DEBUG build can try the others). The layering is unchanged:
+    /// `TabPageMotion` only poses home and ask in place, and `TabPageSlot` mounts the more grid
     /// and the first ask page with a transition, so home is never rebuilt and
     /// a chat in progress is never torn down. Each animation is scoped to the
     /// page's own opacity, scale and offset; nothing inside a page animates
@@ -643,6 +644,23 @@ struct ContentView: View {
                 )
             }
         }
+    }
+
+    /// Runs in the bar's tap, before the tab changes (`SmoothTabBar.willSelect`),
+    /// so the ask page is built in the same update that starts the change and
+    /// the motion starts with nothing left to build. Built afterwards, in
+    /// `onChange(of: tab)`, the page (a fresh snapshot, and `AssistantView.init`
+    /// reading every saved chat from disk) landed a frame into the motion and
+    /// the change stuttered at its start (2026-12-08, `TabTransitionStyle`).
+    private func prepareForTab(_ next: SmoothTab) {
+        guard next == .ask else { return }
+        // The first visit mounts the page; it arrives from the side of the
+        // tab it left. Written only then, so an ordinary tab switch costs no
+        // second redraw of this view.
+        if askSnapshot == nil { askArrivesFrom = tab }
+        // First visit, or an empty chat: open on a fresh snapshot of the
+        // student's data. A chat in progress is left alone.
+        if askSnapshot == nil || askIsFresh { rebuildAskPage() }
     }
 
     /// Takes a new snapshot of the student's data and bumps the generation in

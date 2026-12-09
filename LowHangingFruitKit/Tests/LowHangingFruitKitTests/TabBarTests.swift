@@ -149,11 +149,11 @@ struct TabBarTests {
         // A hidden page takes no touches and is hidden from VoiceOver.
         let bar = try uiSource("SmoothTabBar.swift")
         let motion = try #require(bar.range(of: "struct TabPageMotion: ViewModifier"))
-        let motionBody = String(bar[motion.lowerBound...].prefix(1200))
+        let motionBody = String(bar[motion.lowerBound...].prefix(2200))
         #expect(motionBody.contains(".allowsHitTesting(shown)"))
         #expect(motionBody.contains(".accessibilityHidden(!shown)"))
         #expect(!source.contains("TabView("))
-        #expect(source.contains("SmoothTabBar(selection: $tab)"))
+        #expect(source.contains("SmoothTabBar(selection: $tab, willSelect: prepareForTab)"))
         #expect(source.contains(".safeAreaInset(edge: .bottom, spacing: 0)"))
         #expect(source.contains("@State private var tab: SmoothTab = .home"))
         #expect(source.contains("-LHFShowAssistant\") { tab = .ask"))
@@ -197,74 +197,93 @@ struct TabBarTests {
     }
 
     // MARK: The page change (2026-12-08: "a nice jump kind of sensation that's smooth")
+    //
+    // The first try slid the pages sideways. The same night (Marco: "not that
+    // clean") it became one of five styles, `slide`, kept in DEBUG builds for
+    // comparison; a Release build fades through (`TabTransitionTests`). These
+    // pin that `slide` is still the first try, number for number.
 
     @Test("a hidden page waits on its own side of the bar; the selected one sits still")
     func hiddenOffsets() {
         let d = SmoothTabMotion.slide
         #expect(d == 28)
-        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .home) == 0)
-        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .ask) == -d)
-        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .more) == -d)
-        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .home) == d)
-        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .more) == -d)
-        #expect(SmoothTabMotion.hiddenOffset(of: .more, toward: .ask) == d)
+        #expect(SmoothTabMotion.horizontalOffset(of: .home, toward: .home, distance: d) == 0)
+        #expect(SmoothTabMotion.horizontalOffset(of: .home, toward: .ask, distance: d) == -d)
+        #expect(SmoothTabMotion.horizontalOffset(of: .home, toward: .more, distance: d) == -d)
+        #expect(SmoothTabMotion.horizontalOffset(of: .ask, toward: .home, distance: d) == d)
+        #expect(SmoothTabMotion.horizontalOffset(of: .ask, toward: .more, distance: d) == -d)
+        #expect(SmoothTabMotion.horizontalOffset(of: .more, toward: .ask, distance: d) == d)
         // Going home to ask: home leaves to the left, ask arrives from the right.
-        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .ask) < 0)
-        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .home) > 0)
+        #expect(SmoothTabMotion.horizontalOffset(of: .home, toward: .ask, distance: d) < 0)
+        #expect(SmoothTabMotion.horizontalOffset(of: .ask, toward: .home, distance: d) > 0)
+        // The slide style's hidden pose is that offset.
+        #expect(SmoothTabMotion.hiddenPose(of: .home, toward: .ask, style: .slide, reduceMotion: false).x == -d)
+        #expect(SmoothTabMotion.hiddenPose(of: .ask, toward: .home, style: .slide, reduceMotion: false).x == d)
     }
 
     @Test("a page mounted on demand enters from the tab it left, or from its own end of the bar")
     func entryOffsets() {
         let d = SmoothTabMotion.slide
-        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .home) == d)
-        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .more) == -d)
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .home, distance: d) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .more, distance: d) == -d)
         // The more grid is the rightmost tab: always from the right.
-        #expect(SmoothTabMotion.entryOffset(of: .more, from: nil) == d)
-        #expect(SmoothTabMotion.entryOffset(of: .more, from: .ask) == d)
-        #expect(SmoothTabMotion.entryOffset(of: .home, from: nil) == -d)
-        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .ask) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .more, from: nil, distance: d) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .more, from: .ask, distance: d) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .home, from: nil, distance: d) == -d)
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .ask, distance: d) == d)
+        #expect(SmoothTabMotion.entryPose(of: .ask, from: .more, style: .slide, reduceMotion: false).x == -d)
+        // The more grid leaves the way it came: to the right.
+        #expect(SmoothTabMotion.exitPose(of: .more, style: .slide, reduceMotion: false).x == d)
     }
 
     @Test("the hidden pose is small and to the side, except under Reduce Motion, where it only fades")
     func poses() {
-        let hidden = TabPagePose.hidden(offset: 28, reduceMotion: false)
-        #expect(hidden.opacity == 0 && hidden.scale == SmoothTabMotion.hiddenScale && hidden.offset == 28)
+        let hidden = SmoothTabMotion.hiddenPose(of: .ask, toward: .home, style: .slide, reduceMotion: false)
+        #expect(hidden.opacity == 0 && hidden.scale == SmoothTabMotion.hiddenScale && hidden.x == 28 && hidden.y == 0)
         #expect(SmoothTabMotion.hiddenScale == 0.985)
-        let reduced = TabPagePose.hidden(offset: 28, reduceMotion: true)
-        #expect(reduced.opacity == 0 && reduced.scale == 1 && reduced.offset == 0)
-        #expect(TabPagePose.shown.opacity == 1 && TabPagePose.shown.scale == 1 && TabPagePose.shown.offset == 0)
+        let reduced = SmoothTabMotion.hiddenPose(of: .ask, toward: .home, style: .slide, reduceMotion: true)
+        #expect(reduced.opacity == 0 && reduced.scale == 1 && reduced.x == 0 && reduced.y == 0)
+        #expect(TabPagePose.shown.opacity == 1 && TabPagePose.shown.scale == 1
+                && TabPagePose.shown.x == 0 && TabPagePose.shown.y == 0)
     }
 
     @Test("the arrival springs, the departure eases out faster, Reduce Motion is one short fade")
     func animations() {
-        #expect(SmoothTabMotion.animation(arriving: true, reduceMotion: false) == SmoothTabMotion.arrival)
-        #expect(SmoothTabMotion.animation(arriving: false, reduceMotion: false) == SmoothTabMotion.departure)
-        #expect(SmoothTabMotion.animation(arriving: true, reduceMotion: true) == SmoothTabMotion.reducedFade)
-        #expect(SmoothTabMotion.animation(arriving: false, reduceMotion: true) == SmoothTabMotion.reducedFade)
+        for curve in [SmoothTabMotion.fade, SmoothTabMotion.motion, SmoothTabMotion.transition] {
+            #expect(curve(true, .slide, false) == SmoothTabMotion.arrival)
+            #expect(curve(false, .slide, false) == SmoothTabMotion.departure)
+            #expect(curve(true, .slide, true) == SmoothTabMotion.reducedFade)
+            #expect(curve(false, .slide, true) == SmoothTabMotion.reducedFade)
+        }
+        #expect(SmoothTabMotion.bar(style: .slide, reduceMotion: false) == SmoothTabMotion.arrival)
+        #expect(SmoothTabMotion.bar(style: .slide, reduceMotion: true) == SmoothTabMotion.reducedFade)
         #expect(SmoothTabMotion.arrival == .spring(response: 0.34, dampingFraction: 0.86))
         #expect(SmoothTabMotion.departure == .easeOut(duration: 0.2))
         #expect(SmoothTabMotion.reducedFade == .easeInOut(duration: 0.2))
     }
 
-    @Test("only the pages' own pose animates: no transaction on the tab change, the pill rides the arrival")
+    @Test("only the pages' own pose animates: no transaction on the tab change, the pill rides the bar's curve")
     func scopedPageAnimation() throws {
         let bar = try uiSource("SmoothTabBar.swift")
         // The tab change is never wrapped in an animation block, which would
         // animate everything under ContentView that changes with it.
         #expect(!bar.contains("withAnimation"))
-        // The page's pose is animated in a scoped body, so nothing inside the
+        // The page's pose is animated in scoped bodies, so nothing inside the
         // page (the list, the banners, the ask page's rebuild) picks it up.
-        #expect(bar.contains(".animation(SmoothTabMotion.animation(arriving: shown, reduceMotion: reduceMotion)) { view in"))
+        #expect(bar.contains(".animation(SmoothTabMotion.fade(arriving: shown, style: style, reduceMotion: reduceMotion)) { view in"))
+        #expect(bar.contains(".animation(SmoothTabMotion.motion(arriving: shown, style: style, reduceMotion: reduceMotion)) { view in"))
         // A page mounted on demand animates only the update that mounts it.
         #expect(bar.contains(".transaction(value: value != nil) { transaction in"))
         #expect(bar.contains("ZStack {\n            if let value {"))
-        // The pill and the haptic land with the page.
-        #expect(bar.contains(".animation(SmoothTabMotion.animation(arriving: true, reduceMotion: reduceMotion), value: selection)"))
+        // The pill and the haptic start with the tap.
+        #expect(bar.contains(".animation(SmoothTabMotion.bar(style: currentTabTransitionStyle(), reduceMotion: reduceMotion),\n                   value: selection)"))
         #expect(bar.contains(".sensoryFeedback(.selection, trigger: selection)"))
-        // The ask page's first visit records where it came from, and nothing else does.
+        // The ask page's first visit records where it came from: in the
+        // bar's tap, or, for a change the bar did not make, in the handler.
         let source = try uiSource("ContentView.swift")
-        #expect(source.contains("if askSnapshot == nil { askArrivesFrom = oldTab }"))
-        #expect(source.components(separatedBy: "askArrivesFrom = ").count == 2)
+        #expect(source.contains("if askSnapshot == nil { askArrivesFrom = tab }"))
+        #expect(source.contains("guard newTab == .ask, askSnapshot == nil else { return }\n                askArrivesFrom = oldTab"))
+        #expect(source.components(separatedBy: "askArrivesFrom = ").count == 3)
     }
 
     @Test("the bar's pill and the switch's highlight are one token")
