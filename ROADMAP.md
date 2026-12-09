@@ -537,6 +537,17 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
+- **A calendar view** (2026-12-08, Marco: "draft in a new session a calendar
+  view"; `claude/calendar-view-d8838e`, built standalone and not wired in).
+  Canvas, private to Marco: https://claude.ai/artifact/TVk5ScPJpSmNeQNfxUP1eq.
+  Marco picked the placement the same night: a fifth tile on the more page,
+  "calendar" in grape, that pushes `CalendarPage`, a page with the classes
+  page's title row, the month grid with its class filter, and the chosen
+  day's cards. Built: `CalendarPage` / `CalendarMonthView`
+  (`CalendarPage.swift`) over `CalendarDays` in the Kit, with tests. Left:
+  the tile, the route and the destination, a few lines given in that
+  branch's second commit message, wired at merge while the more page's
+  tiles are being redesigned; then a phone.
 - **Degree mode's way in, the foot of the stairs** (2026-11-28,
   `design/selaron-entry`; built at Olisa's word and revised to pure yellow
   with a simpler, 1.4 s rise-and-fade moment; on his phone, not yet looked
