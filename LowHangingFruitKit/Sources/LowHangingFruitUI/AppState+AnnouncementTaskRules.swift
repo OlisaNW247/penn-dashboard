@@ -112,18 +112,34 @@ extension AppState {
     /// is the student's own; none is touched. A card merged with a Gradescope
     /// twin (`linkedID`) stands for a real, tracked assignment and is left
     /// alone too.
+    /// How long a timed found exam is kept past its start when nothing says
+    /// when it ends: three hours covers the Registrar's longest slot.
+    nonisolated static let foundExamDefaultLength: TimeInterval = 3 * 60 * 60
+
     nonisolated static func isHiddenAnnouncementTask(
         _ item: Assignment,
         dueAt: Date?,
         postedAt: Date?,
         firstSeenAt: Date? = nil,
+        examEnd: Date? = nil,
         now: Date,
         calendar: Calendar = .current
     ) -> Bool {
         guard item.source == .canvasAnnouncement, item.linkedID == nil else { return false }
 
         if let dueAt {
-            if dueAt < now { return true }
+            if item.isFoundExam, !AllDayDueMoment.isEndOfDay(dueAt, calendar: calendar) {
+                // A timed exam is still happening after its start, so it stays
+                // until it is over: the Registrar's end when the caller knows
+                // it, else `foundExamDefaultLength` after the start. An
+                // all-day exam (23:59:59) has no start to wait out and goes
+                // at the end of its day as before.
+                let end = examEnd.flatMap { $0 > dueAt ? $0 : nil }
+                    ?? dueAt.addingTimeInterval(foundExamDefaultLength)
+                if end < now { return true }
+            } else if dueAt < now {
+                return true
+            }
             // A found exam is never a "be there" reminder: "Midterm in class
             // today" is the exam card, and the loudest card there is.
             if !item.isFoundExam,

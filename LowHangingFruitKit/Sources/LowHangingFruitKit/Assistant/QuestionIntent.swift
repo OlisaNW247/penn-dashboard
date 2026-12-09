@@ -71,6 +71,8 @@ public enum WorkKindFilter: Sendable, Hashable {
     case assessment   // exams, midterms, finals, quizzes, tests
     case quiz
     case exam
+    /// "when is my final": finals only, never the soonest midterm.
+    case final
     case assignment   // psets, homework, labs, essays, projects
 
     public var label: String {
@@ -79,6 +81,7 @@ public enum WorkKindFilter: Sendable, Hashable {
         case .assessment: return "exam or quiz"
         case .quiz: return "quiz"
         case .exam: return "exam"
+        case .final: return "final exam"
         case .assignment: return "assignment"
         }
     }
@@ -93,6 +96,7 @@ public enum WorkKindFilter: Sendable, Hashable {
         case .assessment: return "exams or quizzes"
         case .quiz: return "quizzes"
         case .exam: return "exams"
+        case .final: return "final exams"
         case .assignment: return "assignments"
         }
     }
@@ -109,6 +113,8 @@ public enum WorkKindFilter: Sendable, Hashable {
             // regex here insufficient); this case used to carry its own
             // duplicate pattern.
             return ExamDetector.isExam(title: item.title)
+        case .final:
+            return ExamDetection.examIdentity(title: item.title, course: item.course)?.kind == .final
         case .assignment: return !item.isAssessment
         }
     }
@@ -287,6 +293,15 @@ public enum QuestionParser {
             q.range(of: #"\b(?:"# + pattern + #")\b"#, options: .regularExpression) != nil
         }
         if hasWord("quiz|quizzes") { return .quiz }
+        // A question about the final alone: "final" or "finals" with no other
+        // exam word and not "final project/paper/grade". Anything that also
+        // names a midterm or a prelim keeps the general exam reading.
+        if hasWord("final|finals|final exam|final exams"),
+           !hasWord("midterm|midterms|prelim|prelims|test|tests"),
+           q.range(of: #"\bfinals?\s+(?:project|projects|paper|papers|presentation|presentations|grade|grades|report|essay)\b"#,
+                   options: .regularExpression) == nil {
+            return .final
+        }
         if hasWord("exam|exams|midterm|midterms|final|finals|test|tests|prelim") { return .exam }
         if hasWord("assessment|assessments") { return .assessment }
         if hasWord("pset|psets|problem set|homework|hw|lab|labs|essay|paper|project|reading|assignment|assignments") { return .assignment }

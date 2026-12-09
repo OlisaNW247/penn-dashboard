@@ -1,0 +1,254 @@
+{
+ "63128": {
+  "code": "MATH 1400",
+  "section": "001",
+  "crn": "63128",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/fagin-hall-claire-m\" target=\"_blank\">FAGN AUD</a></p>",
+  "srcdb": "202630"
+ },
+ "63130": {
+  "code": "MATH 1400",
+  "section": "002",
+  "crn": "63130",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 102</a></p><p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/meyerson-hall\" target=\"_blank\">MEYH B1</a></p>",
+  "srcdb": "202630"
+ },
+ "63131": {
+  "code": "MATH 1400",
+  "section": "003",
+  "crn": "63131",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/chemistry-library-chem-1973-wing\" target=\"_blank\">CHEM 102</a></p><p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/meyerson-hall\" target=\"_blank\">MEYH B1</a></p>",
+  "srcdb": "202630"
+ },
+ "63132": {
+  "code": "MATH 1400",
+  "section": "004",
+  "crn": "63132",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/huntsman-hall-jon-m\" target=\"_blank\">JMHH F85</a></p><p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/huntsman-hall-jon-m\" target=\"_blank\">JMHH F95</a></p>",
+  "srcdb": "202630"
+ },
+ "89085": {
+  "code": "MATH 1400",
+  "section": "005",
+  "crn": "89085",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 12:00pm to 2:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/david-rittenhouse-laboratory\" target=\"_blank\">DRLB A1</a></p>",
+  "srcdb": "202630"
+ },
+ "63142": {
+  "code": "MATH 1400",
+  "section": "201",
+  "crn": "63142",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73753": {
+  "code": "MATH 1400",
+  "section": "202",
+  "crn": "73753",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73759": {
+  "code": "MATH 1400",
+  "section": "203",
+  "crn": "73759",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73760": {
+  "code": "MATH 1400",
+  "section": "204",
+  "crn": "73760",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73761": {
+  "code": "MATH 1400",
+  "section": "205",
+  "crn": "73761",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73762": {
+  "code": "MATH 1400",
+  "section": "206",
+  "crn": "73762",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73763": {
+  "code": "MATH 1400",
+  "section": "207",
+  "crn": "73763",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73764": {
+  "code": "MATH 1400",
+  "section": "208",
+  "crn": "73764",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73765": {
+  "code": "MATH 1400",
+  "section": "209",
+  "crn": "73765",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73793": {
+  "code": "MATH 1400",
+  "section": "210",
+  "crn": "73793",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73766": {
+  "code": "MATH 1400",
+  "section": "211",
+  "crn": "73766",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73767": {
+  "code": "MATH 1400",
+  "section": "212",
+  "crn": "73767",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73768": {
+  "code": "MATH 1400",
+  "section": "213",
+  "crn": "73768",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73769": {
+  "code": "MATH 1400",
+  "section": "214",
+  "crn": "73769",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73770": {
+  "code": "MATH 1400",
+  "section": "215",
+  "crn": "73770",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "73771": {
+  "code": "MATH 1400",
+  "section": "216",
+  "crn": "73771",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "88218": {
+  "code": "MATH 1400",
+  "section": "217",
+  "crn": "88218",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89086": {
+  "code": "MATH 1400",
+  "section": "218",
+  "crn": "89086",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89087": {
+  "code": "MATH 1400",
+  "section": "219",
+  "crn": "89087",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "89088": {
+  "code": "MATH 1400",
+  "section": "220",
+  "crn": "89088",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "92663": {
+  "code": "MATH 1400",
+  "section": "221",
+  "crn": "92663",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "92665": {
+  "code": "MATH 1400",
+  "section": "222",
+  "crn": "92665",
+  "title": "Calculus, Part I",
+  "schedule_type": "Recitation",
+  "exam_time": "",
+  "srcdb": "202630"
+ },
+ "64925": {
+  "code": "MATH 1400",
+  "section": "601",
+  "crn": "64925",
+  "title": "Calculus, Part I",
+  "schedule_type": "Lecture",
+  "exam_time": "<p>Monday, December 14, 2026: 6:00pm to 8:00pm in <a href=\"https://www.facilities.upenn.edu/maps/locations/david-rittenhouse-laboratory\" target=\"_blank\">DRLB 3C6</a></p>",
+  "srcdb": "202630"
+ }
+}

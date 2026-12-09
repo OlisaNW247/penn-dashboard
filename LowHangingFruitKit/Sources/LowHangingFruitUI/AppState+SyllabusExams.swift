@@ -79,11 +79,16 @@ extension AppState {
         let documents = courseKnowledge.documents
         let profiles = courseKnowledge.gradingProfiles
         let codesByID = canvasCourseIDs()
-        guard !documents.isEmpty || !profiles.isEmpty, !codesByID.isEmpty else { return }
+        let catalog = courseKnowledge.catalog.filter { $0.finalExams != nil }
+        guard !documents.isEmpty || !profiles.isEmpty || !catalog.isEmpty, !codesByID.isEmpty else { return }
+        // The student's own section per Canvas site, which is what picks their
+        // sitting out of the Registrar's per-section final schedule.
+        let ownSections = registrarOwnSections()
 
         let computed = await Task.detached(priority: .utility) {
             SyllabusExamRows.assignments(
-                from: documents, profiles: profiles, courseCodesByID: codesByID,
+                from: documents, profiles: profiles, catalog: catalog,
+                ownSectionsByCourseID: ownSections, courseCodesByID: codesByID,
                 referenceDate: now, calendar: calendar
             )
         }.value
@@ -118,6 +123,42 @@ extension AppState {
 
         store.upsert(changed, now: now)
         applyAnnouncementLedgerChange()
+    }
+
+    /// Canvas site id → the student's section token, for the sites that have
+    /// one (`canvasCourseSummaries`, which reads the site name and falls back
+    /// to the section Canvas itself reports).
+    func registrarOwnSections() -> [String: String] {
+        var result: [String: String] = [:]
+        for summary in canvasCourseSummaries() {
+            if let section = summary.section, !section.isEmpty { result[summary.courseID] = section }
+        }
+        return result
+    }
+
+    /// The Registrar's sitting behind a final exam card, or nil when the card
+    /// is not one the Registrar made: looked up at display time from the
+    /// catalog, so nothing is stored on the row. The row must be a syllabus
+    /// final of a class whose catalog sitting starts exactly at the card's
+    /// date.
+    func registrarSitting(for item: Assignment, dueAt: Date?) -> RegistrarFinalSitting? {
+        guard item.source == .canvasAnnouncement, item.announcementOrigin == .syllabus,
+              item.sourceID.hasSuffix("-final"), dueAt != nil, !courseKnowledge.catalog.isEmpty
+        else { return nil }
+        let own = registrarOwnSections()
+        for entry in courseKnowledge.catalog where entry.finalExams != nil {
+            guard let code = canvasCourseIDs()[entry.courseID],
+                  RegistrarFinals.finalSourceID(courseID: entry.courseID, courseCode: code) == item.sourceID
+            else { continue }
+            return RegistrarFinals.sitting(in: entry, ownSection: own[entry.courseID], startingAt: dueAt)
+        }
+        return nil
+    }
+
+    /// When the Registrar says the final behind `item` ends, nil when it does
+    /// not (every other card, a date the student moved).
+    func registrarExamEnd(for item: Assignment, dueAt: Date?) -> Date? {
+        registrarSitting(for: item, dueAt: dueAt).flatMap { RegistrarFinals.end(of: $0) }
     }
 
     // MARK: Triggering

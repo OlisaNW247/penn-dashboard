@@ -1,0 +1,236 @@
+{
+ "srcdb": "202630",
+ "count": 23,
+ "results": [
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89440",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 8:30-9:59a"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89442",
+   "no": "002",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 10:15-11:44a"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89444",
+   "no": "201",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89446",
+   "no": "202",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89448",
+   "no": "203",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89450",
+   "no": "204",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89452",
+   "no": "205",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89454",
+   "no": "206",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89456",
+   "no": "207",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:29p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89458",
+   "no": "208",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:29p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89460",
+   "no": "209",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 5:15-6:14p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89462",
+   "no": "210",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 5:15-6:14p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89464",
+   "no": "211",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 7-7:59p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89466",
+   "no": "212",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 7-7:59p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89468",
+   "no": "213",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 8:30-9:29p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89470",
+   "no": "214",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89472",
+   "no": "215",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89474",
+   "no": "216",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "CIS 1600",
+   "title": "Mathematical Foundations of Computer Science",
+   "crn": "89476",
+   "no": "217",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:29p"
+  },
+  {
+   "code": "CIS 4500",
+   "title": "Database and Information Systems",
+   "crn": "61731",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 12-1:29p"
+  },
+  {
+   "code": "CIS 5470",
+   "title": "Software Analysis",
+   "crn": "84314",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 1:45-3:14p"
+  },
+  {
+   "code": "CIS 5500",
+   "title": "Database and Information Systems",
+   "crn": "61892",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 12-1:29p"
+  },
+  {
+   "code": "CIS 5500",
+   "title": "Database and Information Systems",
+   "crn": "61879",
+   "no": "501",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TBA"
+  }
+ ]
+}

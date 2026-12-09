@@ -1,0 +1,636 @@
+{
+ "srcdb": "202630",
+ "count": 63,
+ "results": [
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "63128",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "63130",
+   "no": "002",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "63131",
+   "no": "003",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 12-1:29p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "63132",
+   "no": "004",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "89085",
+   "no": "005",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "63142",
+   "no": "201",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73753",
+   "no": "202",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73759",
+   "no": "203",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73760",
+   "no": "204",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73761",
+   "no": "205",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73762",
+   "no": "206",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73763",
+   "no": "207",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73764",
+   "no": "208",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73765",
+   "no": "209",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73793",
+   "no": "210",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73766",
+   "no": "211",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73767",
+   "no": "212",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73768",
+   "no": "213",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73769",
+   "no": "214",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73770",
+   "no": "215",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "73771",
+   "no": "216",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "88218",
+   "no": "217",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 8:30-9:59a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "89086",
+   "no": "218",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:44a"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "89087",
+   "no": "219",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "89088",
+   "no": "220",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "92663",
+   "no": "221",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "92665",
+   "no": "222",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-4:59p"
+  },
+  {
+   "code": "MATH 1400",
+   "title": "Calculus, Part I",
+   "crn": "64925",
+   "no": "601",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 7-8:59p"
+  },
+  {
+   "code": "FNCE 1008",
+   "title": "Corporate Finance (Honors)",
+   "crn": "74481",
+   "no": "301",
+   "schd": "LEC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "MW 1:45-3:14p"
+  },
+  {
+   "code": "FNCE 1018",
+   "title": "Monetary Economics and the Global Economy (Honors)",
+   "crn": "74483",
+   "no": "301",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 10:15-11:44a"
+  },
+  {
+   "code": "FNCE 1018",
+   "title": "Monetary Economics and the Global Economy (Honors)",
+   "crn": "74485",
+   "no": "302",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 1:45-3:14p"
+  },
+  {
+   "code": "MEAM 1100",
+   "title": "Introduction to Mechanics",
+   "crn": "61382",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 3:30-4:59p"
+  },
+  {
+   "code": "MEAM 1100",
+   "title": "Introduction to Mechanics",
+   "crn": "61383",
+   "no": "201",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 12-12:59p"
+  },
+  {
+   "code": "MEAM 1100",
+   "title": "Introduction to Mechanics",
+   "crn": "61384",
+   "no": "202",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "T 12-12:59p"
+  },
+  {
+   "code": "MEAM 1100",
+   "title": "Introduction to Mechanics",
+   "crn": "61385",
+   "no": "203",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "T 1:45-2:44p"
+  },
+  {
+   "code": "PHYS 0140",
+   "title": "Principles of Physics I (without laboratory)",
+   "crn": "65031",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 8:30-9:59a; T 5:15-6:44p; F 8:30-9:29a"
+  },
+  {
+   "code": "PHYS 0140",
+   "title": "Principles of Physics I (without laboratory)",
+   "crn": "65030",
+   "no": "402",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 8:30-9:59a; T 5:15-6:44p; W 8:30-9:29a"
+  },
+  {
+   "code": "PHYS 0140",
+   "title": "Principles of Physics I (without laboratory)",
+   "crn": "84351",
+   "no": "403",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 12-1:29p; T 5:15-6:44p; F 12-12:59p"
+  },
+  {
+   "code": "PHYS 0140",
+   "title": "Principles of Physics I (without laboratory)",
+   "crn": "65028",
+   "no": "404",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 10:15-11:44a; M 10:15-11:14a; T 5:15-6:44p"
+  },
+  {
+   "code": "PHYS 0140",
+   "title": "Principles of Physics I (without laboratory)",
+   "crn": "65027",
+   "no": "405",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 10:15-11:44a; T 5:15-6:44p; F 10:15-11:14a"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64973",
+   "no": "121",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 1:45-3:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64974",
+   "no": "122",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 3:30-5:29p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64975",
+   "no": "123",
+   "schd": "LAB",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "M 5:15-7:14p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64976",
+   "no": "124",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 7-8:59p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64977",
+   "no": "125",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "T 1:45-3:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64978",
+   "no": "129",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "W 1:45-3:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64979",
+   "no": "130",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "W 3:30-5:29p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64980",
+   "no": "131",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "W 5:15-7:14p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "77383",
+   "no": "132",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 5:15-7:14p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64981",
+   "no": "133",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 1:45-3:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64982",
+   "no": "134",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 3:30-5:29p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64983",
+   "no": "135",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 5:15-7:14p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64984",
+   "no": "137",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64985",
+   "no": "138",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 3:30-5:29p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "68679",
+   "no": "139",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 12-1:59p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "68680",
+   "no": "140",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "T 12-1:59p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "68682",
+   "no": "142",
+   "schd": "LAB",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 12-1:59p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64986",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 8:30-9:59a; T 5:15-6:44p; F 8:30-9:29a"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64987",
+   "no": "402",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 8:30-9:59a; T 5:15-6:44p; W 8:30-9:29a"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "84353",
+   "no": "403",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 12-1:29p; T 5:15-6:44p; F 12-12:59p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64989",
+   "no": "404",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 10:15-11:44a; M 10:15-11:14a; T 5:15-6:44p"
+  },
+  {
+   "code": "PHYS 0150",
+   "title": "Principles of Physics I: Mechanics and Wave Motion",
+   "crn": "64990",
+   "no": "405",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 10:15-11:44a; T 5:15-6:44p; F 10:15-11:14a"
+  },
+  {
+   "code": "STAT 1018",
+   "title": "Introductory Business Statistics (Honors)",
+   "crn": "84191",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 5:15-6:44p"
+  }
+ ]
+}

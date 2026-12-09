@@ -40,7 +40,10 @@ public enum QueryExpansion {
     /// ("tas", "hws") are listed explicitly.
     static let synonymGroups: [[String]] = [
         ["midterm", "mid-term", "prelim", "exam"],
-        ["final", "final exam"],
+        // "finals week" and the registrar's own "final examination" reach a
+        // post that never says "final exam". "exam" alone is deliberately not
+        // in this group: a midterm question must not pull finals in.
+        ["final", "finals", "final exam", "final exams", "final examination", "finals week"],
         ["hw", "hws", "homework", "pset", "problem set", "ps"],
         ["ta", "tas", "teaching assistant"],
         ["oh", "office hours"],

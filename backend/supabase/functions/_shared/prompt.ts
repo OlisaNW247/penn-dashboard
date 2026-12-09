@@ -21,6 +21,7 @@
 // the order a Postgres query happened to return them in.
 
 import { structureBlock, type CatalogCourseRow } from "./catalog.ts";
+import { finalExamRulesText } from "./pennCalendar.ts";
 
 /** Ported near-verbatim from `ClaudeAssistantResponder.systemInstructions`
  *  (`LowHangingFruitUI/ClaudeAssistantResponder.swift:64-97`) -- same voice,
@@ -86,16 +87,33 @@ export const SYSTEM_INSTRUCTIONS: string = [
   + `meets and who teaches it. The student's own section is marked "(the `
   + `student's section)" and its number matches the section number in the `
   + `site label in COURSE PROFILES; prefer it over the other sections when `
-  + `the student asks about "my" lecture, lab or recitation. The block never `
-  + `holds exam rooms or one-off room changes; those come only from the `
-  + `document or the retrieved excerpts, so say you don't have them rather `
-  + `than answering with the weekly room. The weekly schedule says when a `
+  + `the student asks about "my" lecture, lab or recitation. The weekly room is `
+  + `never the exam room. One-off room changes for ordinary classes come only `
+  + `from the retrieved excerpts, so say you don't have them rather than `
+  + `answering with the weekly room. The weekly schedule says when a `
   + `class normally meets, never whether it meets on a given day: a `
   + `cancellation, a moved meeting or a "no lecture" notice lives only in `
   + `the retrieved excerpts, so when asked whether a class meets today or `
   + `this week, answer from the newest excerpt that addresses it, and when `
   + `none does, say that no post in the excerpts mentions a change, never `
   + `that nothing was announced.`,
+
+  // Added 2026-11-28 with the Path@Penn final exam times (`finalExams.ts`).
+  // The weakness it guards against is the empty listing: the Registrar's
+  // schedule is blank for take-homes, projects and instructor-set exams, so
+  // "no entry" must never be read as "no final".
+  `A "Final exam" sentence in the COURSE STRUCTURE block, when present, `
+  + `comes from Penn's official final exam schedule (Path@Penn) and names the `
+  + `date it was read. Use it for when and where a final is. When an `
+  + `excerpt from the course (an announcement or an Ed post) is newer than `
+  + `that read date and gives a different day, time or room for the final, `
+  + `answer with the post and mention the Registrar's listing. Several rooms `
+  + `for one sitting mean the class is split across them: give the rooms, and `
+  + `say the instructor or a post says who goes where. "No final on the `
+  + `Registrar's schedule" never means there is no final: it can be a `
+  + `take-home, a project, a paper or an exam the instructor sets, so point `
+  + `to the syllabus or the instructor. When a course has no Final exam `
+  + `sentence at all, say the time is not known rather than guessing.`,
 
   `Read "today", "tonight", "tomorrow" and "this week" against the `
   + `student's local date and time line (at the top of the retrieved `
@@ -242,13 +260,21 @@ export function buildMessages(input: BuildMessagesInput): ChatMessage[] {
   // described twice in one COURSE STRUCTURE block, identically, which is
   // both wasted prefix and reads as a copy-paste bug rather than the two
   // sites the COURSE PROFILES block below already distinguishes by label.
-  const structure = structureBlock(dedupeByCatalogCode(input.catalog), {
+  const catalogRows = dedupeByCatalogCode(input.catalog);
+  const structure = structureBlock(catalogRows, {
     ownSectionsByCatalogCode: input.ownSectionsByCatalogCode,
+    finalExams: true,
   });
   if (structure.length > 0) {
+    // Penn's finals rules follow the block in the same message (one system
+    // message, so the cache breakpoint logic that looks at the last system
+    // message is unaffected). Keyed by the newest semester among the rows,
+    // which is one value per request and the same for the same rows, so the
+    // bytes stay stable.
+    const semester = catalogRows.map((row) => row.semester).sort().at(-1) ?? "";
     messages.push({
       role: "system",
-      content: `COURSE STRUCTURE (from the Penn registrar via Penn Labs):\n${structure}`,
+      content: `COURSE STRUCTURE (from the Penn registrar via Penn Labs):\n${structure}\n\n${finalExamRulesText(semester)}`,
     });
   }
 

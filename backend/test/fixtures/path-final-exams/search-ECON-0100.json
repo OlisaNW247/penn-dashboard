@@ -1,0 +1,316 @@
+{
+ "srcdb": "202630",
+ "count": 31,
+ "results": [
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Micro Economics",
+   "crn": "64923",
+   "no": "601",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "M 5:15-8:14p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63706",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63707",
+   "no": "002",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63708",
+   "no": "003",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 8:30-9:29a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63709",
+   "no": "201",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63710",
+   "no": "202",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63711",
+   "no": "203",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63712",
+   "no": "204",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63713",
+   "no": "205",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63714",
+   "no": "206",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 8:30-9:29a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63715",
+   "no": "207",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63716",
+   "no": "208",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63717",
+   "no": "209",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63718",
+   "no": "210",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63719",
+   "no": "211",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63720",
+   "no": "212",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63721",
+   "no": "213",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63722",
+   "no": "214",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63723",
+   "no": "215",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63724",
+   "no": "216",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63725",
+   "no": "217",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63726",
+   "no": "218",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63727",
+   "no": "219",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63728",
+   "no": "220",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63729",
+   "no": "221",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63730",
+   "no": "222",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63731",
+   "no": "223",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63732",
+   "no": "224",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63734",
+   "no": "226",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63735",
+   "no": "227",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 10:15-11:14a"
+  },
+  {
+   "code": "ECON 0100",
+   "title": "Introduction to Microeconomics",
+   "crn": "63736",
+   "no": "228",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 12-12:59p"
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+{
+ "srcdb": "202630",
+ "count": 15,
+ "results": [
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "61720",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 1:45-3:14p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89826",
+   "no": "201",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "R 5:15-6:14p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89827",
+   "no": "202",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 5:15-6:14p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89828",
+   "no": "203",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 7-7:59p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89829",
+   "no": "204",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "R 7-7:59p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89830",
+   "no": "205",
+   "schd": "REC",
+   "stat": "F",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89831",
+   "no": "206",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 10:15-11:14a"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89832",
+   "no": "207",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "89833",
+   "no": "208",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 12-12:59p"
+  },
+  {
+   "code": "CIS 2400",
+   "title": "Introduction to Computer Systems",
+   "crn": "90107",
+   "no": "209",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-2:44p"
+  },
+  {
+   "code": "CIS 1905",
+   "title": "Rust Programming",
+   "crn": "90804",
+   "no": "001",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TBA"
+  },
+  {
+   "code": "CIS 1905",
+   "title": "Rust Programming",
+   "crn": "90811",
+   "no": "201",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "T 3:30-4:59p"
+  },
+  {
+   "code": "CIS 4600",
+   "title": "Interactive Computer Graphics",
+   "crn": "61735",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "MW 1:45-3:14p"
+  },
+  {
+   "code": "CIS 4600",
+   "title": "Interactive Computer Graphics",
+   "crn": "61736",
+   "no": "402",
+   "schd": "REC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "F 1:45-3:14p"
+  },
+  {
+   "code": "CIS 5710",
+   "title": "Computer Organization and Design",
+   "crn": "89951",
+   "no": "401",
+   "schd": "LEC",
+   "stat": "A",
+   "isCancelled": "",
+   "meets": "TR 12-1:29p"
+  }
+ ]
+}

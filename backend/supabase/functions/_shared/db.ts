@@ -17,6 +17,12 @@ import type {
 } from "./manifest.ts";
 import { factsResponse, WINDOW_KINDS, windowAgeOutFilter } from "./manifest.ts";
 import { isAuthUserGone } from "./devices.ts";
+import {
+  finalExamsAttemptFromComponents,
+  finalExamsFromComponents,
+  normalizeFinalExamsAttempt,
+  normalizeFinalExamsRead,
+} from "./finalExams.ts";
 import { removeUserDraftObjects } from "./agentDrafts.ts";
 import {
   catalogEntryWire,
@@ -508,6 +514,12 @@ function normalizeCatalogComponents(
         return { ...record, room: typeof record["room"] === "string" ? record["room"] : null } as unknown as CatalogMeeting;
       })
       : [];
+    // Path@Penn's final exam times ride in the same jsonb (see
+    // `_shared/finalExams.ts`). Read through a validator, kept only when
+    // usable, and deliberately NOT part of the legacy checks above: a row
+    // without the key is an ordinary row that has not been read yet.
+    const finalExams = normalizeFinalExamsRead(component.finalExams);
+    const finalExamsAttempt = normalizeFinalExamsAttempt(component.finalExamsAttempt);
     return {
       activity: component.activity ?? "",
       label: component.label ?? "",
@@ -516,6 +528,8 @@ function normalizeCatalogComponents(
       sectionIDs: Array.isArray(component.sectionIDs) ? component.sectionIDs : [],
       meetings,
       instructorsBySection: hasInstructors ? (component.instructorsBySection as Record<string, string[]>) : {},
+      ...(finalExams !== undefined ? { finalExams } : {}),
+      ...(finalExamsAttempt !== undefined ? { finalExamsAttempt } : {}),
     };
   });
   return { components, lacksMeetings, lacksSectionDetails };
@@ -544,6 +558,8 @@ export function dbRowToCatalogRow(row: CatalogCourseDBRow): CatalogCourseRow {
     syllabusURL: row.syllabus_url ?? undefined,
     componentsLackMeetings: lacksMeetings,
     componentsLackSectionDetails: lacksSectionDetails,
+    finalExams: finalExamsFromComponents(components),
+    finalExamsAttempt: finalExamsAttemptFromComponents(components),
   };
 }
 

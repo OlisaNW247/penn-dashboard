@@ -156,6 +156,16 @@ public struct ClassQuestionAnswerer: Sendable {
         return AssistantAnswer(text: lines.joined(separator: "\n"), sources: sources(for: Array(matches.prefix(3))), question: parsed, isExact: true)
     }
 
+    /// A date for an answer. An all-day entry (a syllabus exam, stored at
+    /// 23:59:59, `AllDayDueMoment`) is the day with "(all day)": "at 11:59 PM"
+    /// told a student their final was a late-night deadline.
+    private func whenText(_ date: Date, long: Bool) -> String {
+        if AllDayDueMoment.isEndOfDay(date, calendar: context.calendar) {
+            return DateText.dayOnly(date, calendar: context.calendar) + " (all day)"
+        }
+        return long ? DateText.long(date, calendar: context.calendar) : DateText.short(date, calendar: context.calendar)
+    }
+
     private func nextItem(_ parsed: ParsedQuestion, kind: WorkKindFilter) -> AssistantAnswer {
         // Course-less calendar entries (university holidays, "no class"
         // days) are never a student's coursework, and the ICS feed
@@ -171,9 +181,9 @@ public struct ClassQuestionAnswerer: Sendable {
         ).sorted(by: byDue)
 
         if let next = upcoming.first, let due = next.dueAt {
-            var text = "Your next \(kind.label) is \(next.title) for \(next.course): \(DateText.long(due, calendar: context.calendar)) (\(relative(due)))."
+            var text = "Your next \(kind.label) is \(next.title) for \(next.course): \(whenText(due, long: true)) (\(relative(due)))."
             if upcoming.count > 1, let after = upcoming[1].dueAt {
-                text += "\nAfter that: \(upcoming[1].title) (\(upcoming[1].course)), \(DateText.short(after, calendar: context.calendar))."
+                text += "\nAfter that: \(upcoming[1].title) (\(upcoming[1].course)), \(whenText(after, long: false))."
             }
             return AssistantAnswer(text: text, sources: sources(for: Array(upcoming.prefix(2))), question: parsed, isExact: true)
         }

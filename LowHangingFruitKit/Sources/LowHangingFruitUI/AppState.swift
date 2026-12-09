@@ -2242,7 +2242,8 @@ final class AppState: ObservableObject {
             if factHiddenRowIDs.contains(item.id) { return false }
             return isCompleted(item) || !Self.isHiddenAnnouncementTask(
                 item, dueAt: item.dueAt, postedAt: postDates.postedAt(for: item),
-                firstSeenAt: postDates.firstSeenAt(for: item), now: now
+                firstSeenAt: postDates.firstSeenAt(for: item),
+                examEnd: registrarExamEnd(for: item, dueAt: item.dueAt), now: now
             )
         }
     }
@@ -9301,7 +9302,8 @@ final class AppState: ObservableObject {
         let hiddenAnnouncementIDs = Set(announcementItems.filter {
             Self.isHiddenAnnouncementTask(
                 $0, dueAt: effectiveDueDate(for: $0), postedAt: postDates.postedAt(for: $0),
-                firstSeenAt: postDates.firstSeenAt(for: $0), now: now
+                firstSeenAt: postDates.firstSeenAt(for: $0),
+                examEnd: registrarExamEnd(for: $0, dueAt: effectiveDueDate(for: $0)), now: now
             )
         }.map(\.id))
         let announcementResolution = Self.resolvingAnnouncementDuplicates(
@@ -9599,7 +9601,8 @@ final class AppState: ObservableObject {
         let live = verifiedIncomplete.filter {
             !Self.isHiddenAnnouncementTask(
                 $0, dueAt: effectiveDueDate(for: $0), postedAt: postDates.postedAt(for: $0),
-                firstSeenAt: postDates.firstSeenAt(for: $0), now: now
+                firstSeenAt: postDates.firstSeenAt(for: $0),
+                examEnd: registrarExamEnd(for: $0, dueAt: effectiveDueDate(for: $0)), now: now
             )
         }
 
