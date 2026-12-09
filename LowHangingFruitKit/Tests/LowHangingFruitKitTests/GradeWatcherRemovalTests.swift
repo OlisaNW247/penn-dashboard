@@ -69,7 +69,8 @@ struct GradeWatcherRemovalTests {
 
         // No other view builds the screens (GradeWatcherView itself pushes the
         // report through GradeCourseCardView, which is only reachable from it).
-        let others = ["AppState.swift", "SettingsPage.swift", "LHFScenes.swift", "RootView.swift"]
+        let others = ["AppState.swift", "SettingsPage.swift", "ClassesPage.swift", "RemindersPage.swift",
+                      "LHFScenes.swift", "RootView.swift"]
         for name in others {
             let text = try Self.uiSource(name)
             #expect(!text.contains("GradeWatcherView("), "\(name) builds GradeWatcherView")

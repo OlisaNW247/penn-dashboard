@@ -26,10 +26,15 @@ struct ProfileTabTests {
     /// a second stack. Routes being `Hashable` and distinct is also what stops
     /// A single route prevents Profile and Settings from diverging into two
     /// live copies of the same controls again.
-    @Test("profile is the sole account-and-preferences route")
+    ///
+    /// Since 2026-12-08 Profile is three routes, one per page it was split
+    /// into (the more tab's classes and reminders tiles and its gear's
+    /// settings page), still all on the dashboard's one stack and still
+    /// distinct, so no two of them can become copies of each other.
+    @Test("classes, reminders and settings are the account-and-preferences routes")
     func routeSet() {
-        let routes: Set<ContentView.DashRoute> = [.profile, .grades]
-        #expect(routes.count == 2)
+        let routes: Set<ContentView.DashRoute> = [.classes, .reminders, .settings, .grades]
+        #expect(routes.count == 4)
         // The per-course report carries its identity, so two different courses
         // are two different destinations rather than one reused screen.
         #expect(ContentView.DashRoute.report(courseID: "1", courseName: "a")

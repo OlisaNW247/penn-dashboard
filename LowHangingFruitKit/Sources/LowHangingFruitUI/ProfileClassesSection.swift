@@ -4,6 +4,9 @@ import LowHangingFruitKit
 /// The class list: every course the app knows about, each with an on/off
 /// toggle, a rename, and a delete that can be undone.
 ///
+/// Since 2026-12-08 it sits on `ClassesPage`, under the accounts, the more
+/// tab's "classes" tile; it moved there unchanged when Profile was split.
+///
 /// **This moved verbatim out of `SettingsPage` in v4** (it was that file's
 /// `classesSection`, `classRow`, `beginRename` and `deletedClassesRow`, plus
 /// the rename alert that used to hang off the page's `Form`). Nothing about

@@ -62,45 +62,59 @@ struct SettingsCopyTests {
         #expect(FeatureFlags.profileDiagnostics == false)
     }
 
+    /// Since Profile's split (2026-12-08) the four gated call sites live on
+    /// two pages: the three under the account rows went with them to the
+    /// classes page, and the testing section is the settings page's last.
     @Test("every diagnostic row is still defined, and each call site sits behind FeatureFlags.profileDiagnostics")
     func diagnosticsAreGatedNotDeleted() throws {
-        let source = try uiSource("SettingsPage.swift")
-        guard !source.isEmpty else { return }
+        let classes = try uiSource("ClassesPage.swift")
+        let settings = try uiSource("SettingsPage.swift")
+        try #require(!classes.isEmpty && !settings.isEmpty)
 
         // Nothing was deleted on 2026-10-20: the flag hides the rows, it does
         // not remove them.
         for name in ["private var signInHealthRows", "private var edDiscussionStatusRow",
-                     "private var syncSummaryRows", "private func syncSummaryRow(",
-                     "private var probeEdDiscussionRow", "private var simulateCanvasLogoutRow"] {
-            #expect(source.contains(name), "\(name) was deleted instead of gated")
+                     "private var syncSummaryRows", "private func syncSummaryRow("] {
+            #expect(classes.contains(name), "\(name) was deleted instead of gated")
+        }
+        for name in ["private var probeEdDiscussionRow", "private var simulateCanvasLogoutRow"] {
+            #expect(settings.contains(name), "\(name) was deleted instead of gated")
         }
 
         // Whitespace collapsed, so the scan does not care about indentation.
-        let flat = source.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         let gate = "if FeatureFlags.profileDiagnostics {"
-        #expect(flat.components(separatedBy: gate).count - 1 == 4,
-                "expected exactly four gated call sites in SettingsPage.swift")
-        #expect(flat.contains("\(gate) signInHealthRows }"))
-        #expect(flat.contains("\(gate) edDiscussionStatusRow }"))
-        #expect(flat.contains("\(gate) syncSummaryRows }"))
-        #expect(flat.contains("\(gate) Section { simulateCanvasLogoutRow probeEdDiscussionRow }"))
+        let flatClasses = classes.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let flatSettings = settings.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        #expect(flatClasses.components(separatedBy: gate).count - 1 == 3,
+                "expected exactly three gated call sites in ClassesPage.swift")
+        #expect(flatSettings.components(separatedBy: gate).count - 1 == 1,
+                "expected exactly one gated call site in SettingsPage.swift")
+        #expect(flatClasses.contains("\(gate) signInHealthRows }"))
+        #expect(flatClasses.contains("\(gate) edDiscussionStatusRow }"))
+        #expect(flatClasses.contains("\(gate) syncSummaryRows }"))
+        #expect(flatSettings.contains("\(gate) Section { simulateCanvasLogoutRow probeEdDiscussionRow }"))
 
         // Gated inside `#if DEBUG`, never instead of it: a Release build must
         // not compile any of them whatever the flag says.
-        let bodyStart = try #require(source.range(of: "var body: some View"))
-        let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
-        let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])
-        let studentPage = GradeWatcherRemovalTests.strippingDebugBlocks(body)
-        for name in ["profileDiagnostics", "signInHealthRows", "edDiscussionStatusRow",
-                     "syncSummaryRows", "probeEdDiscussionRow", "simulateCanvasLogoutRow"] {
-            #expect(!studentPage.contains(name), "\(name) is reachable from a Release build's page")
+        for source in [classes, settings] {
+            let bodyStart = try #require(source.range(of: "var body: some View"))
+            let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
+            let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])
+            let studentPage = GradeWatcherRemovalTests.strippingDebugBlocks(body)
+            for name in ["profileDiagnostics", "signInHealthRows", "edDiscussionStatusRow",
+                         "syncSummaryRows", "probeEdDiscussionRow", "simulateCanvasLogoutRow"] {
+                #expect(!studentPage.contains(name), "\(name) is reachable from a Release build's page")
+            }
         }
+        // The reminders page has none of them.
+        #expect(!(try uiSource("RemindersPage.swift")).contains("profileDiagnostics"))
     }
 
     @Test("sign-in status and ed status render only in debug builds, under their account rows")
     func signInProseIsDebugOnly() throws {
-        let source = try uiSource("SettingsPage.swift")
-        guard !source.isEmpty else { return }
+        // With the account rows on the classes page since 2026-12-08.
+        let source = try uiSource("ClassesPage.swift")
+        try #require(!source.isEmpty)
         let bodyStart = try #require(source.range(of: "var body: some View"))
         let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
         let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])
@@ -141,16 +155,16 @@ struct SettingsCopyTests {
 
     @Test("the sign-in row shows for a canvas connected without a saved login, never in preview")
     func signInToCanvasRule() {
-        #expect(SettingsPage.showsSignInToCanvas(isLinkOnly: true, isPreviewMode: false))
-        #expect(!SettingsPage.showsSignInToCanvas(isLinkOnly: false, isPreviewMode: false))
-        #expect(!SettingsPage.showsSignInToCanvas(isLinkOnly: true, isPreviewMode: true))
-        #expect(!SettingsPage.showsSignInToCanvas(isLinkOnly: false, isPreviewMode: true))
+        #expect(ClassesPage.showsSignInToCanvas(isLinkOnly: true, isPreviewMode: false))
+        #expect(!ClassesPage.showsSignInToCanvas(isLinkOnly: false, isPreviewMode: false))
+        #expect(!ClassesPage.showsSignInToCanvas(isLinkOnly: true, isPreviewMode: true))
+        #expect(!ClassesPage.showsSignInToCanvas(isLinkOnly: false, isPreviewMode: true))
     }
 
     @Test("the sign-in row ships in Release and restarts onboarding at the canvas step")
     func signInToCanvasRowShips() throws {
-        let source = try uiSource("SettingsPage.swift")
-        guard !source.isEmpty else { return }
+        let source = try uiSource("ClassesPage.swift")
+        try #require(!source.isEmpty)
         let bodyStart = try #require(source.range(of: "var body: some View"))
         let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
         let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])

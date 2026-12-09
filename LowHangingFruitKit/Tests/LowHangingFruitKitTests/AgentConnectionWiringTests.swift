@@ -59,26 +59,29 @@ struct AgentConnectionWiringTests {
         #expect(fn.contains("agentConnectionEnabledKey"))
     }
 
-    @Test("the agent rows are their own \"agent\" section after accounts, gated on canUseAgentConnection")
+    /// Since 2026-12-08 the section is on the settings page (behind the more
+    /// tab's gear), after the rows Marco listed for it and the sync section,
+    /// and before the DEBUG testing section; the accounts it followed on
+    /// Profile are on the classes page.
+    @Test("the agent rows are their own \"agent\" section on the settings page, gated on canUseAgentConnection")
     func rowGated() throws {
         let src = try uiSource("SettingsPage.swift")
-        guard !src.isEmpty else { return }
+        try #require(!src.isEmpty)
         let bodyStart = try #require(src.range(of: "var body: some View"))
         let bodyEnd = try #require(src.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<src.endIndex))
         let body = String(src[bodyStart.lowerBound..<bodyEnd.upperBound])
         let gate = try #require(body.range(of: "if state.canUseAgentConnection {"))
         let rows = try #require(body.range(of: "ProfileAgentRows()"))
-        let laptop = try #require(body.range(of: "ProfileLaptopRow()"))
-        let accounts = try #require(body.range(of: "SmoothSectionHeader(\"accounts\""))
+        let sync = try #require(body.range(of: "iCloudSyncSection"))
         let agent = try #require(body.range(of: "SmoothSectionHeader(AgentConnectionCopy.sectionHeader"))
-        let appearance = try #require(body.range(of: "SmoothSectionHeader(\"appearance\""))
+        let testing = try #require(body.range(of: "simulateCanvasLogoutRow"))
         #expect(gate.upperBound <= rows.lowerBound)
         #expect(rows.lowerBound.utf16Offset(in: body) - gate.upperBound.utf16Offset(in: body) < 120)
-        // Not in accounts any more (Marco, 2026-11-11): after accounts' header
-        // closure, inside the agent section (whose header follows its rows),
-        // before appearance.
-        #expect(laptop.lowerBound < accounts.lowerBound && accounts.lowerBound < rows.lowerBound)
-        #expect(rows.lowerBound < agent.lowerBound && agent.lowerBound < appearance.lowerBound)
+        // Its own section (Marco, 2026-11-11), whose header follows its rows.
+        #expect(sync.lowerBound < rows.lowerBound)
+        #expect(rows.lowerBound < agent.lowerBound && agent.lowerBound < testing.lowerBound)
+        // Not on the classes page with the accounts.
+        #expect(!(try uiSource("ClassesPage.swift")).contains("ProfileAgentRows()"))
         // No pushed screen any more.
         #expect(!src.contains("AgentConnectionsView"))
         #expect(try uiSource("AgentConnectionsView.swift").isEmpty)
@@ -149,7 +152,9 @@ struct AgentConnectionWiringTests {
                        "Turn\n  the feature off, which deletes the stored work list and revokes every\n  connection"] {
             #expect(section.contains(phrase), "\(phrase)")
         }
-        #expect(section.contains("Profile → connected agent"))
+        // Profile was split on 2026-12-08; the rows are behind the gear.
+        #expect(section.contains("More → settings → connected agent"))
+        #expect(!section.contains("Profile →"))
     }
 
     @Test("onOpenURL hands the url to pendingAgentLink(from:)")

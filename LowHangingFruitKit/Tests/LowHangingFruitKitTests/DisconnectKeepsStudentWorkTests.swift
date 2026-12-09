@@ -202,8 +202,9 @@ struct DisconnectKeepsStudentWorkTests {
         guard !appState.isEmpty else { return }
         #expect(appState.contains("disconnectCanvas(keepingStudentWork: false)"))
         #expect(appState.contains("func disconnectCanvas(keepingStudentWork: Bool = true)"))
-        let settings = try uiSource("SettingsPage.swift")
-        #expect(settings.contains("state.disconnectCanvas()"))
+        // The disconnect confirmation is on the classes page since 2026-12-08.
+        let classes = try uiSource("ClassesPage.swift")
+        #expect(classes.contains("state.disconnectCanvas()"))
     }
 
     // MARK: The server deletion that can fail offline

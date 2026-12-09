@@ -53,14 +53,14 @@ struct ConnectFailureRecoveryTests {
     @Test("the row shows only at Penn, connected, with nothing saved or a failed save")
     func saveRowTruthTable() throws {
         let other = try #require(CanvasInstallation.verifiedSchools.first { $0.id != CanvasInstallation.penn.id })
-        #expect(SettingsPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: false, saveFailed: false))
-        #expect(!SettingsPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: true, saveFailed: false))
-        #expect(!SettingsPage.showsSavePennKey(installation: .penn, isCanvasConnected: false, credentialSaved: false, saveFailed: false))
-        #expect(!SettingsPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: false, saveFailed: false))
-        #expect(!SettingsPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: true, saveFailed: false))
-        #expect(SettingsPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: true, saveFailed: true))
-        #expect(!SettingsPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: true, saveFailed: true))
-        #expect(!SettingsPage.showsSavePennKey(installation: .penn, isCanvasConnected: false, credentialSaved: true, saveFailed: true))
+        #expect(ClassesPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: false, saveFailed: false))
+        #expect(!ClassesPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: true, saveFailed: false))
+        #expect(!ClassesPage.showsSavePennKey(installation: .penn, isCanvasConnected: false, credentialSaved: false, saveFailed: false))
+        #expect(!ClassesPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: false, saveFailed: false))
+        #expect(!ClassesPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: true, saveFailed: false))
+        #expect(ClassesPage.showsSavePennKey(installation: .penn, isCanvasConnected: true, credentialSaved: true, saveFailed: true))
+        #expect(!ClassesPage.showsSavePennKey(installation: other, isCanvasConnected: true, credentialSaved: true, saveFailed: true))
+        #expect(!ClassesPage.showsSavePennKey(installation: .penn, isCanvasConnected: false, credentialSaved: true, saveFailed: true))
     }
 
     // MARK: Wiring
@@ -95,10 +95,11 @@ struct ConnectFailureRecoveryTests {
         #expect(!source.contains("showStayLoggedInOffer"))
     }
 
-    @Test("Settings offers save pennkey beside the repair row and reads the Keychain outside body")
+    @Test("the classes page offers save pennkey beside the repair row and reads the Keychain outside body")
     func settingsWiring() throws {
-        let source = try uiSource("SettingsPage.swift")
-        guard !source.isEmpty else { return }
+        // With the accounts section, on the classes page since 2026-12-08.
+        let source = try uiSource("ClassesPage.swift")
+        try #require(!source.isEmpty)
         #expect(source.contains("Button(\"save pennkey\")"))
         #expect(source.contains("stayLoggedInRows\n                    savePennKeyRow"))
         // The sheet is the existing one.

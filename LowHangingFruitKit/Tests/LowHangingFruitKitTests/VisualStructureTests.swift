@@ -23,32 +23,58 @@ struct VisualStructureTests {
         #expect(!header.contains("minimumScaleFactor"))
     }
 
-    @Test("profile sections stay unified, ordered, and concise")
+    /// Profile was one page until 2026-12-08, when Marco split it into the
+    /// more tab's "classes" and "reminders" tiles and the gear's settings
+    /// page. Each page's sections are pinned in order, from the page's own
+    /// `body`, so a merge cannot shuffle them or drop one.
+    @Test("the three pages Profile became keep their sections, in order, and stay concise")
     func profileOrderAndCopy() throws {
-        let source = try uiSource("SettingsPage.swift")
-        let bodyStart = try #require(source.range(of: "var body: some View"))
-        let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
-        let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])
-        let markers = [
-            "SmoothSectionHeader(\"your name\"",
-            "SmoothSectionHeader(\"accounts\"",
-            "SmoothSectionHeader(\"appearance\"",
-            "remindersSection",
-            "ProfileClassesSection",
-            "ProfileNotificationsSection",
-            "iCloudSyncSection",
-            // Added 2026-11-09: ambassador mode, one row, after sync.
-            "ambassadorSection",
-            // Added 2026-10-27: the feedback section is the last one.
-            "SmoothSectionHeader(\"feedback\"",
+        let pages: [(file: String, markers: [String])] = [
+            ("ClassesPage.swift", [
+                "SmoothFormHeader(",
+                "title: \"Classes\"",
+                "label: \"canvas\"",
+                "label: \"gradescope\"",
+                "SmoothSectionHeader(\"accounts\"",
+                "ProfileClassesSection",
+            ]),
+            ("RemindersPage.swift", [
+                "title: \"Reminders\"",
+                "remindersSection",
+                "ProfileNotificationsSection",
+            ]),
+            ("SettingsPage.swift", [
+                "title: \"Settings\"",
+                // Marco's four, in his order.
+                "SmoothSectionHeader(\"appearance\"",
+                "ambassadorSection",
+                "SmoothSectionHeader(\"feedback\"",
+                "Text(\"privacy policy\")",
+                // Then what has no tile of its own.
+                "SmoothSectionHeader(\"your name\"",
+                "iCloudSyncSection",
+                "ProfileAgentRows()",
+                "simulateCanvasLogoutRow",
+            ]),
         ]
-        let positions = try markers.map { marker in
-            try #require(body.range(of: marker)?.lowerBound)
+        for page in pages {
+            let source = try uiSource(page.file)
+            try #require(!source.isEmpty, "\(page.file) is missing")
+            let bodyStart = try #require(source.range(of: "var body: some View"))
+            let bodyEnd = try #require(source.range(of: ".formStyle(.grouped)", range: bodyStart.upperBound..<source.endIndex))
+            let body = String(source[bodyStart.lowerBound..<bodyEnd.upperBound])
+            let positions = try page.markers.map { marker in
+                try #require(body.range(of: marker)?.lowerBound, "\(page.file): \(marker)")
+            }
+            #expect(zip(positions, positions.dropFirst()).allSatisfy(<), "\(page.file) is out of order")
+            // `ProfileSemesterSection` (rollover, add a class) is still kept
+            // out of every page; its text has never shipped.
+            #expect(!body.localizedCaseInsensitiveContains("semester"), "\(page.file)")
+            #expect(!source.contains("smooth keeps your pennkey password"), "\(page.file)")
+            #expect(!source.contains("Sync is on. Changes appear"), "\(page.file)")
         }
-        #expect(zip(positions, positions.dropFirst()).allSatisfy(<))
-        #expect(!body.localizedCaseInsensitiveContains("semester"))
-        #expect(!source.contains("smooth keeps your pennkey password"))
-        #expect(!source.contains("Sync is on. Changes appear"))
+        // The page that was Profile is gone, not left as a second copy.
+        #expect(try uiSource("ProfileView.swift").isEmpty)
     }
 
     @Test("announcement and calendar quick actions have distinct accents")
@@ -75,7 +101,10 @@ struct VisualStructureTests {
 
     @Test("backend deletion failure is visible without restoring sync clutter")
     func backendDeletionFeedback() throws {
-        let source = try uiSource("SettingsPage.swift")
+        // On the classes page since 2026-12-08, with the canvas row whose
+        // disconnect it reports on.
+        let source = try uiSource("ClassesPage.swift")
+        try #require(!source.isEmpty)
 
         #expect(source.contains("@State private var backendDataDeletionError: String?"))
         #expect(source.contains("if !(await state.deleteBackendData())"))
