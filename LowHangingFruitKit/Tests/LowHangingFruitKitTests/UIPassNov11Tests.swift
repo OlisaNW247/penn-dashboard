@@ -85,7 +85,12 @@ struct UIPassNov11Tests {
     func hoverWiring() throws {
         let ask = try uiSource("AssistantView.swift")
         guard !ask.isEmpty else { return }
-        #expect(ask.contains("hovers: !composerFocused && !reduceMotion)"))
+        // Since 2026-12-08 what hovers on ask is the wizard's owl, which
+        // replaced the shape cluster above the greeting. The rule is the one
+        // the cluster had: only on an empty chat (the cluster was only drawn
+        // there), never while typing, never under Reduce Motion.
+        #expect(ask.contains("hovers: conversation.isFresh && !composerFocused && !reduceMotion)"))
+        #expect(try uiSource("WizardOwl.swift").contains("TimelineView(.animation"))
         let chrome = try uiSource("SmoothFormChrome.swift")
         #expect(chrome.contains("var hovers: Bool = false"))
         #expect(chrome.contains("TimelineView(.animation"))

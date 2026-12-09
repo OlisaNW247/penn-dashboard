@@ -108,24 +108,28 @@ struct AssistantView: View {
         ZStack {
             Color.v2Bg.ignoresSafeArea()
             if conversation.isFresh {
-                VStack(spacing: 22) {
-                    // Hovers while the screen is idle (Marco, 2026-11-11);
-                    // still while typing, as the greeting stops rotating, and
-                    // under Reduce Motion. The cluster is only shown on a
-                    // fresh screen, so a conversation never hovers.
-                    SmoothFormShapes(accent: .smoothTeal, spark: .smoothGrape,
-                                     hovers: !composerFocused && !reduceMotion)
-                    titleBlock
-                }
-                .padding(.horizontal, 24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The shape cluster that sat above the greeting is gone
+                // (2026-12-08): the owl at the top is the page's mark now,
+                // and two mascots would be one too many. The greeting stays.
+                greetingBlock
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .modifier(ComposerKeyboardDismissal(focus: $composerFocused, tap: false, swipeDown: true))
             } else {
-                VStack(spacing: 0) {
-                    titleBlock.padding(.horizontal, 22)
-                    transcript
-                }
+                // No title over the transcript any more: the "wizard" pill
+                // names the page, and the old title above the chat said it twice.
+                transcript
             }
         }
+        // Marco, 2026-12-08: "you can't click off the AI once you start
+        // typing". `ContentView` hides the bottom bar while the keyboard is
+        // up, so with the field focused there was no way out of the page. A
+        // tap anywhere above the composer now ends editing, which brings the
+        // bar back. Applied here, before the composer's inset, so the
+        // composer is not inside it and a tap in the field never closes it.
+        // `ContentView`'s keyboard rule is untouched.
+        .modifier(ComposerKeyboardDismissal(focus: $composerFocused))
         .safeAreaInset(edge: .bottom) { composer }
         // Gives the on-device sentence embedding a head start before the
         // student's first question — see `SentenceEmbeddingProvider`'s doc
@@ -146,17 +150,7 @@ struct AssistantView: View {
         .modifier(InlineTitleIfPushed(embedded: embeddedInTab))
         #endif
         .modifier(PushedToolbar(embedded: embeddedInTab, buttons: { actionButtons }))
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if embeddedInTab {
-                HStack {
-                    Spacer()
-                    actionButtons
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .frame(height: 18 + 48, alignment: .top)
-            }
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
         .onAppear { onFreshChange?(conversation.isFresh) }
         .onChange(of: conversation.isFresh) { _, fresh in onFreshChange?(fresh) }
         .sheet(isPresented: $showsHistory) {
@@ -179,39 +173,116 @@ struct AssistantView: View {
         }
     }
 
-    /// New chat (only once there is a chat) and history; the same two buttons
-    /// whether they sit in a pushed screen's toolbar or the tab's top row.
+    /// New chat (only once there is a chat) and history, for a pushed
+    /// screen's toolbar. The tab draws the same two actions in its top row,
+    /// one each side of the owl (`header`).
     private var actionButtons: some View {
         HStack(spacing: 16) {
             if !conversation.isFresh {
-                Button { conversation.clear(); draft = ""; composerFocused = false } label: { Image(systemName: "square.and.pencil") }
+                Button(action: startNewChat) { Image(systemName: "square.and.pencil") }
                     .accessibilityLabel("New chat")
             }
-            Button {
-                composerFocused = false
-                conversation.saveToHistory()
-                showsHistory = true
-            } label: { Image(systemName: "clock.arrow.circlepath") }
-            .accessibilityLabel("Chat history")
+            Button(action: openHistory) { Image(systemName: "clock.arrow.circlepath") }
+                .accessibilityLabel("Chat history")
         }
         .foregroundStyle(Color.v2Ink)
     }
 
-    // MARK: Title
+    private func startNewChat() {
+        conversation.clear()
+        draft = ""
+        composerFocused = false
+    }
 
-    private var titleBlock: some View {
-        VStack(spacing: 16) {
-            Text(conversation.isFresh ? greeting : "Ask about classes")
-                .font(.lhfSans(conversation.isFresh ? 32 : 22, weight: .regular))
-                .foregroundStyle(Color.v2Ink)
-                .id(conversation.isFresh ? greetingIndex : -1)
-                .transition(.opacity)
-                .accessibilityAddTraits(.isHeader)
+    private func openHistory() {
+        composerFocused = false
+        conversation.saveToHistory()
+        showsHistory = true
+    }
+
+    // MARK: Header
+
+    /// The top of the page (2026-12-08): the owl on its "wizard" pill in the
+    /// middle, after ChatGPT's agent page. In the tab, its two corner buttons
+    /// map onto ours: the menu on the left is chat history, the button on the
+    /// right is a new chat. New chat only exists once there is a chat; an
+    /// empty slot of the same size holds its place so the owl stays centred.
+    /// A pushed screen keeps both buttons in its toolbar and shows only the
+    /// owl here.
+    ///
+    /// The owl bobs while the fresh screen waits, and stops while the
+    /// student types, once a conversation is under way, and under Reduce
+    /// Motion: the rule the shape cluster it replaces hovered by.
+    private var header: some View {
+        HStack(alignment: .top, spacing: 0) {
+            if embeddedInTab {
+                cornerButton("clock.arrow.circlepath", label: "Chat history", action: openHistory)
+            }
+            Spacer(minLength: 8)
+            WizardBadge(hovers: conversation.isFresh && !composerFocused && !reduceMotion)
+            Spacer(minLength: 8)
+            if embeddedInTab {
+                if conversation.isFresh {
+                    Color.clear.frame(width: Self.cornerSize, height: Self.cornerSize)
+                } else {
+                    cornerButton("square.and.pencil", label: "New chat", action: startNewChat)
+                }
+            }
         }
-        .multilineTextAlignment(conversation.isFresh ? .center : .leading)
-        .frame(maxWidth: .infinity, alignment: conversation.isFresh ? .center : .leading)
-        .padding(.top, 12)
-        .padding(.bottom, 24)
+        .padding(.horizontal, 20)
+        .padding(.top, embeddedInTab ? 10 : 4)
+        .padding(.bottom, 8)
+        .background(
+            // The transcript scrolls under the header. Solid paper behind
+            // the owl and the pill, fading only in the last strip below
+            // them, like the composer's fade, so answer text never runs
+            // behind the word "wizard".
+            LinearGradient(
+                stops: [
+                    .init(color: Color.v2Bg, location: 0),
+                    .init(color: Color.v2Bg, location: 0.86),
+                    .init(color: Color.v2Bg.opacity(0), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .top)
+        )
+        .contentShape(Rectangle())
+        .modifier(ComposerKeyboardDismissal(focus: $composerFocused))
+    }
+
+    private static let cornerSize: CGFloat = 44
+
+    /// A round neutral button, as ChatGPT draws the two beside its owl: the
+    /// same faint ink wash the pill and the source chips use, so it reads in
+    /// light and after sunset alike. Sits a little below the row's top so
+    /// its centre lines up with the owl's goggles rather than its ear tufts.
+    private func cornerButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.v2Ink)
+                .frame(width: Self.cornerSize, height: Self.cornerSize)
+                .background(Circle().fill(Color.v2Ink.opacity(0.06)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Greeting
+
+    private var greetingBlock: some View {
+        Text(greeting)
+            .font(.lhfSans(32, weight: .regular))
+            .foregroundStyle(Color.v2Ink)
+            .multilineTextAlignment(.center)
+            .id(greetingIndex)
+            .transition(.opacity)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 24)
     }
 
     private var greeting: String {
@@ -237,6 +308,9 @@ struct AssistantView: View {
                 .padding(.bottom, 24)
             }
             #if os(iOS)
+            // Dragging the chat down pulls the keyboard down with the finger
+            // (2026-12-08: with the keyboard up the bottom bar is hidden, so
+            // this and the tap rule are the ways back to it).
             .scrollDismissesKeyboard(.interactively)
             #endif
             .onChange(of: conversation.messages.count) { _, _ in
@@ -603,6 +677,51 @@ private struct InlineTitleIfPushed: ViewModifier {
     }
 }
 #endif
+
+/// Closing the keyboard from outside the composer (2026-12-08, Marco: "you
+/// can't click off the AI once you start typing").
+///
+/// The rule is pure so a test can hold it: a finished drag on the empty
+/// fresh screen closes the keyboard when it went mostly downward by at least
+/// `swipeDistance`. The transcript does not need it: its scroll view already
+/// dismisses interactively, following the finger, and a second, all-or-
+/// nothing rule on the same drag would fight that.
+enum AssistantKeyboard {
+    static let swipeDistance: CGFloat = 24
+
+    static func swipeDismisses(translation: CGSize) -> Bool {
+        translation.height >= swipeDistance && translation.height > abs(translation.width)
+    }
+}
+
+/// Ends the composer's editing on a tap (and, on the empty screen, a swipe
+/// down) anywhere it is applied. The gestures are simultaneous, so they add
+/// to what the touched view does and take nothing away: a scroll still
+/// scrolls, a source chip still opens its source, and a tap on plain text or
+/// the background does nothing else at all. The closures only ever write
+/// `false` to the focus; nothing here sends, clears or opens anything.
+/// iOS only: on the Mac there is no on-screen keyboard to trap anybody, and
+/// a click outside a field already ends editing.
+private struct ComposerKeyboardDismissal: ViewModifier {
+    var focus: FocusState<Bool>.Binding
+    var tap: Bool = true
+    var swipeDown: Bool = false
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .simultaneousGesture(TapGesture().onEnded { focus.wrappedValue = false }, including: tap ? .all : .subviews)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12).onEnded { value in
+                    if AssistantKeyboard.swipeDismisses(translation: value.translation) { focus.wrappedValue = false }
+                },
+                including: swipeDown ? .all : .subviews
+            )
+        #else
+        content
+        #endif
+    }
+}
 
 /// The history/new-chat toolbar, only for a pushed screen (see
 /// `AssistantView.embeddedInTab`).
