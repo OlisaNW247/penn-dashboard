@@ -55,7 +55,7 @@ struct DashboardSmallFixesTests {
         #expect(controls.contains(".contentShape(Circle().inset(by: -3))"))
     }
 
-    @Test("the Sweeper's tile is a tomato alarm that opens its sheet, and its dot leaves once the page has been seen")
+    @Test("the Sweeper's tile is a tomato alarm that pushes its page, and its dot leaves once the page has been seen")
     func sweeperTile() throws {
         // Marco, 2026-11-11: "the shovel or sweep emoji sucks, and the color's
         // too similar", and the dot "should go away after the first time".
@@ -65,8 +65,11 @@ struct DashboardSmallFixesTests {
         guard !source.isEmpty else { return }
         #expect(!source.contains("private var sweeperButton"))
         let open = try declarationBody("private func openMoreTile(_ tile: MoreTile)", in: source)
-        #expect(open.contains("case .sweeper: showSweeper = true"))
-        #expect(source.contains(".sheet(isPresented: $showSweeper)"))
+        // Pushed like the other tiles since 2026-12-08, no longer a sheet
+        // (Marco: "the sweeper page has a different pop up than the other
+        // ones"; SweeperPushTests).
+        #expect(open.contains("case .sweeper: path.append(.sweeper)"))
+        #expect(!source.contains(".sheet(isPresented: $showSweeper)"))
         let more = try uiSource("MoreGridView.swift")
         #expect(more.contains("case .sweeper: \"alarm.fill\""))
         #expect(more.contains("case .sweeper: .smoothTomato"))

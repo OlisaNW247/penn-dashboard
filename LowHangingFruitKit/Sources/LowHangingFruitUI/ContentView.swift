@@ -67,8 +67,7 @@ struct ContentView: View {
     #endif
     @State private var showAddSheet = false
     @State private var showAnnouncementFinds = false
-    @State private var showSweeper = false
-    /// The header's "new" dot leaves once the Sweeper page has been opened.
+    /// The more tile's "new" dot leaves once the Sweeper page has been opened.
     @AppStorage(SweeperView.pageSeenKey, store: UserDefaults.lhf) private var sweeperPageSeen = false
     /// Frozen when the megaphone sheet opens, so rows can still say "new"
     /// after opening has marked everything seen. Holds both kinds of id: a
@@ -115,6 +114,24 @@ struct ContentView: View {
         case classes
         case reminders
         case settings
+        /// The Smooth Sweeper's page (`SweeperView`), pushed like the other
+        /// more tiles since 2026-12-08. It was the one tile that opened a
+        /// sheet (a card rising from the bottom with a "done" button) while
+        /// its neighbours slid in from the right with a back chevron; Marco,
+        /// on his phone: "the sweeper page has a different pop up than the
+        /// other ones."
+        ///
+        /// Every way in pushes this route: the tile appends it, and
+        /// `-LHFShowSweeper` sets it as the whole path. No notification tap
+        /// opens the page (a loud buzz or an alarm opens the takeover, not
+        /// the settings). A push never dismisses a sheet first: one made while
+        /// a sheet is up lands under it and is waiting when the sheet closes,
+        /// the ambassador route's rule, because the sheets that can be up hold
+        /// a half-typed task (add), a sign-in (the reconnect cover) or a
+        /// submission (the draft review), and none of that is worth losing for
+        /// a settings page. Neither way in can fire under a sheet today: the
+        /// tile is covered by it, and the launch argument runs before one.
+        case sweeper
         case grades
         case report(courseID: String, courseName: String)
         case degree
@@ -199,6 +216,14 @@ struct ContentView: View {
                     SettingsPage()
                         .environmentObject(state)
                         .environmentObject(scheduler)
+                case .sweeper:
+                    // The Sweeper's choices reschedule themselves as they are
+                    // made (`NotificationScheduler.rescheduleAfterPreferenceChange`);
+                    // popping it also empties the path, which reloads and
+                    // replans like every other page (`.onChange(of: path)`).
+                    SweeperView(items: vm.items)
+                        .environmentObject(state)
+                        .environmentObject(scheduler)
                 case .grades:
                     GradeWatcherView(store: state.gradeWatcher)
                         .environmentObject(state)
@@ -276,7 +301,7 @@ struct ContentView: View {
                 vm.loadSampleData()
                 state.gradeWatcher.loadPreviewSnapshots(SampleData.gradeSnapshots())
                 if args.contains("-LHFShowSettings") { path = [.settings] }
-                if args.contains("-LHFShowSweeper") { showSweeper = true }
+                if args.contains("-LHFShowSweeper") { path = [.sweeper] }
                 if args.contains("-LHFDemoAgentState") || args.contains("-LHFDemoAgentOff")
                     || args.contains("-LHFDraftReviewHarness") {
                     let demo = state.installAgentDemo(arguments: args)
@@ -464,16 +489,6 @@ struct ContentView: View {
         // same on the way out.
         .sheet(isPresented: $showAnnouncementFinds, onDismiss: rescheduleNotifications) {
             announcementFindsSheet
-        }
-        // The Sweeper's choices reschedule themselves as they are made
-        // (`NotificationScheduler.rescheduleAfterPreferenceChange`), so the
-        // sheet needs no `onDismiss` replan. The environment objects are
-        // passed explicitly, as every other presentation here does.
-        .sheet(isPresented: $showSweeper) {
-            SweeperView(items: vm.items)
-                .environmentObject(state)
-                .environmentObject(scheduler)
-                .lhfSheetTheme()
         }
         // A Canvas or Gradescope reconnect (`AppState.restartOnboarding(for:)`
         // with a single service, from a signed-in install) opens over the
@@ -665,7 +680,7 @@ struct ContentView: View {
 
     private func openMoreTile(_ tile: MoreTile) {
         switch tile {
-        case .sweeper: showSweeper = true
+        case .sweeper: path.append(.sweeper)
         case .degree: path.append(.degree)
         case .classes: path.append(.classes)
         case .reminders: path.append(.reminders)

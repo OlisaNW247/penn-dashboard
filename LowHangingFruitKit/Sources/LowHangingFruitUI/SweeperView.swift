@@ -2,14 +2,16 @@ import SwiftUI
 import AVFoundation
 import LowHangingFruitKit
 
-// The Smooth Sweeper page: the header's broom opens it, and it is the only
-// home of the Sweeper's settings (they left Profile on 2026-11-10). Three
+// The Smooth Sweeper page: the more tab's sweeper tile pushes it onto the
+// dashboard's stack (until 2026-12-08 the header's button opened it as a
+// sheet), and it is the only home of the Sweeper's settings (they left
+// Profile on 2026-11-10). Three
 // pieces, all in this file because they share their small parts: the page,
 // the per-class page it pushes, and the pure helpers both read.
 //
 // Everything here writes through `NotificationScheduler`'s setters, which
 // persist and reschedule on their own, so there is no Save step and nothing to
-// replan on dismiss.
+// replan on the way out.
 
 // MARK: - Pure helpers
 
@@ -173,82 +175,91 @@ private struct SweeperMinutePicker: View {
 // MARK: - The page
 
 struct SweeperView: View {
-    /// Set the first time this page appears; the header's "new" dot reads it
-    /// (`ContentView.sweeperButton`). A preference, so `UserDefaults.lhf`.
+    /// Set the first time this page appears; the more tile's "new" dot reads
+    /// it (`MoreGridView`, `sweeperUnseen`). A preference, so `UserDefaults.lhf`.
     static let pageSeenKey = "sweeperPageSeenV1"
 
-    /// The dashboard's items as the sheet opened; the card reads them, the
-    /// planner reads its own.
+    /// The dashboard's items; the card reads them, the planner reads its own.
     let items: [DashItem]
 
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var scheduler: NotificationScheduler
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var preview = SweeperSoundPreview()
-    @State private var path: [String] = []
+    /// The class whose page is pushed over this one, or nil.
+    ///
+    /// A page pushed onto the dashboard's own stack since 2026-12-08
+    /// (`ContentView.DashRoute.sweeper`), so it owns no stack of its own and
+    /// no "done" button: the system's back chevron takes it off, as it
+    /// does `RemindersPage` and `ClassesPage`. A class row cannot push a
+    /// `String` onto that stack, whose path holds only `DashRoute`s, and a
+    /// `DashRoute` for the class page would build it in `ContentView`, away
+    /// from the sound preview the two pages share. So the class page is an
+    /// item destination of this page, as it was of the sheet's own stack.
+    @State private var openCourse: String?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    SmoothFormHeader(title: "Sweeper", accent: .smoothTomato, spark: .smoothMarigold)
-                        .padding(.bottom, 4)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                SmoothFormHeader(title: "Sweeper", accent: .smoothTomato, spark: .smoothMarigold)
+                    .padding(.bottom, 4)
 
-                    // No on/off row since 2026-11-12 (Marco: "remove the on
-                    // toggle ... take it off, get rid of it"). The preference
-                    // (`loudAlertEnabled`, on by default) stays in code and in
-                    // onboarding's reminders page; per-class switches below
-                    // still turn single classes off.
-                    nextSweepCard
-                        .padding(.top, 10)
+                // No on/off row since 2026-11-12 (Marco: "remove the on
+                // toggle ... take it off, get rid of it"). The preference
+                // (`loudAlertEnabled`, on by default) stays in code and in
+                // onboarding's reminders page; per-class switches below
+                // still turn single classes off.
+                nextSweepCard
+                    .padding(.top, 10)
 
-                    if !scheduler.isEnabled {
-                        Label("reminders are off", systemImage: "bell.slash")
-                            .font(.lhfSecondary(12))
-                            .foregroundStyle(Color.v2DateText)
-                            .padding(.top, 8)
-                    }
+                if !scheduler.isEnabled {
+                    Label("reminders are off", systemImage: "bell.slash")
+                        .font(.lhfSecondary(12))
+                        .foregroundStyle(Color.v2DateText)
+                        .padding(.top, 8)
+                }
 
-                    section("default")
-                    SweeperMinutePicker(selection: Binding(
-                        get: { scheduler.sweeperMinutes },
-                        set: { if let minutes = $0 { scheduler.setSweeperMinutes(minutes) } }
-                    ))
-                    soundRow
-                        .padding(.top, 10)
+                section("default")
+                SweeperMinutePicker(selection: Binding(
+                    get: { scheduler.sweeperMinutes },
+                    set: { if let minutes = $0 { scheduler.setSweeperMinutes(minutes) } }
+                ))
+                soundRow
+                    .padding(.top, 10)
 
-                    let courses = state.visibleCourseCodes()
-                    if !courses.isEmpty {
-                        section("classes")
-                        VStack(spacing: 0) {
-                            ForEach(courses, id: \.self) { course in
-                                classRow(course)
-                            }
+                let courses = state.visibleCourseCodes()
+                if !courses.isEmpty {
+                    section("classes")
+                    VStack(spacing: 0) {
+                        ForEach(courses, id: \.self) { course in
+                            classRow(course)
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 40)
             }
-            .background(Color.smoothPaper.ignoresSafeArea())
-            .tint(Color.smoothTomato)
-            .navigationTitle("")
+            .padding(.horizontal, 20)
+            .padding(.bottom, 40)
+        }
+        .background(Color.smoothPaper.ignoresSafeArea())
+        .tint(Color.smoothTomato)
+        .navigationTitle("")
 #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.inline)
 #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("done") { dismiss() }
-                }
-            }
-            .navigationDestination(for: String.self) { course in
-                SweeperClassView(course: course, preview: preview)
-                    .environmentObject(state)
-                    .environmentObject(scheduler)
-            }
+        .navigationDestination(item: $openCourse) { course in
+            SweeperClassView(course: course, preview: preview)
+                .environmentObject(state)
+                .environmentObject(scheduler)
         }
         .onAppear { UserDefaults.lhf.set(true, forKey: Self.pageSeenKey) }
-        .onDisappear { preview.stop() }
+        // Only when the page leaves, never when its class page covers it: the
+        // sheet's stop sat outside its own stack, so a preview kept playing
+        // into a class page, and it still does. A page taken off the stack
+        // from under its class page releases the preview, and the player
+        // stops with it.
+        .onDisappear { if openCourse == nil { preview.stop() } }
+        // The theme the sheet applied at its call site, as the other pushed
+        // pages apply it themselves (`RemindersPage`, `ClassesPage`).
+        .lhfSheetTheme()
     }
 
     private func section(_ title: String) -> some View {
@@ -331,7 +342,7 @@ struct SweeperView: View {
         let included = !scheduler.sweeperExcludedCourses.contains(course)
         let subtitle = SweeperText.overrideSubtitle(scheduler.sweeperSettings, course: course)
         return HStack(spacing: 12) {
-            Button { path.append(course) } label: {
+            Button { openCourse = course } label: {
                 HStack(spacing: 12) {
                     Circle()
                         .fill(included ? courseAccent(for: course) : Color.smoothRule)
@@ -363,7 +374,7 @@ struct SweeperView: View {
             .labelsHidden()
             .tint(Color.smoothTomato)
 
-            Button { path.append(course) } label: {
+            Button { openCourse = course } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.smoothRule)

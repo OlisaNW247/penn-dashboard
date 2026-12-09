@@ -182,12 +182,12 @@ struct TabBarTests {
         #expect(!assistant.contains("composerFocused = true"))
     }
 
-    @Test("the more grid opens the Sweeper sheet and pushes the rest, the gear's settings included")
+    @Test("the more grid pushes every tile, the Sweeper and the gear's settings included")
     func tileActions() throws {
         let source = try uiSource("ContentView.swift")
         let open = try #require(source.range(of: "private func openMoreTile"))
         let body = String(source[open.lowerBound...].prefix(400))
-        #expect(body.contains("case .sweeper: showSweeper = true"))
+        #expect(body.contains("case .sweeper: path.append(.sweeper)"))
         #expect(body.contains("case .degree: path.append(.degree)"))
         #expect(body.contains("case .classes: path.append(.classes)"))
         #expect(body.contains("case .reminders: path.append(.reminders)"))
