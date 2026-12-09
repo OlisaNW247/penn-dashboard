@@ -320,12 +320,16 @@ struct DegreeAdvisorQuestionsRequestTests {
 
 @Suite("Advisor questions: where they are shown, in the source")
 struct DegreeAdvisorQuestionsSourceTests {
-    @Test("the table and the chat both open the sheet")
+    // Rewritten 2026-12-09: "Plan Classes" and "Ask" present the sheet; the
+    // table that did was deleted.
+    @Test("plan classes and ask both open the sheet")
     func presenters() throws {
-        let table = try questionsSource("DegreeSemesterTable.swift")
+        let plan = try questionsSource("DegreePlanClassesPage.swift")
+        let ask = try questionsSource("DegreeAskPage.swift")
         let chat = try questionsSource("DegreeConversationView.swift")
-        #expect(table.contains("DegreeAdvisorQuestionsSheet"))
-        #expect(chat.contains("DegreeAdvisorQuestionsSheet"))
+        #expect(plan.contains("DegreeAdvisorQuestionsSheet("))
+        #expect(ask.contains("DegreeAdvisorQuestionsSheet("))
+        #expect(chat.contains("DegreeAdvisorQuestionsSheet.entryText("))
     }
 
     @Test("the sheet offers update plan and keeps to the copy rule")

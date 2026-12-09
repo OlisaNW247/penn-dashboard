@@ -298,13 +298,13 @@ struct StairFootWiringTests {
 
     @Test("the credit and its link, and nothing about how he died")
     func credit() throws {
-        let text = try source("DegreeProgressView.swift")
+        // Under the stairs on "What's Left" since 2026-12-09, with its sheet
+        // in the same file (it moved there when the foot was deleted).
+        let text = try source("DegreeWhatsLeftPage.swift")
         #expect(text.contains("stairs after jorge selarón"))
-        let sheet = try source("DegreeStairFootView.swift")
-        #expect(sheet.contains("https://pt.wikipedia.org/wiki/Escadaria_Selar%C3%B3n"))
+        #expect(text.contains("https://pt.wikipedia.org/wiki/Escadaria_Selar%C3%B3n"))
         for word in ["died", "death", "suicide"] {
             #expect(!text.lowercased().contains(word))
-            #expect(!sheet.lowercased().contains(word))
         }
     }
 
@@ -329,7 +329,7 @@ struct StairFootWiringTests {
 
     @Test("no forecast remains in the foot")
     func noForecast() throws {
-        let foot = try source("DegreeStairFootView.swift")
+        let foot = try source("DegreeWhatsLeftPage.swift")
         let moment = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -355,13 +355,15 @@ struct StairFootWiringTests {
         #expect(!text.contains("stair"))
     }
 
-    @Test("the hand-off is cleared on read and Profile never sets it")
+    // Rewritten 2026-12-09: the dashboard's foot, the only thing that set the
+    // hand-off, left with the tab bar on 2026-12-08, and the redesign deleted
+    // the flag. The moment plays from the start page's first audit and from
+    // the stairs on "What's Left", each from its own state.
+    @Test("the dashboard hand-off is gone from every view")
     func handOff() throws {
-        let progress = try source("DegreeProgressView.swift")
-        #expect(progress.contains("state.pendingStairEntry = false"))
-        #expect(try !source("SettingsPage.swift").contains("pendingStairEntry"))
-        // Profile's degree row is on the classes page since 2026-12-08.
-        #expect(try !source("ClassesPage.swift").contains("pendingStairEntry"))
-        #expect(try !source("ProfileClassesSection.swift").contains("pendingStairEntry"))
+        for name in ["DegreeProgressView.swift", "AppState.swift", "SettingsPage.swift", "ClassesPage.swift",
+                     "ProfileClassesSection.swift", "DegreeWhatsLeftPage.swift"] {
+            #expect(try !source(name).contains("pendingStairEntry"), "\(name)")
+        }
     }
 }

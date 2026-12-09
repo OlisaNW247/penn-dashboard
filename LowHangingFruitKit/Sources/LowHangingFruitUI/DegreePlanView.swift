@@ -1,67 +1,11 @@
 import SwiftUI
 import LowHangingFruitKit
 
-/// The degree screen's "plan" tab: a summary line over the semester table
-/// (`DegreeSemesterTable`, which the progress and what-if tabs host too). The
-/// plan is the student's sketch and nothing else. The audit contributes only a
-/// muted "fits" line under a planned course that Penn lists among the options
-/// of a requirement it still has open. The screen never says a requirement is
-/// satisfied by a plan, and never orders or suggests a course: whether a course
-/// counts is Penn's decision when it is taken.
-///
-/// Reads `state.degreePlan` and `state.degree.current`; edits go through
-/// `AppState+Degree.swift`, which saves them on the phone and nowhere else.
-struct DegreePlanView: View {
-    @EnvironmentObject var state: AppState
-
-    private var audit: DegreeAudit? { state.degree.current }
-    private var plan: DegreePlan { state.degreePlan }
-
-    /// A dual-degree student plans toward both audits: the plan is one set of
-    /// semesters.
-    private var audits: [DegreeLabeledAudit] {
-        if state.degreeHasSeveral { return state.degreeAudits }
-        var single: [DegreeLabeledAudit] = []
-        if let audit { single.append(DegreeLabeledAudit(degreeID: "current", label: "", audit: audit)) }
-        return single
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            summary
-            DegreeSemesterTable(audits: audits)
-        }
-    }
-
-    // MARK: Summary
-
-    private var summaryText: String? {
-        let total = DegreePlanMath.totalPlannedCredits(plan)
-        guard total > 0 else { return nil }
-        var text = "\(DegreeProgressMath.credits(total)) cu planned"
-        var covered = 0
-        var open = 0
-        for entry in audits {
-            let counts = DegreePlanMath.coveredCount(plan: plan, audit: entry.audit)
-            covered += counts.covered
-            open += counts.open
-        }
-        if open > 0 {
-            text += " · \(covered) of \(open) open requirements have a planned course"
-        }
-        return text
-    }
-
-    @ViewBuilder
-    private var summary: some View {
-        if let text = summaryText {
-            Text(text)
-                .font(.lhfSans(13))
-                .foregroundStyle(Color.smoothMuted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
+/// The add sheet and its target. This file was the plan tab
+/// (`DegreePlanView`, a summary line over the sideways semester table) until
+/// 2026-12-09; nothing had drawn that tab since the road replaced the tabs on
+/// 2026-11-27, and the degree redesign deleted it. The add sheet is opened
+/// from the semester sheet and from the road's "room for n more" row.
 
 /// What the add sheet is open for: the semester it will add to.
 struct PlanSheetTarget: Identifiable {

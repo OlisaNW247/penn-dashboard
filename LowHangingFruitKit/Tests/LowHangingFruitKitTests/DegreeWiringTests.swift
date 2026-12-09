@@ -344,14 +344,18 @@ struct DegreeAppStateTests {
         #expect(!state.degreeOptionListings.contains { $0.code == "CSCI-BSE" })
     }
 
-    @Test("the what-if sheet opens from the screen's menu, not from a tab")
+    // Rewritten 2026-12-09: the what-if is "Try Another Major", a hub button
+    // that pushes its own page, which hosts the search.
+    @Test("the what-if is the hub's try another major page, not a tab or a menu item")
     func whatIfFromMenu() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
-        let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeProgressView.swift")
-        let source = try String(contentsOf: path, encoding: .utf8)
-        #expect(source.contains("try another major"))
-        #expect(source.contains("DegreeWhatIfSheet()"))
+        let folder = url.appendingPathComponent("Sources/LowHangingFruitUI")
+        let source = try String(contentsOf: folder.appendingPathComponent("DegreeProgressView.swift"), encoding: .utf8)
+        #expect(source.contains("case .tryMajor: DegreeTryMajorPage()"))
+        let page = try String(contentsOf: folder.appendingPathComponent("DegreeTryMajorPage.swift"), encoding: .utf8)
+        #expect(page.contains("DegreeWhatIfSearch(onRan:"))
+        #expect(DegreeHubRoute.tryMajor.title == "Try Another Major")
     }
 
     @Test("in fixture mode the advisor answers with the demo line, no changes and no edit", .enabled(if: FeatureFlags.degreeProgress))
@@ -388,10 +392,10 @@ struct DegreeAppStateTests {
     func advisorWiringSource() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
-        let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeProgressView.swift")
+        let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeAskPage.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
-        // The sparkle sheet became the page's own conversation: it is built from
-        // the page, and its composer and chips wait for the advisor.
+        // The conversation is "Ask", a page of the hub since 2026-12-09; its
+        // composer waits for the advisor.
         #expect(source.contains("DegreeConversationView("))
         let conversation = try String(
             contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeConversationView.swift"),
@@ -712,17 +716,21 @@ struct DegreeAppStateTests {
         #expect(state.degreePlanStore.load() == .empty)
     }
 
-    @Test("the road opens a semester sheet and the old plan view still hosts the table")
+    // Rewritten 2026-12-09: the sideways table and the plan view that hosted
+    // it were deleted (unreachable since 2026-11-27); "Plan Classes" opens a
+    // semester's sheet from the road.
+    @Test("plan classes opens a semester sheet; the old table is gone")
     func tableIsShared() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/LowHangingFruitUI")
-        let progress = try String(contentsOf: root.appendingPathComponent("DegreeProgressView.swift"), encoding: .utf8)
+        let page = try String(contentsOf: root.appendingPathComponent("DegreePlanClassesPage.swift"), encoding: .utf8)
         let plan = try String(contentsOf: root.appendingPathComponent("DegreePlanView.swift"), encoding: .utf8)
-        #expect(progress.contains("DegreeSemesterSheet(termCode:"))
-        #expect(plan.contains("DegreeSemesterTable("))
+        #expect(page.contains("DegreeSemesterSheet(termCode:"))
+        #expect(!plan.contains("DegreeSemesterTable("))
+        #expect(!plan.contains("struct DegreePlanView"))
     }
 
     @Test("clearing the degree data clears the plan and lets it load again")

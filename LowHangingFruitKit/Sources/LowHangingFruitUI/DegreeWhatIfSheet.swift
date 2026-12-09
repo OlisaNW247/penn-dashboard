@@ -19,9 +19,17 @@ import LowHangingFruitKit
 /// one `.task(id:)` keyed on the inputs; SwiftUI cancels the previous task
 /// when the key changes, which is both the debounce and the cancellation of a
 /// model call whose question has already moved on.
-struct DegreeWhatIfSheet: View {
+///
+/// Until 2026-12-09 this was a sheet of its own (`DegreeWhatIfSheet`, "what
+/// if", with a close button). It is now the lower half of "Try Another Major"
+/// (`DegreeTryMajorPage`), which owns the scroll, the title and the sign-in
+/// sheet; a finished run calls `onRan` instead of closing anything, and the
+/// page lists the result above the search. The field is not focused on open:
+/// on a page, a keyboard over the tried majors hid them.
+struct DegreeWhatIfSearch: View {
     @EnvironmentObject var state: AppState
-    @Environment(\.dismiss) private var dismiss
+    /// Called after a what-if (or a sibling's run) has landed.
+    let onRan: () -> Void
 
     /// What the results depend on; a change cancels and restarts the task.
     private struct SearchKey: Hashable {
@@ -50,49 +58,21 @@ struct DegreeWhatIfSheet: View {
     @State private var runFailed = false
 
     var body: some View {
-        whatIfContent
-            .pathSignInSheet()
-    }
-
-    private var whatIfContent: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("what if")
-                    .font(.lhfSerif(28))
-                    .foregroundStyle(Color.smoothInk)
-                    .accessibilityAddTraits(.isHeader)
-                if entries.isEmpty {
-                    emptyList
-                } else {
-                    searchField
-                    if runFailed, let text = state.degreeStatus.line(now: Date()) {
-                        Text(text)
-                            .font(.lhfSans(12))
-                            .foregroundStyle(Color.smoothMuted)
-                    }
-                    scopeChips
-                    list
+        VStack(alignment: .leading, spacing: 14) {
+            if entries.isEmpty {
+                emptyList
+            } else {
+                searchField
+                if runFailed, let text = state.degreeStatus.line(now: Date()) {
+                    Text(text)
+                        .font(.lhfSans(12))
+                        .foregroundStyle(Color.smoothMuted)
                 }
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color.smoothPaper.ignoresSafeArea())
-            .navigationTitle("")
-#if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-#endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close") { dismiss() }
-                }
+                scopeChips
+                list
             }
         }
-        .environmentObject(state)
-        .lhfSheetTheme()
-        .task {
-            await loadList()
-            searchFocused = true
-        }
+        .task { await loadList() }
         .task(id: SearchKey(text: search, scope: scope, touched: scopeTouched, count: entries.count)) {
             await recompute()
         }
@@ -130,7 +110,7 @@ struct DegreeWhatIfSheet: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.smoothSurface.opacity(0.58), in: Capsule())
-        .overlay { Capsule().stroke(Color.smoothRule.opacity(0.72), lineWidth: 1.25) }
+        .overlay { Capsule().strokeBorder(Color.smoothRule.opacity(0.72), lineWidth: 1.25) }
         .onChange(of: search) { _, _ in runFailed = false }
     }
 
@@ -167,7 +147,7 @@ struct DegreeWhatIfSheet: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(isOn ? Color.smoothGrape.opacity(0.18) : Color.clear, in: Capsule())
-                .overlay { Capsule().stroke(Color.smoothRule, lineWidth: isOn ? 0 : 1) }
+                .overlay { Capsule().strokeBorder(Color.smoothRule, lineWidth: isOn ? 0 : 1) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
@@ -176,45 +156,43 @@ struct DegreeWhatIfSheet: View {
     // MARK: List
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(results) { section in
-                    Text(section.kind.heading)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(results) { section in
+                Text(section.kind.heading)
+                    .font(.lhfSans(13, weight: .semibold))
+                    .foregroundStyle(Color.smoothMuted)
+                    .padding(.top, 14)
+                    .padding(.bottom, 2)
+                ForEach(section.entries) { entry in
+                    row(entry)
+                }
+            }
+            if isAssisting || !related.isEmpty {
+                HStack(spacing: 6) {
+                    Text("related")
                         .font(.lhfSans(13, weight: .semibold))
                         .foregroundStyle(Color.smoothMuted)
-                        .padding(.top, 14)
-                        .padding(.bottom, 2)
-                    ForEach(section.entries) { entry in
-                        row(entry)
-                    }
-                }
-                if isAssisting || !related.isEmpty {
-                    HStack(spacing: 6) {
-                        Text("related")
-                            .font(.lhfSans(13, weight: .semibold))
+                    if relatedFromModel {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 11))
                             .foregroundStyle(Color.smoothMuted)
-                        if relatedFromModel {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.smoothMuted)
-                        }
-                        if isAssisting {
-                            ProgressView().controlSize(.mini)
-                        }
                     }
-                    .padding(.top, 18)
-                    .padding(.bottom, 2)
-                    ForEach(related) { entry in
-                        row(entry)
+                    if isAssisting {
+                        ProgressView().controlSize(.mini)
                     }
                 }
-                if results.isEmpty, related.isEmpty, !isAssisting,
-                   !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("no match")
-                        .font(.lhfSans(13))
-                        .foregroundStyle(Color.smoothMuted)
-                        .padding(.top, 14)
+                .padding(.top, 18)
+                .padding(.bottom, 2)
+                ForEach(related) { entry in
+                    row(entry)
                 }
+            }
+            if results.isEmpty, related.isEmpty, !isAssisting,
+               !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("no match")
+                    .font(.lhfSans(13))
+                    .foregroundStyle(Color.smoothMuted)
+                    .padding(.top, 14)
             }
         }
     }
@@ -418,7 +396,7 @@ struct DegreeWhatIfSheet: View {
             runningID = entry.id
             let ok = await state.runDegreeEntry(entry)
             runningID = nil
-            if ok { dismiss() } else { runFailed = true }
+            if ok { finished() } else { runFailed = true }
             return
         }
         selected = entry
@@ -440,7 +418,18 @@ struct DegreeWhatIfSheet: View {
             }
             await state.runWhatIf(plan)
             runningID = nil
-            dismiss()
+            finished()
         }
+    }
+
+    /// Back to a clean search, and the page lists the result at its top.
+    private func finished() {
+        selected = nil
+        plans = []
+        search = ""
+        scope = nil
+        scopeTouched = false
+        searchFocused = false
+        onRan()
     }
 }

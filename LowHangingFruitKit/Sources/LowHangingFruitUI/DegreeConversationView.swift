@@ -1,135 +1,41 @@
 import SwiftUI
 import LowHangingFruitKit
 
-// The degree page as a conversation (`docs/selaron-entry/CONVERSATION_PAGE_SPEC.md`).
-// The stair header on top, the conversation under it (smooth speaks first,
-// from the phone: the briefing is written locally and costs no request), the
-// chips for what to say next, and the composer docked at the bottom.
+// The degree conversation: "Ask" on the degree hub (`DegreeAskPage`). Marco,
+// 2026-12-09: "pretty much the same as the AI page, but specific to your
+// classes". So it is drawn as the wizard page draws its chat
+// (`AssistantView`): the paper ground, the student's words in an ink bubble on
+// the right, smooth's answers as plain text beside a grape spine, the white
+// rounded composer with the mic and the star as the send button, and on an
+// empty chat a centred greeting. The wizard's views are private to its file,
+// so the look is reproduced here rather than shared.
 //
-// The machinery of the old "plan with ai" sheet moved here: `send`, `retry`,
-// undo, the what-if round trip (`activeAudits`), the plan card, the email
-// disclosure. Its one design rule survives and is the spec's one deliberate
-// exception to "plans as cards you accept": edits the model proposes still land
-// at once, because a confirmation on every edit undoes the ask that it add
-// courses for you. Each edit lands as a card with "keep" (folds it) and
-// "undo" (the sheet's undo, latest card only).
+// What it does is unchanged from the conversation page of 2026-11-28: `send`,
+// `retry`, undo, the what-if round trip (`activeAudits`), the plan card, the
+// advisor's questions, the email disclosure, the conversation kept on the phone
+// for the term. Edits the model proposes still land at once, each as a card
+// with "keep" and "undo" (the latest card only).
 //
-// Nothing here computes anything heavy in a `body`: the position, the road,
-// the briefing and the chips are made in `.task(id:)` and stored.
-
-// MARK: Stair header
-
-/// The stairs with the ball, the goal, and the degree's name. Every part is a
-/// button with an answer: a step asks about that semester, the goal opens the
-/// "when do you want to finish?" chips, the name opens what's left. Nothing
-/// animates (Reduce Motion or not): the moment is the dashboard's entry, and
-/// this is the page the student lives on.
-struct DegreeStairHeader: View {
-    let position: StairPosition?
-    let degreeName: String
-    let onStep: (Int) -> Void
-    let onGoal: () -> Void
-    let onDegree: () -> Void
-
-    static let stairSize = CGSize(width: 120, height: 48)
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            StairTilesView(layout: .progress(position, ballDiameter: 11))
-                .frame(width: Self.stairSize.width, height: Self.stairSize.height)
-                .overlay { stepTargets }
-            VStack(alignment: .leading, spacing: 3) {
-                if let position {
-                    Button(action: onGoal) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("step \(position.current) of \(position.total) · goal")
-                                .font(.lhfMono(10.5))
-                                .foregroundStyle(Color.smoothMuted)
-                            Text(DegreePlanMath.termLabel(position.goalTermCode))
-                                .font(.lhfSerif(30))
-                                .foregroundStyle(Color.smoothInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        "goal, \(DegreePlanMath.termLabel(position.goalTermCode)). change it")
-                    nameButton
-                } else {
-                    nameButton
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var nameButton: some View {
-        Button(action: onDegree) {
-            Text(degreeName)
-                .font(.lhfSans(13))
-                .foregroundStyle(Color.smoothMuted)
-                .lineLimit(1)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(degreeName). what's left")
-    }
-
-    /// One invisible button per step, as wide as the step is drawn.
-    @ViewBuilder
-    private var stepTargets: some View {
-        if let position {
-            HStack(spacing: 0) {
-                ForEach(1...max(1, position.total), id: \.self) { step in
-                    Button { onStep(step) } label: {
-                        Color.clear.contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(label(forStep: step, in: position))
-                }
-            }
-        }
-    }
-
-    private func label(forStep step: Int, in position: StairPosition) -> String {
-        let term = DegreeConversation.termCode(ofStep: step, in: position)
-            .map { DegreePlanMath.termLabel($0) } ?? "step \(step)"
-        return step == position.current ? "\(term), you are here" : term
-    }
-}
-
-// MARK: The conversation
-
-/// What the conversation page shows besides the messages, computed once per
-/// change of its inputs and kept.
-struct DegreeConversationKey: Equatable {
-    let plan: DegreePlan
-    let history: [String: [String]]
-    let goal: String?
-    let auditCount: Int
-    let lastQuestion: String?
-}
+// Gone with the redesign: the stair header (the stairs are on "What's Left"),
+// the briefing bubbles that restated the header, the five reply chips (the
+// plan and the advisor's questions are buttons on "Plan Classes"), the two
+// identical staircases of a what-if answer (now one line each), and the
+// Penn Course Review workload sums on a change card. Nothing heavy is
+// computed in a `body`.
 
 struct DegreeConversationView: View {
     @EnvironmentObject var state: AppState
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The declared audits (never a stand-in): what the chat reasons about.
     let audits: [DegreeLabeledAudit]
-    let degreeName: String
-    let openWhatsLeft: () -> Void
     let openAdvisorQuestions: () -> Void
 
     @State private var draft = ""
     @State private var waiting = false
     @State private var stage: String?
     @State private var activeAudits: [DegreeLabeledAudit]?
-    @State private var lastQuestion: String?
-    @State private var position: StairPosition?
-    @State private var briefing: DegreeConversation.Briefing?
-    @State private var replies: [DegreeConversation.Reply] = []
     @FocusState private var composerFocused: Bool
 #if os(iOS)
     @StateObject private var dictation = VoiceDictationController()
@@ -157,36 +63,42 @@ struct DegreeConversationView: View {
         messages.last(where: { $0.planLines != nil })?.id
     }
 
-    private var key: DegreeConversationKey {
-        DegreeConversationKey(
-            plan: state.degreePlan, history: state.degree.history, goal: state.degreeGoalTerm,
-            auditCount: state.degreeAudits.count, lastQuestion: lastQuestion)
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            DegreeStairHeader(
-                position: position, degreeName: degreeName,
-                onStep: { step in
-                    if let position, let question = DegreeConversation.stepQuestion(step: step, position: position) {
-                        send(question)
-                    }
-                },
-                onGoal: askGoal, onDegree: openWhatsLeft)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
-            conversation
-            // Without a backend the conversation cannot answer: no composer and
-            // no chips that would send, as the old sparkle button was not drawn.
+        ZStack {
+            Color.v2Bg.ignoresSafeArea()
+            if messages.isEmpty && !busy {
+                emptyState
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { composerFocused = false }
+            } else {
+                transcript
+            }
+        }
+        // Without a backend the conversation cannot answer: no composer.
+        .safeAreaInset(edge: .bottom) {
             if state.degreeAdvisorAvailable { composer }
         }
-        .task(id: key) { rebuild() }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if !messages.isEmpty {
+                    Button { newChat() } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.v2Ink)
+                    }
+                    .disabled(busy)
+                    .accessibilityLabel("new chat")
+                }
+            }
+        }
         .task {
-            lastQuestion = state.loadDegreeConversationIfEmpty()
+            state.loadDegreeConversationIfEmpty()
             consumePendingPrompt()
             // The model can only ask for a what-if audit from the list of
-            // programs the phone holds, which is otherwise loaded only by the
-            // what-if sheet; it returns at once when cached.
+            // programs the phone holds, which is otherwise loaded only by "Try
+            // Another Major"; it returns at once when cached.
             if state.degree.programs.isEmpty {
                 _ = await state.loadDegreePrograms()
             }
@@ -202,94 +114,58 @@ struct DegreeConversationView: View {
         }
     }
 
-    // MARK: Built once per change
+    // MARK: Empty
 
-    /// The position, the briefing and the chips, from what the screen already
-    /// knows; no request, no ledger read in a `body`.
-    private func rebuild() {
-        var calendar = Calendar.current
-        calendar.timeZone = .current
-        let now = Date()
-        let road = state.degreeRoad
-        let stairs = state.degreeStairPosition(now: now, calendar: calendar)
-        let registration = DegreeConversation.registrationTerm(now: now, calendar: calendar)
-        let open = state.degreePlan.advisor.map { notes in
-            notes.questions.filter { notes.answers[$0.id] == nil }.count
-        } ?? 0
-        position = stairs
-        briefing = DegreeConversation.briefing(
-            position: stairs, road: road, openAdvisorQuestions: open,
-            lastQuestion: lastQuestion, registrationTerm: registration)
-        replies = DegreeConversation.replies(
-            position: stairs, road: road, openAdvisorQuestions: open,
-            registrationTerm: registration, planTheRestPrompt: AppState.degreePlanTheRestPrompt)
+    /// The wizard's empty chat: a greeting in the middle. The line under it is
+    /// the one the privacy policy promises the chat says before anything is
+    /// sent (`docs/PRIVACY.md` → Degree progress → Plan with AI).
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Text(DegreeAskPage.greeting)
+                .font(.lhfSans(32, weight: .regular))
+                .foregroundStyle(Color.v2Ink)
+                .multilineTextAlignment(.center)
+            Text("sends your audit and plan to smooth's server to answer. nothing is stored.")
+                .font(.lhfSans(13))
+                .foregroundStyle(Color.v2DateText)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.bottom, 24)
     }
 
-    // MARK: Messages
+    // MARK: Transcript
 
-    private var conversation: some View {
+    private static let bottomAnchor = "degree-ask-bottom"
+
+    private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let briefing { briefingView(briefing) }
+                LazyVStack(alignment: .leading, spacing: 22) {
                     ForEach(messages) { message in
                         row(message).id(message.id)
                     }
                     if busy {
-                        waitingRow.id("waiting")
+                        waitingRow
                     } else {
-                        chipsRow.id("chips")
+                        whatIfChips
                     }
+                    Color.clear.frame(height: 1).id(Self.bottomAnchor)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 6)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
+#if os(iOS)
             .scrollDismissesKeyboard(.interactively)
-            .refreshable { await state.refreshDegreeAudit(force: true, userInitiated: true) }
+#endif
+            .onAppear { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
             .onChange(of: messages.count) { _, _ in
-                if let last = messages.last {
-                    withAnimation { proxy.scrollTo(last.id, anchor: last.isUser ? .bottom : .top) }
-                }
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
             }
             .onChange(of: waiting) { _, isWaiting in
-                if isWaiting { withAnimation { proxy.scrollTo("waiting", anchor: .bottom) } }
-            }
-        }
-    }
-
-    private func smoothBubble<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) { content() }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.smoothGrape.opacity(0.16),
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
-    private func briefingView(_ briefing: DegreeConversation.Briefing) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let last = briefing.lastTime {
-                smoothBubble {
-                    Text(last.line)
-                        .font(.lhfSans(14))
-                        .lineSpacing(3)
-                        .foregroundStyle(Color.smoothInk)
-                    chip(DegreeConversation.Briefing.pickItUp, filled: true) { send(last.question) }
+                if isWaiting {
+                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
                 }
-            }
-            smoothBubble {
-                Text(([briefing.lead] + briefing.extras).joined(separator: " "))
-                    .font(.lhfSans(14))
-                    .lineSpacing(3)
-                    .foregroundStyle(Color.smoothInk)
-            }
-            // Said before the first question, as the sheet's empty state did:
-            // what a question carries, and that nothing is stored.
-            if !messages.contains(where: { $0.isUser }) {
-                Text("sends your audit and plan to smooth's server to answer. nothing is stored.")
-                    .font(.lhfSans(12))
-                    .foregroundStyle(Color.smoothMuted)
             }
         }
     }
@@ -298,36 +174,43 @@ struct DegreeConversationView: View {
     private func row(_ message: DegreeAdvisorMessage) -> some View {
         if message.isUser {
             HStack {
-                Spacer(minLength: 40)
+                Spacer(minLength: 44)
                 Text(message.text)
-                    .font(.lhfSans(14))
-                    .foregroundStyle(Color.smoothPaper)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color.smoothInk, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .font(.lhfSans(15))
+                    .foregroundStyle(Color.v2ToggleActiveTx)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 11)
+                    .background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(Color.v2Ink))
             }
         } else {
-            smoothBubble {
+            answer(message)
+        }
+    }
+
+    /// An answer: the grape spine, the text, then whatever the answer carries.
+    private func answer(_ message: DegreeAdvisorMessage) -> some View {
+        HStack(alignment: .top, spacing: 13) {
+            Capsule()
+                .fill(Color.v2SpinePurple)
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 12) {
                 if let notice = message.notice {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 11))
-                        Text(notice).font(.lhfSans(12))
+                        Text(notice).font(.lhfSans(13))
                     }
-                    .foregroundStyle(Color.smoothMuted)
+                    .foregroundStyle(Color.v2DateText)
                 }
                 Text(message.text)
-                    .font(.lhfSans(14))
-                    .lineSpacing(3)
-                    .foregroundStyle(message.failed ? Color.smoothMuted : Color.smoothInk)
+                    .font(.lhfSans(17, weight: .regular))
+                    .foregroundStyle(message.failed ? Color.v2DateText : Color.v2Ink)
+                    .lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if message.canRetry, !busy, messages.last?.id == message.id {
-                    Button { retry() } label: {
-                        Text("try again")
-                            .font(.lhfSans(13, weight: .semibold))
-                            .foregroundStyle(Color.smoothGrapeInk)
-                    }
-                    .buttonStyle(.plain)
+                    textButton("try again") { retry() }
                 }
                 if !message.goalChips.isEmpty { goalChipsRow(message) }
                 if let comparison = message.whatIf { whatIfCard(comparison) }
@@ -335,12 +218,7 @@ struct DegreeConversationView: View {
                     planCard(lines)
                     if message.id == latestPlanMessageID, let notes = state.degreePlan.advisor,
                        !notes.questions.isEmpty {
-                        Button { openAdvisorQuestions() } label: {
-                            Text(DegreeAdvisorQuestionsSheet.entryText(notes))
-                                .font(.lhfSans(13, weight: .semibold))
-                                .foregroundStyle(Color.smoothGrapeInk)
-                        }
-                        .buttonStyle(.plain)
+                        textButton(DegreeAdvisorQuestionsSheet.entryText(notes)) { openAdvisorQuestions() }
                     }
                 }
                 if !message.changes.isEmpty { changesCard(message) }
@@ -348,26 +226,44 @@ struct DegreeConversationView: View {
                 if let email = message.email { emailDisclosure(email) }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// The wizard's three pulsing dots, with what the wait is: a Duo push to
+    /// approve, a sign-in to finish, or the planner's stage.
     private var waitingRow: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            // The status, not the stage closure, carries the Duo wait, so a push
-            // already waiting from a tap elsewhere shows here too.
-            if state.degreeInteractiveSignIn {
-                Text(DegreeStatus.finishSigningIn.line(now: Date()) ?? "")
-                    .font(.lhfSans(12, weight: .semibold))
-                    .foregroundStyle(Color.smoothInk)
-            } else if state.degreeStatus == .waitingForDuo {
-                Text(DegreeStatus.waitingForDuo.line(now: Date()) ?? "")
-                    .font(.lhfSans(12, weight: .semibold))
-                    .foregroundStyle(Color.smoothInk)
-            } else if let stage = stage ?? plannerStage {
-                Text(stage)
-                    .font(.lhfSans(12))
-                    .foregroundStyle(Color.smoothMuted)
+        HStack(alignment: .top, spacing: 13) {
+            Capsule()
+                .fill(Color.v2SpinePurple)
+                .frame(width: 3, height: 22)
+            HStack(spacing: 7) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(Color.v2SpinePurple)
+                        .frame(width: 6, height: 6)
+                        .modifier(DegreeAskPulse(delay: Double(index) * 0.18, still: reduceMotion))
+                }
+                Group {
+                    if state.degreeInteractiveSignIn {
+                        Text(DegreeStatus.finishSigningIn.line(now: Date()) ?? "")
+                            .font(.lhfSans(13, weight: .semibold))
+                            .foregroundStyle(Color.v2Ink)
+                    } else if state.degreeStatus == .waitingForDuo {
+                        // The status, not the stage closure, carries the Duo
+                        // wait, so a push already waiting from a tap elsewhere
+                        // shows here too.
+                        Text(DegreeStatus.waitingForDuo.line(now: Date()) ?? "")
+                            .font(.lhfSans(13, weight: .semibold))
+                            .foregroundStyle(Color.v2Ink)
+                    } else {
+                        Text(stage ?? plannerStage ?? "planning…")
+                            .font(.lhfSans(13))
+                            .foregroundStyle(Color.v2CourseCode)
+                    }
+                }
+                .padding(.leading, 3)
             }
+            .padding(.vertical, 4)
         }
     }
 
@@ -377,30 +273,38 @@ struct DegreeConversationView: View {
         Button(action: action) {
             Text(text)
                 .font(.lhfSans(13, weight: filled ? .semibold : .regular))
-                .foregroundStyle(Color.smoothInk)
+                .foregroundStyle(Color.v2Ink)
                 .multilineTextAlignment(.leading)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 13)
                 .padding(.vertical, 8)
-                .background(filled ? Color.smoothGrape : Color.smoothSurface.opacity(0.58), in: Capsule())
-                .overlay { Capsule().stroke(Color.smoothRule.opacity(0.72), lineWidth: filled ? 0 : 1.25) }
+                .background(Capsule().fill(filled ? Color.smoothGrape.opacity(0.32) : Color.v2Ink.opacity(0.05)))
         }
         .buttonStyle(.plain)
     }
 
-    /// The chips under the latest smooth message. While the goal question is
-    /// open its own chips are the only thing to answer; after a what-if the
-    /// card's three take the place of the general ones.
+    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.lhfSans(14, weight: .semibold))
+                .foregroundStyle(Color.smoothGrapeInk)
+                .frame(minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// After a what-if answer, its three replies: what carries over, keep
+    /// exploring, and back to the student's own degree (which drops the
+    /// what-if the chat is reasoning about).
     @ViewBuilder
-    private var chipsRow: some View {
-        let goalOpen = messages.last.map { !$0.goalChips.isEmpty } ?? false
-        if !goalOpen, state.degreeAdvisorAvailable {
-            let showing = (messages.last?.whatIf != nil && activeAudits != nil)
-                ? DegreeConversation.whatIfReplies() : replies
+    private var whatIfChips: some View {
+        if messages.last?.whatIf != nil, activeAudits != nil, state.degreeAdvisorAvailable {
             DegreeFlowLayout(spacing: 8) {
-                ForEach(showing) { reply in
+                ForEach(DegreeConversation.whatIfReplies()) { reply in
                     chip(reply.label) { tap(reply) }
                 }
             }
+            .padding(.leading, 16)
         }
     }
 
@@ -419,23 +323,12 @@ struct DegreeConversationView: View {
         }
     }
 
-    // MARK: The goal
-
-    private func askGoal() {
-        guard let position, !busy else { return }
-        if let last = messages.last, !last.goalChips.isEmpty { return }
-        var line = DegreeAdvisorMessage(
-            id: UUID(), isUser: false, text: DegreeConversation.goalQuestion, changes: [],
-            planBefore: nil, undone: false, failed: false)
-        line.isLocal = true
-        line.goalChips = DegreeConversation.goalChips(goalTermCode: position.goalTermCode)
-        state.degreeAdvisorMessages.append(line)
-    }
-
+    /// Goal chips on a goal question kept from an earlier build of the chat
+    /// (the goal is set on "What's Left" now).
     private func goalChipsRow(_ message: DegreeAdvisorMessage) -> some View {
         DegreeFlowLayout(spacing: 8) {
             ForEach(message.goalChips, id: \.self) { code in
-                chip(DegreePlanMath.termLabel(code), filled: code == position?.goalTermCode) {
+                chip(DegreePlanMath.termLabel(code), filled: code == state.degreeGoalTerm) {
                     chooseGoal(code, on: message.id)
                 }
             }
@@ -464,40 +357,33 @@ struct DegreeConversationView: View {
         VStack(alignment: .leading, spacing: 6) { content() }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.smoothRule.opacity(0.72), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.v2Divider, lineWidth: 1)
             }
     }
 
-    /// Two staircases, the declared degree beside the what-if, under the same
-    /// goal; under each, how many requirements Penn's audit still shows open.
+    /// The declared degree beside the what-if: how many requirements Penn's
+    /// audit still shows open for each. Two lines; until 2026-12-09 two
+    /// staircases that were identical by construction stood over them.
     private func whatIfCard(_ comparison: DegreeConversation.WhatIfComparison) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            whatIfSide(caption: "yours · \(comparison.yoursLabel)", open: comparison.yoursOpen)
-            whatIfSide(caption: "what if · \(comparison.whatIfLabel)", open: comparison.whatIfOpen)
+        cardBackground {
+            comparisonLine("yours · \(comparison.yoursLabel)", open: comparison.yoursOpen)
+            comparisonLine("what if · \(comparison.whatIfLabel)", open: comparison.whatIfOpen)
         }
     }
 
-    private func whatIfSide(caption: String, open: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func comparisonLine(_ caption: String, open: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(caption)
-                .font(.lhfMono(10, weight: .semibold))
-                .foregroundStyle(Color.smoothMuted)
+                .font(.lhfSans(13))
+                .foregroundStyle(Color.v2Ink)
                 .lineLimit(2)
-            StairTilesView(layout: .progress(position, ballDiameter: 6))
-                .frame(height: 34)
-            Text(open == 1 ? "1 requirement open" : "\(open) requirements open")
-                .font(.lhfSans(12))
-                .foregroundStyle(Color.smoothInk)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.smoothRule.opacity(0.72), lineWidth: 1)
+            Spacer(minLength: 8)
+            Text(open == 1 ? "1 open" : "\(open) open")
+                .font(.lhfMono(12))
+                .foregroundStyle(Color.v2DateText)
         }
     }
 
@@ -543,64 +429,28 @@ struct DegreeConversationView: View {
         let summary = DegreeAdvisor.summary(message.changes)
         if message.undone {
             cardBackground {
-                Text("undone").font(.lhfSans(13)).foregroundStyle(Color.smoothMuted)
+                Text("undone").font(.lhfSans(13)).foregroundStyle(Color.v2DateText)
             }
         } else if message.kept {
             cardBackground {
                 Text("kept · " + (summary.first ?? "plan updated"))
                     .font(.lhfSans(13))
-                    .foregroundStyle(Color.smoothMuted)
+                    .foregroundStyle(Color.v2DateText)
                     .lineLimit(1)
             }
         } else {
             cardBackground {
                 ForEach(Array(summary.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.lhfSans(13)).foregroundStyle(Color.smoothInk)
-                }
-                // Penn Course Review's work, added up for each semester this
-                // edit touched: the same "≈ work N" line the whole plan's road
-                // shows, so the student sees what the change weighs before
-                // keeping it. Muted and never a verdict; absent when no rating
-                // is known.
-                ForEach(Self.workLines(for: message.changes, byTerm: state.courseReviewWorkLinesByTerm),
-                        id: \.self) { line in
-                    Text(line).font(.lhfMono(11)).foregroundStyle(Color.smoothMuted)
+                    Text(line).font(.lhfSans(13)).foregroundStyle(Color.v2Ink)
                 }
                 HStack(spacing: 16) {
-                    Button { keep(message) } label: {
-                        Text("keep")
-                            .font(.lhfSans(13, weight: .semibold))
-                            .foregroundStyle(Color.smoothGrapeInk)
-                    }
-                    .buttonStyle(.plain)
+                    textButton("keep") { keep(message) }
                     if message.id == latestChangeID, let before = message.planBefore {
-                        Button { undo(message, to: before) } label: {
-                            Text("undo")
-                                .font(.lhfSans(13, weight: .semibold))
-                                .foregroundStyle(Color.smoothGrapeInk)
-                        }
-                        .buttonStyle(.plain)
+                        textButton("undo") { undo(message, to: before) }
                     }
                 }
             }
         }
-    }
-
-    /// "fall 2027 · ≈ work 12.4" for each semester the changes land in, in the
-    /// order they first appear. A change names its term by label, the work
-    /// lines are keyed by term code, so the code is found by its label. Pure.
-    nonisolated static func workLines(for changes: [DegreeAdvisorChange], byTerm: [String: String]) -> [String] {
-        guard !byTerm.isEmpty else { return [] }
-        var codeByLabel: [String: String] = [:]
-        for code in byTerm.keys { codeByLabel[DegreePlanMath.termLabel(code)] = code }
-        var seen = Set<String>()
-        var lines: [String] = []
-        for change in changes {
-            let label = change.toTermLabel ?? change.termLabel
-            guard seen.insert(label).inserted, let code = codeByLabel[label], let work = byTerm[code] else { continue }
-            lines.append("\(label) · \(work)")
-        }
-        return lines
     }
 
     private func emailDisclosure(_ email: String) -> some View {
@@ -626,39 +476,38 @@ struct DegreeConversationView: View {
 
     // MARK: Composer
 
-    /// Docked over the bottom safe area. Dictation is the ask screen's: words
-    /// stream into the field and nothing sends by itself; with no on-device
-    /// recognition the mic is not drawn at all.
+    /// The wizard's composer: a white rounded field with the mic inside it and
+    /// the star beside it as the send button, over a soft fade. Dictation is
+    /// the wizard's: words stream into the field and nothing sends by itself;
+    /// with no on-device recognition the mic is not drawn at all. A degree
+    /// answer cannot be stopped half-way, so while one is coming the star
+    /// greys out instead of turning into a stop button.
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            HStack(alignment: .center, spacing: 0) {
-                TextField("ask about your degree…", text: $draft, axis: .vertical)
-                    .lineLimit(1...4)
-                    .font(.lhfSans(14))
+        HStack(spacing: 11) {
+            HStack(spacing: 8) {
+                TextField(DegreeAskPage.placeholder, text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
+                    .font(.lhfSans(16, weight: .regular))
+                    .foregroundStyle(Color.v2Ink)
+                    .lineLimit(1...4)
                     .focused($composerFocused)
                     .submitLabel(.send)
                     .onSubmit { send(draft) }
-                    .padding(.vertical, 10)
-#if os(iOS)
-                    .textInputAutocapitalization(.never)
-#endif
+                    .padding(.vertical, 12)
 #if os(iOS)
                 micButton
 #endif
             }
-            .padding(.leading, 14)
-#if os(iOS)
-            .padding(.trailing, dictation.availability == .hidden ? 14 : 4)
-#else
-            .padding(.trailing, 14)
-#endif
-            .background(Color.smoothSurface.opacity(0.58),
-                        in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.smoothRule.opacity(0.72), lineWidth: 1.25)
-            }
+            .padding(.leading, 17)
+            .padding(.trailing, composerTrailingInset)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color.v2Card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.v2Divider, lineWidth: 1)
+                    )
+            )
 #if os(iOS)
             .onChange(of: dictation.transcript) { _, text in
                 draft = VoiceDictationRules.merged(draft: draftBeforeListening, transcript: text)
@@ -668,20 +517,34 @@ struct DegreeConversationView: View {
             .onChange(of: scenePhase) { _, phase in if phase != .active { dictation.stop() } }
 #endif
             Button { send(draft) } label: {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.smoothInk)
-                    .frame(width: 40, height: 40)
-                    .background(canSend ? Color.smoothGrape : Color.smoothSurface, in: Circle())
+                SmoothStarMark(size: 46)
+                    .grayscale(canSend ? 0 : 0.35)
+                    .opacity(canSend ? 1 : 0.72)
+                    .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
             .accessibilityLabel("send")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .background(Color.smoothPaper.ignoresSafeArea(edges: .bottom))
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background(
+            LinearGradient(
+                colors: [Color.v2Bg.opacity(0), Color.v2Bg.opacity(0.92), Color.v2Bg],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        )
+    }
+
+    private var composerTrailingInset: CGFloat {
+#if os(iOS)
+        return dictation.availability == .hidden ? 17 : 6
+#else
+        return 17
+#endif
     }
 
 #if os(iOS)
@@ -694,9 +557,9 @@ struct DegreeConversationView: View {
             } label: {
                 Image(systemName: dictation.isListening ? "waveform" : "mic")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(dictation.isListening ? Color.smoothTomato : Color.smoothMuted)
+                    .foregroundStyle(dictation.isListening ? Color.smoothTomato : Color.v2DateText)
                     .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -705,6 +568,16 @@ struct DegreeConversationView: View {
         }
     }
 #endif
+
+    /// A fresh chat: the kept conversation for the term is emptied, the plan
+    /// is not touched, and a what-if the chat was reasoning about is dropped.
+    private func newChat() {
+        guard !busy else { return }
+        activeAudits = nil
+        draft = ""
+        state.degreeAdvisorMessages = []
+        state.saveDegreeConversation()
+    }
 
     // MARK: Actions
 

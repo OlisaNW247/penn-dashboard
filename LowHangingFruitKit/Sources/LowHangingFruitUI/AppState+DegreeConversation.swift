@@ -19,9 +19,19 @@ extension AppState {
     /// Where the ball stands, from the stored history and plan; the one place
     /// the goal's precedence is applied (stored goal, then the plan summary's
     /// target, then the eighth semester). Never read from a `body`.
+    /// The term the student's requirements follow, which anchors the stair's
+    /// first step. The earliest across declared degrees; the current audit's
+    /// label only as a fallback, and never a what-if's.
+    var degreeCatalogTermCode: String? {
+        let label = degree.current.flatMap { $0.isWhatIf ? nil : $0.catalogYearLabel }
+        return StairPosition.catalogTermCode(
+            degreeCatalogTerms: degree.degrees.map(\.catalogTerm), auditLabel: label)
+    }
+
     func degreeStairPosition(now: Date = Date(), calendar: Calendar = .current) -> StairPosition? {
         StairPosition.make(
-            history: degree.history, storedGoalTermCode: degreeGoalTerm,
+            history: degree.history, catalogTermCode: degreeCatalogTermCode,
+            storedGoalTermCode: degreeGoalTerm,
             targetTermCode: degreePlan.summary?.targetTerm, now: now, calendar: calendar)
     }
 

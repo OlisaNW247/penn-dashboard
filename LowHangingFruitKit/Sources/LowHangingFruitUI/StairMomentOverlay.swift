@@ -2,11 +2,14 @@ import SwiftUI
 import LowHangingFruitKit
 
 // The moment: yellow steps rise one at a time from the bottom-left to the
-// top-right (outlined, as in the foot), a ball appears on the first and hops up
-// them to the step the student is on, each step filling solid as the ball lands,
-// the goal term fades in above the top step, and then the whole overlay (paper
-// ground and stair) fades to the road, which has been laid out and visible
-// underneath from the first frame. The timing is the Kit's (`StairMomentPlan`);
+// top-right (outlined), a ball appears on the first and hops up them to the
+// step the student is on, each step filling solid as the ball lands, the goal
+// term fades in above the top step, and then the whole overlay (paper ground
+// and stair) fades to the page, which has been laid out and visible underneath
+// from the first frame. It plays in two places since 2026-12-09: once as
+// degree mode's intro, over the hub, when the first audit lands
+// (`DegreeIntro`); and as Jorge Selarón's easter egg, on a tap on the stairs on
+// "What's Left" (`DegreeStairsEasterEgg`). The timing is the Kit's (`StairMomentPlan`);
 // this view only draws it. It can never be the only way to see the road: any tap
 // ends it, and a watchdog ends it after `StairMomentPlan.watchdog` whatever the
 // timeline says, so a stalled animation cannot leave a cover over the screen.

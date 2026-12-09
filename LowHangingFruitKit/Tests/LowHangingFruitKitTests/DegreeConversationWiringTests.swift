@@ -18,60 +18,69 @@ private func repoText(_ relative: String) throws -> String {
 
 @Suite("Degree conversation page: the source")
 struct DegreeConversationSourceTests {
-    @Test("the first screen is the conversation: composer and stair header in, bars and sparkle out")
+    // Rewritten 2026-12-09 (Marco's redesign): the conversation is no longer
+    // the first screen. Before any audit it is the start page; after, the hub,
+    // and the conversation is "Ask", one of its four pages.
+    @Test("the first screen is the start page or the hub; the conversation is ask's")
     func firstScreen() throws {
         let page = try uiSource("DegreeProgressView.swift")
-        // The page struct only: the requirement cards below it keep their own bars.
         let start = try #require(page.range(of: "struct DegreeProgressView: View"))
-        let end = try #require(page.range(of: "struct DegreeWholePlanPage"))
+        let end = try #require(page.range(of: "struct DegreeLegend"))
         let screen = String(page[start.lowerBound..<end.lowerBound])
-        #expect(screen.contains("DegreeConversationView("))
-        for gone in ["DegreeBar(", "DegreeRingView(", "DegreeRoadView(", "\"sparkles\"", "plan with ai",
-                     "would finish", "calloutButton", "DegreeAdvisorView("] {
+        #expect(screen.contains("DegreeHubPage(open:"))
+        #expect(screen.contains("DegreeStartPage(onAudit:"))
+        #expect(!screen.contains("DegreeConversationView("))
+        for gone in ["DegreeRingView(", "\"sparkles\"", "plan with ai", "would finish", "Menu {"] {
             #expect(!screen.contains(gone), "the first screen still has \(gone)")
         }
+        let ask = try uiSource("DegreeAskPage.swift")
+        #expect(ask.contains("DegreeConversationView(audits: state.degreeOwnAudits"))
         let conversation = try uiSource("DegreeConversationView.swift")
-        #expect(conversation.contains("DegreeStairHeader("))
-        #expect(conversation.contains("ask about your degree…"))
-        for gone in ["would finish", "DegreeBar(", "\"sparkles\""] {
+        #expect(!conversation.contains("DegreeStairHeader"))
+        #expect(conversation.contains("TextField(DegreeAskPage.placeholder"))
+        for gone in ["would finish", "DegreeBar(", "\"sparkles\"", "StairTilesView("] {
             #expect(!conversation.contains(gone))
         }
     }
 
-    @Test("the menu holds the whole plan, what's left, the what-if sheet, the audit link and the credit")
+    // Rewritten 2026-12-09: the "⋯" menu is gone. Its items are the hub's
+    // buttons, the official audit link was cut (Marco: "I would clip that"),
+    // and the Selarón credit is found from the stairs on "What's Left".
+    @Test("no menu: the hub's buttons replace it, the credit lives on what's left, pull to refresh reads penn")
     func menu() throws {
         let page = try uiSource("DegreeProgressView.swift")
-        for item in ["the whole plan", "what's left", "try another major", "official audit ↗",
-                     "stairs after jorge selarón", "PathPage.officialAuditURL", "SelaronCreditSheet()"] {
-            #expect(page.contains(item), "the menu is missing \(item)")
-        }
-        // Pull to refresh stays: it re-reads the audit, as before.
-        let conversation = try uiSource("DegreeConversationView.swift")
-        #expect(conversation.contains("refreshDegreeAudit(force: true, userInitiated: true)"))
-        #expect(conversation.contains(".refreshable"))
+        #expect(!page.contains("official audit ↗"))
+        #expect(!page.contains("PathPage.officialAuditURL"))
+        #expect(!page.contains("\"the whole plan\""))
+        let left = try uiSource("DegreeWhatsLeftPage.swift")
+        #expect(left.contains("stairs after jorge selarón"))
+        #expect(left.contains("SelaronCreditSheet()"))
+        let hub = try uiSource("DegreeHubPage.swift")
+        #expect(hub.contains("refreshDegreeAudit(force: true, userInitiated: true)"))
+        #expect(hub.contains(".refreshable"))
     }
 
-    @Test("the whole plan is today's road, unchanged, with no sparkle of its own")
+    @Test("plan classes is the road with its sheets, and no sparkle")
     func wholePlan() throws {
-        let page = try uiSource("DegreeProgressView.swift")
-        let start = try #require(page.range(of: "struct DegreeWholePlanPage"))
-        let end = try #require(page.range(of: "struct DegreeWhatsLeftPage"))
-        let whole = String(page[start.lowerBound..<end.lowerBound])
-        #expect(whole.contains("DegreeRoadView("))
-        #expect(whole.contains("DegreeSemesterSheet("))
-        #expect(whole.contains("DegreePlanAddSheet("))
-        #expect(whole.contains("DegreeAdvisorQuestionsSheet("))
-        #expect(!whole.contains("sparkles"))
-        #expect(page.contains("DegreeRequirementsPage(entry:"))
+        let plan = try uiSource("DegreePlanClassesPage.swift")
+        #expect(plan.contains("DegreeRoadView("))
+        #expect(plan.contains("DegreeSemesterSheet("))
+        #expect(plan.contains("DegreePlanAddSheet("))
+        #expect(plan.contains("DegreeAdvisorQuestionsSheet("))
+        #expect(!plan.contains("sparkles"))
+        #expect(!plan.contains("✦"))
+        #expect(try uiSource("DegreeWhatsLeftPage.swift").contains("DegreeAuditSection(entry:"))
     }
 
-    @Test("the stair header's taps: a step asks, the goal asks locally, the name opens what's left")
+    // Rewritten 2026-12-09: the stair header left the conversation with the
+    // stairs; the goal is set from the menu beside the stairs on "What's Left".
+    @Test("the goal is a menu on what's left; choosing one in an old chat stays local")
     func headerTaps() throws {
+        let left = try uiSource("DegreeWhatsLeftPage.swift")
+        #expect(left.contains("DegreeConversation.goalChips("))
+        #expect(left.contains("setDegreeGoalTerm("))
         let conversation = try uiSource("DegreeConversationView.swift")
-        #expect(conversation.contains("DegreeConversation.stepQuestion("))
-        #expect(conversation.contains("DegreeConversation.goalChips("))
-        #expect(conversation.contains("setDegreeGoalTerm("))
-        #expect(conversation.contains("onDegree: openWhatsLeft"))
+        #expect(!conversation.contains("DegreeConversation.stepQuestion("))
         // Choosing a goal answers locally: the chooser never reaches the server.
         let start = try #require(conversation.range(of: "private func chooseGoal"))
         let body = String(conversation[start.lowerBound...].prefix(500))
@@ -93,25 +102,12 @@ struct DegreeConversationSourceTests {
     @Test("edits still land at once; each lands as a card with keep and undo")
     func keepAndUndo() throws {
         let conversation = try uiSource("DegreeConversationView.swift")
-        #expect(conversation.contains("Text(\"keep\")"))
-        #expect(conversation.contains("Text(\"undo\")"))
+        #expect(conversation.contains("textButton(\"keep\")"))
+        #expect(conversation.contains("textButton(\"undo\")"))
         #expect(conversation.contains("state.undoDegreeAdvisor(to: plan)"))
         // No confirmation step before an edit.
         #expect(!conversation.contains("confirmationDialog"))
         #expect(!conversation.contains("use this"))
-    }
-
-    // Rewritten 2026-11-28: Olisa asked for his model everywhere (the quiet
-    // stairs and one goal line), so the card and its registration line are
-    // gone; the briefing on the degree page still carries the nudge.
-    @Test("the foot is the quiet form everywhere, with no card and no nudge line")
-    func footNudge() throws {
-        let foot = try uiSource("DegreeStairFootView.swift")
-        #expect(!foot.contains("DegreeConversation.footNudge("))
-        #expect(!foot.contains("private var card"))
-        #expect(foot.contains("case .underList:\n            Button(action: open) { quiet }"))
-        let quiet = try #require(foot.range(of: "private var quiet"))
-        #expect(!String(foot[quiet.lowerBound...].prefix(700)).contains("registrationTerm"))
     }
 
     @Test("the disconnect path deletes the conversation and the goal")
@@ -221,39 +217,18 @@ struct DegreeConversationStateTests {
     }
 }
 
-/// Penn Course Review's work figures on the conversation's plan cards (the
-/// merge of 2026-11-28): one line per semester an edit lands in, keyed by
-/// label to the road's work lines, nothing when no rating is known.
-@Suite("Degree conversation page: course review work on plan cards")
+/// Penn Course Review's numbers: still read when degree mode opens, for the
+/// semester and add sheets. The "≈ work" sums the conversation's change cards
+/// carried (the merge of 2026-11-28) went with the redesign of 2026-12-09, a
+/// hedged figure in a second unit.
+@Suite("Degree conversation page: course review work")
 struct DegreeConversationWorkLineTests {
-    private func code(_ year: Int, _ season: Term.Season) -> String {
-        DegreePlanMath.termCode(of: Term(year: year, season: season))
-    }
-
-    @Test("one line per touched semester, a move counts where it lands, none without ratings")
-    func lines() {
-        let fall = code(2027, .fall), spring = code(2028, .spring)
-        let fallLabel = DegreePlanMath.termLabel(fall), springLabel = DegreePlanMath.termLabel(spring)
-        let byTerm = [fall: "≈ work 12", spring: "≈ work 9.5 · 2 of 3 rated"]
-        let changes = [
-            DegreeAdvisorChange(op: .add, code: "CIS 3200", termLabel: fallLabel, toTermLabel: nil),
-            DegreeAdvisorChange(op: .add, code: "STAT 4300", termLabel: fallLabel, toTermLabel: nil),
-            DegreeAdvisorChange(op: .move, code: "MATH 2400", termLabel: fallLabel, toTermLabel: springLabel),
-        ]
-        #expect(DegreeConversationView.workLines(for: changes, byTerm: byTerm)
-                == ["\(fallLabel) · ≈ work 12", "\(springLabel) · ≈ work 9.5 · 2 of 3 rated"])
-        #expect(DegreeConversationView.workLines(for: changes, byTerm: [:]).isEmpty)
-        #expect(DegreeConversationView.workLines(for: [], byTerm: byTerm).isEmpty)
-    }
-
-    @Test("the card draws them, and the page still reads ratings for the road")
+    @Test("the card carries no work sum, and the page still reads ratings")
     func wiring() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/LowHangingFruitUI")
-        let view = try String(contentsOf: root.appendingPathComponent("DegreeConversationView.swift"), encoding: .utf8)
-        #expect(view.contains("Self.workLines(for: message.changes, byTerm: state.courseReviewWorkLinesByTerm)"))
-        let page = try String(contentsOf: root.appendingPathComponent("DegreeProgressView.swift"), encoding: .utf8)
+        let view = try uiSource("DegreeConversationView.swift")
+        #expect(!view.contains("workLines("))
+        #expect(!view.contains("courseReviewWorkLinesByTerm"))
+        let page = try uiSource("DegreeProgressView.swift")
         #expect(page.contains(".task { await refreshCourseReviewsForRoad() }"))
     }
 }

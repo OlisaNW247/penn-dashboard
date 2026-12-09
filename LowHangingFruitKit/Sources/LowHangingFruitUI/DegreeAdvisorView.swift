@@ -21,7 +21,8 @@ struct DegreeAdvisorMessage: Identifiable, Equatable {
     var isLocal: Bool = false
     /// The goal question's four chips (term codes); empty once one is chosen.
     var goalChips: [String] = []
-    /// The what-if's two staircases, when this reply read a what-if audit.
+    /// The declared degree beside the what-if, when this reply read a what-if
+    /// audit (two lines on the answer).
     var whatIf: DegreeConversation.WhatIfComparison? = nil
     /// The card is folded: the student pressed "keep" on its edits.
     var kept: Bool = false
@@ -49,7 +50,7 @@ struct DegreeAdvisorPlanLines: Equatable {
 }
 
 /// The helpers of the degree chat that outlived its sheet. The conversation is
-/// the degree page itself now (`DegreeConversationView`), where the machinery
+/// "Ask" on the degree hub (`DegreeAskPage`, `DegreeConversationView`), where the machinery
 /// of the old "plan with ai" sheet moved: the send, the what-if round trip
 /// (`activeAudits`), undo and the plan card. What stays here is the pure text
 /// the page and the planner's run still use: the plan card's lines and the

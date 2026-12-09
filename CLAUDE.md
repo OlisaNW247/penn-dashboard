@@ -1103,6 +1103,61 @@ Keep this current. It is the fastest way for a new session to know what exists.
   a `SmoothSegmentPicker`, **progress · what if · plan**, and the bullets
   after "The road" describe that layout and the parts that survive behind
   it.
+  - **The hub (2026-12-09, `claude/degree-hub-61d0de` off
+    `design/tab-bar-2026-12-08`, Marco's spec; compiled and tested on the
+    Mac, rendered with `ImageRenderer`, never on a phone).** Every bullet after
+    this one is history: the conversation page, the stair header, the road
+    screen, the foot of the stairs and the ring are gone from the screen, and
+    the parts that survive live where this bullet says. Degree mode is now:
+    - **Before any audit**, `DegreeStartPage`: the shapes header ("Degree")
+      and one lemon button, "Audit my degree", which reads Penn as the
+      student's own ask. Nothing is read on opening it. When that audit lands
+      the stair moment plays once (`DegreeIntro`: `.full`, a cross-fade under
+      Reduce Motion, nothing under VoiceOver), and `degreeIntroPlayedV1` in
+      `UserDefaults.lhf` keeps it from ever playing again. A student who
+      already has an audit never sees it.
+    - **The hub**, `DegreeHubPage`: `SmoothFormHeader` titled with the term
+      the student is in ("Fall 2026", `DegreeProgressMath.termTitle`, from
+      the date), the status line only while Penn needs the student, a
+      "what's left" card (per degree: its name, "9 cu left" from Penn's
+      credit sentence or Penn's "53% done", a bar in Penn's shares; "more"
+      opens the page), and four large tiles, the more grid's a size down:
+      **Plan Classes**, **What's Left**, **Try Another Major**, **Ask**
+      (`DegreeHubRoute`, pushed by `DegreeProgressView`'s
+      `navigationDestination(item:)`).
+    - **Plan Classes**, `DegreePlanClassesPage`: "plan the rest" or "check
+      with the planner" (the background planner, unchanged), the run's result
+      with undo and "why" (which opens Ask), and the semesters
+      (`DegreeRoadView`, now only the road: one cu figure per semester, tomato
+      over the load limit, the advisor stop, "+ add" where there is room,
+      "+ semester"). The semester and add sheets are unchanged, PCR lines and
+      "+N%" badges included.
+    - **What's Left**, `DegreeWhatsLeftPage`: the stairs (the only place they
+      appear), the goal term as a menu beside them, the key, then per degree
+      Penn's figure, the bar with the plan's share in cobalt (drawn, never
+      printed) and the expandable blocks. A tap on the stairs plays the stair
+      moment and then shows "stairs after jorge selarón, rio ›"
+      (`DegreeStairsEasterEgg`; under VoiceOver or Reduce Motion the credit
+      sheet opens at once). The stair count is anchored on the catalog term
+      (`StairPosition.firstTerm`, the miscount fix ported from the
+      `olisa-degree` worktree: one pre-college credit read "step 8 of 8").
+    - **Try Another Major**, `DegreeTryMajorPage`: the majors tried so far
+      (Penn's figure and how many requirements are open; each opens its own
+      audit page) and the search (`DegreeWhatIfSearch`, the former sheet,
+      inline; a run scrolls to the top of the page).
+    - **Ask**, `DegreeAskPage`: the degree conversation in the wizard's look
+      (`DegreeConversationView`: the user's words on an ink bubble, answers
+      on a grape spine, the round composer with the star send). The privacy
+      line stays; the briefing, reply chips and stair header went. A "new
+      chat" button clears the term's conversation.
+    Cut on Marco's word: the official audit link ("I would clip that"), the
+    "⋯" menu, the ring and its "≈ with plan" and "if approved" lines, the
+    "· n planned" counts, the road's headline, sooner line, class counts and
+    "≈ work" sums, and the dashboard's foot of the stairs (already gone from
+    the tab-bar line). The whole-plan page, the requirements page, the old
+    semester table and `DegreePlanView` were unreachable and were deleted.
+    `courseReviewWorkLinesByTerm` is still computed in `AppState` and no
+    screen reads it.
   - **The stairs, the conversation and Penn Course Review together**
     (2026-11-28, merge of `degree-progress` `9b0114d` into
     `design/selaron-entry`, at Olisa's "merge this new UI with the most up to
@@ -1198,7 +1253,7 @@ Keep this current. It is the fastest way for a new session to know what exists.
     The steps lie down onto the road rows through `StairStopAnchorKey`. The
     credit "stairs after jorge selarón, rio ›" sits under Penn's footer link
     and opens `SelaronCreditSheet`. Profile's degree row opens plainly.
-    DEBUG: `-LHFStairMomentAlwaysFull`. Unseen: the timing on a phone, whether
+    DEBUG: `-LHFStairMomentAlwaysFull` (gone with the foot on 2026-12-09). Unseen: the timing on a phone, whether
     the tiles land on the rows, whether the no-animation push really drops
     the slide, the foot's pin to the bottom with the empty states.
     **Revised the same day** at Olisa's word ("I want the steps to be pure
@@ -3171,6 +3226,15 @@ account signed into Xcode. Submitting for review is a separate, manual
 step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
+
+**Current on `claude/degree-hub-61d0de` (2026-12-09, the degree hub): 5019 tests
+/ 524 suites, `swift test --no-parallel` on Marco's Mac, exactly the predicted
+count over the tab-bar line's 4995 / 519 (+16 / +1 `StairFirstTermTests`, +16 /
++4 `DegreeHubTests`, -8 tests removed with their features, named in the
+commit). The full run's only reds were three wall-clock budgets in "Fuzz: very
+long announcement text" while the iOS build ran beside it; the fuzz suites alone
+afterwards were 13 / 8 green in 57 s. The unsigned generic iOS Debug
+`xcodebuild` of the same tree succeeded. Not on a phone.**
 
 **Current on `v13` (2026-11-24, `a9384e4`): 4536 tests / 479 suites, all green,
 no known issue, `swift test --no-parallel` on the GitHub macOS runner
@@ -6774,6 +6838,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `claude/degree-hub-61d0de` | **2026-12-09, off `design/tab-bar-2026-12-08` `81aaaa4`, local, not pushed.** Degree mode redesigned to Marco's spec (What the app does → Degree → "The hub"), with the stair miscount fix ported from the `olisa-degree` worktree. The session that started it merges it into the tab-bar line and installs. |
 | `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, pushed, no PR; `degree-progress` (Penn Course Review) merged into it the same day and the result fast-forwarded onto `degree-progress`.** Design first, then built the same day at Olisa's word (option c, the foot of the stairs; What the app does → Degree). Merge into `degree-progress` only after he has tried it on his phone. The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed").  |
 | `degree-progress` | **Where degree work continues (2026-11-12 onward).** Cut from `v12` `4aadc3c` at Olisa's ask: "keep v12 for the ambassador mode and work further on this in another branch". It differs from `v12` in one constant (`FeatureFlags.degreeProgress = true`), the "switched off" line removed from `docs/PRIVACY.md` and `docs/site/privacy.html`, its own name added to the `tests` workflow's push branches, and these notes. Everything else, ambassador mode included, was `v12`'s as of that commit. **On 2026-11-26 `v13` (`1c5c4f6`) was merged in** (`git merge origin/v13`: four files conflicted, `tests.yml`, `project.yml` and the two notes files; `AppState.swift` and `FeatureFlags.swift` merged without a marker and were read; the build number became 21), so it now carries the 3.5.0 (21) look and features with degree progress on. Later ambassador work lands on `v12` and has to be merged in here from time to time (`git merge origin/v12`; expect the flag, the privacy line and these notes to be the conflicts, and keep this branch's side of all three). Merging this branch back into the line switches degree progress on there, so do that only when Olisa says the feature is ready. Build it onto a phone with `git checkout degree-progress && git pull && bash scripts/build-to-phone.sh`. |
 | `v13` | **The line after 3.5.0 (21), from 2026-11-24.** Cut from `v11` `141ac20` (the 3.5.0 (21) archive commit `0615d3a` plus two docs commits). Carries the McGraw Hill reader's groundwork ported from `feature/mcgraw-hill-reader` (no Sweeper exemption: the buzz-only rule covers Connect), the Chrome extension's 0.1.3 and 0.1.4 fixes and the harness from `v8` (`v8`'s four commits not in `v11`), and the five deferred 3.5.0 test-pass findings fixed (`docs/TEST_RELEASE_3.5.0_2026-11-22.md` → Closed on `v13`). Green on the runner 4536 / 479 at `a9384e4`, iOS build green, never on a phone. Not stamped: the version is chosen at release. Olisa works it from his own Mac. |
