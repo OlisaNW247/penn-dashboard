@@ -537,6 +537,15 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
+- **A calendar view** (2026-12-08, Marco: "draft in a new session a calendar
+  view"; `claude/calendar-view-d8838e`, built standalone and not wired in).
+  Options canvas, private to Marco: https://claude.ai/artifact/TVk5ScPJpSmNeQNfxUP1eq
+  (A month grid, B week strip, C term timeline; placed as a fourth word on
+  the switch, a tile on more, or a toggle inside all). Recommended: the
+  month grid as "todo · all · month · prev". Built: `CalendarMonthView` /
+  `CalendarPage` (`CalendarPage.swift`) over `CalendarDays` in the Kit, with
+  tests; the hook lines for each placement are in that branch's commit
+  message. Waiting on Marco's pick; then wire it, then a phone.
 - **Degree mode's way in, the foot of the stairs** (2026-11-28,
   `design/selaron-entry`; built at Olisa's word and revised to pure yellow
   with a simpler, 1.4 s rise-and-fade moment; on his phone, not yet looked
