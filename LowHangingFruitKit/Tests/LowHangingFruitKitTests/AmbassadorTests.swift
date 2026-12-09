@@ -1371,7 +1371,11 @@ struct AmbassadorHeaderTests {
         // The same view as the wordmark, so a tap squiggles and shines, with
         // the medal as a header-style squircle, and the tap opens the page.
         #expect(source.contains("text: \"Ambassador\""))
-        #expect(source.contains("headerButton(icon: Self.ambassadorBadgeSymbol"))
+        // The medal left the header's button row for the more tab's grid
+        // (2026-12-08): the tile uses the same symbol, and the header has no
+        // ambassador button of its own any more.
+        #expect(!source.contains("headerButton(icon: Self.ambassadorBadgeSymbol"))
+        #expect(try uiSource("MoreGridView.swift").contains("case .ambassador: ContentView.ambassadorBadgeSymbol"))
         let titleStart = try #require(source.range(of: "private func ambassadorTitle"))
         let titleBody = String(source[titleStart.lowerBound...].prefix(1400))
         #expect(!titleBody.contains("badge: Self.ambassadorBadgeSymbol"))

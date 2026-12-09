@@ -1250,6 +1250,14 @@ Kept so nobody rebuilds them blind.
 
 ## Done recently
 
+- **2026-12-08, night.** ChatGPT-style bottom bar on
+  `design/tab-bar-2026-12-08` (off the degree + finals merge on Marco's
+  phone, `519c21f`): home, ask (sparkles) and a "more" grid of sweeper,
+  degree, profile and ambassador tiles; the header keeps only the
+  megaphone; the floating ask button and the stairs foot are gone. 4961
+  tests / 517 suites green (`--no-parallel`), iOS build OK. Not merged,
+  not pushed; Olisa has not seen it. Next: Marco's look on his phone, then
+  merging with the degree-stair fix being made in `olisa-degree`.
 - **2026-11-27, afternoon.** Degree mode is one page, the road: the finish
   term as the headline, the sooner finish as one line, a bar per degree,
   the semesters as a vertical line with one next step on it, and the

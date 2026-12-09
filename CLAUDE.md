@@ -472,6 +472,21 @@ Keep this current. It is the fastest way for a new session to know what exists.
   a "Canvas connected" page ("Disconnect at any time in Settings") with
   Continue, and the vault is only the repair tool Profile → accounts
   opens through "update password" once Penn has rejected a saved password.
+- **The bottom bar** (2026-12-08, `design/tab-bar-2026-12-08`, not merged
+  or pushed; Marco asked for ChatGPT's new iPhone layout). Three buttons
+  (`SmoothTabBar`): **home** (the dashboard), **ask** (`AssistantView` as a
+  full page, `sparkles`) and **more** (`MoreGridView`, big tiles: sweeper,
+  degree where degree mode is available, profile, ambassador only when
+  signed in). It replaces the header's Sweeper, profile and ambassador
+  buttons, the floating ask button and the dashboard's stairs foot; the
+  header keeps only the megaphone. Not a system `TabView`: ContentView's
+  refresh loop, Sweeper reads and notification routing are modifiers on
+  its stack and must run whatever tab shows, so the pages are layered in
+  one `ZStack` (home always alive, ask built on first visit and rebuilt
+  only while its chat is empty, through `AskSnapshot`/`AskTabPage` so a
+  dashboard redraw never re-runs `AssistantView.init`'s disk read).
+  Pushed pages cover the bar; the keyboard hides it. Grade Watcher has no
+  entry point at all now (it was behind its off flag anyway).
 - **Dashboard** (`ContentView`):
   - **Header.** The "Smooth" wordmark and the weekday. Tapping the wordmark
     ripples its squiggle and sweeps a shine across it; since 2026-11-11 three

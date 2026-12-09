@@ -48,7 +48,7 @@ struct GradeWatcherRemovalTests {
         }
     }
 
-    @Test("the header's grades button is the only route in, and it is behind the flag")
+    @Test("no Release control leads to Grade Watcher, and nothing else builds it")
     func gradesRouteIsGated() throws {
         let source = try Self.uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
@@ -60,11 +60,12 @@ struct GradeWatcherRemovalTests {
         #expect(!release.contains("path.append(.grades"))
         #expect(!release.contains(".report(courseID: course.key"))
 
-        let button = try #require(release.range(of: "navButton(to: .grades"))
-        let before = String(release[..<button.lowerBound])
-        let gate = try #require(before.range(of: "FeatureFlags.gradeWatcher", options: .backwards))
-        #expect(!before[gate.upperBound...].contains("}"),
-                "the grades button is no longer directly inside the FeatureFlags.gradeWatcher check")
+        // The grades button left the header on 2026-12-08 (the megaphone is
+        // its only button now), so the route has no Release entry at all; the
+        // destination stays for the DEBUG seams.
+        #expect(!release.contains("navButton(to: .grades"))
+        #expect(!release.contains("append(.grades"))
+        #expect(!release.contains("FeatureFlags.gradeWatcher"))
 
         // No other view builds the screens (GradeWatcherView itself pushes the
         // report through GradeCourseCardView, which is only reachable from it).

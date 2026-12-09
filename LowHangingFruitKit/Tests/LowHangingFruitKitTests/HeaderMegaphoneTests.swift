@@ -25,7 +25,7 @@ struct HeaderMegaphoneTests {
         #expect(line.split(separator: " ").count <= 3)
     }
 
-    @Test("the megaphone sits in the header, left of profile, and not in the control row")
+    @Test("the megaphone is the header's only button, and not in the control row")
     func placement() throws {
         let source = try GradeWatcherRemovalTests.uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
@@ -34,8 +34,16 @@ struct HeaderMegaphoneTests {
         let headerEnd = try #require(source.range(of: "private func headerTitle", range: headerStart.upperBound..<source.endIndex))
         let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
         let megaphone = try #require(header.range(of: "announcementFindsButton"))
-        let profile = try #require(header.range(of: "navButton(to: .profile"))
-        #expect(megaphone.lowerBound < profile.lowerBound)
+        _ = megaphone
+        // Owner, 2026-12-08: every other header button moved (Sweeper,
+        // ambassador and profile to the more tab), ask to the bottom bar.
+        #expect(!header.contains("navButton"))
+        #expect(!header.contains("sweeperButton"))
+        #expect(!header.contains("ambassadorBadgeSymbol"))
+        #expect(!header.contains("NavigationLink"))
+        #expect(header.components(separatedBy: "Button {").count == 1)
+        #expect(!source.contains("assistantButton"))
+        #expect(!source.contains("case assistant\n"))
 
         // The control row: switch, class filter, add. Nothing else.
         let rowStart = try #require(source.range(of: "DashViewPicker(selection:"))

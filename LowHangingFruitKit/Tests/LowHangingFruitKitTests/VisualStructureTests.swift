@@ -18,7 +18,7 @@ struct VisualStructureTests {
         #expect(source.contains(".font(.lhfHeaderTitle(pointSize))"))
 
         let headerStart = try #require(source.range(of: "// MARK: Header"))
-        let headerEnd = try #require(source.range(of: "private func navButton", range: headerStart.upperBound..<source.endIndex))
+        let headerEnd = try #require(source.range(of: "private func headerTitle", range: headerStart.upperBound..<source.endIndex))
         let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
         #expect(!header.contains("minimumScaleFactor"))
     }

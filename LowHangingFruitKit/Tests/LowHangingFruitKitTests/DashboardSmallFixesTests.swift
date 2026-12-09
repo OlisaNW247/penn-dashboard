@@ -53,22 +53,24 @@ struct DashboardSmallFixesTests {
         #expect(controls.contains(".contentShape(Circle().inset(by: -3))"))
     }
 
-    @Test("the Sweeper's header button is an ink alarm on the tomato wash, and its dot leaves once the page has been seen")
-    func sweeperHeaderButton() throws {
+    @Test("the Sweeper's tile is a tomato alarm that opens its sheet, and its dot leaves once the page has been seen")
+    func sweeperTile() throws {
         // Marco, 2026-11-11: "the shovel or sweep emoji sucks, and the color's
         // too similar", and the dot "should go away after the first time".
+        // On 2026-12-08 the header button became a tile in the more tab; the
+        // owner insisted the Sweeper stays red.
         let source = try uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
-        let button = try declarationBody("private var sweeperButton: some View", in: source)
-        #expect(button.contains("Image(systemName: \"alarm.fill\")"))
-        // Marco, 2026-11-12: "It should still be red, but the icon should be
-        // black." The 22% tomato wash, the header's default ink glyph (no
-        // glyph colour passed), no neutral wash.
-        #expect(button.contains("headerButton(color: .smoothTomato, fillOpacity: 0.22) {"))
-        #expect(!button.contains("glyph: .smoothTomatoInk") && !button.contains("smoothMuted"))
-        #expect(button.contains(".fill(Color.smoothTomatoInk)"))  // the dot stays dark red
-        #expect(button.contains("if !sweeperPageSeen {"))
-        #expect(!button.contains("BroomGlyph") && !button.contains("if scheduler.loudAlertEnabled {"))
+        #expect(!source.contains("private var sweeperButton"))
+        let open = try declarationBody("private func openMoreTile(_ tile: MoreTile)", in: source)
+        #expect(open.contains("case .sweeper: showSweeper = true"))
+        #expect(source.contains(".sheet(isPresented: $showSweeper)"))
+        let more = try uiSource("MoreGridView.swift")
+        #expect(more.contains("case .sweeper: \"alarm.fill\""))
+        #expect(more.contains("case .sweeper: .smoothTomato"))
+        #expect(more.contains("if tile == .sweeper && sweeperUnseen {"))
+        #expect(more.contains(".fill(Color.smoothTomatoInk)"))  // the dot stays dark red
+        #expect(source.contains("sweeperUnseen: !sweeperPageSeen"))
         #expect(source.contains("@AppStorage(SweeperView.pageSeenKey, store: UserDefaults.lhf) private var sweeperPageSeen = false"))
         #expect(SweeperView.pageSeenKey == "sweeperPageSeenV1")
         let page = try uiSource("SweeperView.swift")
@@ -108,8 +110,8 @@ struct DashboardSmallFixesTests {
     func notSavingBannerSitsBelowTheSyncErrorBanner() throws {
         let source = try uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
-        let sync = try #require(source.range(of: "                    syncErrorBanner\n"))
-        let banner = try #require(source.range(of: "                    notSavingBanner\n"))
+        let sync = try #require(source.range(of: "            syncErrorBanner\n"))
+        let banner = try #require(source.range(of: "            notSavingBanner\n"))
         #expect(sync.lowerBound < banner.lowerBound)
         #expect(source.contains("Text(\"not saving on this phone\")"))
         #expect(source.contains("if state.showsNotSavingBanner"))

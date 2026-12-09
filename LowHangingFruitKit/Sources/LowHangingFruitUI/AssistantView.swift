@@ -52,6 +52,14 @@ struct AssistantView: View {
     /// place besides Ed Discussion a link in an answer may open
     /// (`AnswerLinkPolicy`). `nil` in previews, where only Ed passes.
     var canvasHost: String? = nil
+    /// True when this is the bottom bar's ask page (2026-12-08) rather than a
+    /// pushed screen. It then sits in the dashboard's navigation root, where
+    /// a `.toolbar` or title mode would leak buttons onto the dashboard's own
+    /// bar, so the two buttons are drawn in a top row inside the page.
+    var embeddedInTab = false
+    /// Told whether the chat is empty, so the host can rebuild an empty chat
+    /// on a fresh snapshot of the student's data when the tab is reopened.
+    var onFreshChange: ((Bool) -> Void)? = nil
 
     /// Without a configured backend (`BackendServices.client` is `nil` —
     /// true for every student who hasn't been enrolled against LHF's server,
@@ -71,8 +79,12 @@ struct AssistantView: View {
         canvasHost: String? = nil,
         allowBackend: Bool = true,
         preferScripted: Bool = false,
-        savesHistory: Bool = false
+        savesHistory: Bool = false,
+        embeddedInTab: Bool = false,
+        onFreshChange: ((Bool) -> Void)? = nil
     ) {
+        self.embeddedInTab = embeddedInTab
+        self.onFreshChange = onFreshChange
         self.courseCodes = courseCodes
         self.contextDocument = contextDocument
         self.knowledge = knowledge
@@ -131,25 +143,22 @@ struct AssistantView: View {
             }
         }
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(InlineTitleIfPushed(embedded: embeddedInTab))
         #endif
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 16) {
-                    if !conversation.isFresh {
-                        Button { conversation.clear(); draft = ""; composerFocused = false } label: { Image(systemName: "square.and.pencil") }
-                            .accessibilityLabel("New chat")
-                    }
-                    Button {
-                        composerFocused = false
-                        conversation.saveToHistory()
-                        showsHistory = true
-                    } label: { Image(systemName: "clock.arrow.circlepath") }
-                    .accessibilityLabel("Chat history")
+        .modifier(PushedToolbar(embedded: embeddedInTab, buttons: { actionButtons }))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if embeddedInTab {
+                HStack {
+                    Spacer()
+                    actionButtons
                 }
-                .foregroundStyle(Color.v2Ink)
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .frame(height: 18 + 48, alignment: .top)
             }
         }
+        .onAppear { onFreshChange?(conversation.isFresh) }
+        .onChange(of: conversation.isFresh) { _, fresh in onFreshChange?(fresh) }
         .sheet(isPresented: $showsHistory) {
             AssistantHistoryView(store: history, onSelect: { chat in
                 conversation.open(chat)
@@ -168,6 +177,24 @@ struct AssistantView: View {
                     .padding(.horizontal, 22)
             }
         }
+    }
+
+    /// New chat (only once there is a chat) and history; the same two buttons
+    /// whether they sit in a pushed screen's toolbar or the tab's top row.
+    private var actionButtons: some View {
+        HStack(spacing: 16) {
+            if !conversation.isFresh {
+                Button { conversation.clear(); draft = ""; composerFocused = false } label: { Image(systemName: "square.and.pencil") }
+                    .accessibilityLabel("New chat")
+            }
+            Button {
+                composerFocused = false
+                conversation.saveToHistory()
+                showsHistory = true
+            } label: { Image(systemName: "clock.arrow.circlepath") }
+            .accessibilityLabel("Chat history")
+        }
+        .foregroundStyle(Color.v2Ink)
     }
 
     // MARK: Title
@@ -566,3 +593,29 @@ private struct PulseModifier: ViewModifier {
     .preferredColorScheme(.dark)
 }
 #endif
+
+#if os(iOS)
+/// The inline title mode only applies to a pushed screen.
+private struct InlineTitleIfPushed: ViewModifier {
+    let embedded: Bool
+    func body(content: Content) -> some View {
+        if embedded { content } else { content.navigationBarTitleDisplayMode(.inline) }
+    }
+}
+#endif
+
+/// The history/new-chat toolbar, only for a pushed screen (see
+/// `AssistantView.embeddedInTab`).
+private struct PushedToolbar<Buttons: View>: ViewModifier {
+    let embedded: Bool
+    @ViewBuilder let buttons: () -> Buttons
+    func body(content: Content) -> some View {
+        if embedded {
+            content
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .primaryAction) { buttons() }
+            }
+        }
+    }
+}

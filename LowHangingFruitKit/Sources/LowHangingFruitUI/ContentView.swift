@@ -76,19 +76,24 @@ struct ContentView: View {
     @State private var announcementNewIDs: Set<String> = []
     /// `Assignment.course` key of the class the list is narrowed to, or nil.
     @State private var classFilter: String?
-    /// The pushed pages behind the header actions. A path rather than separate
+    /// The pushed pages behind the more tab's tiles. A path rather than separate
     /// booleans keeps the screenshot seams deterministic.
     @State private var path: [DashRoute] = []
-    /// The degree road's one-line read for the foot of the stairs, computed in
-    /// `.task` and never in `body`: the road reads the audits and the plan, and
-    /// a computation like that in `body` is the freeze of 2026-10-20 again.
-    /// Where the student is on the stairs; computed in `.task`, never in `body`.
-    @State private var stairPosition: StairPosition?
-    /// The term whose registration is near (`DegreeConversation.registrationTerm`), for the foot's nudge.
-    @State private var registrationTerm: String?
-    /// The scroll view's visible height, so a short list leaves the foot at the
-    /// bottom of the screen.
-    @State private var scrollHeight: CGFloat = 0
+    /// Which page of the bottom bar is showing (2026-12-08, see `body`). Always
+    /// home at launch; nothing persists it, like ChatGPT's.
+    @State private var tab: SmoothTab = .home
+    /// The ask page is built the first time the student opens it and kept
+    /// alive afterwards, so a chat in progress survives a trip to another tab.
+    /// What the ask page was built from; nil until the first visit. Held in
+    /// state, not computed in `body`: see `AskTabPage`.
+    @State private var askSnapshot: AskSnapshot?
+    /// Whether the live chat is empty, reported by `AssistantView`.
+    @State private var askIsFresh = true
+    /// Bumped to rebuild an empty chat on a fresh snapshot of the student's data.
+    @State private var askGeneration = 0
+    /// While the iOS keyboard is up the bar is removed, so the ask composer
+    /// sits directly on the keyboard.
+    @State private var keyboardVisible = false
 
     /// Where the header's buttons lead. They push onto the dashboard's own
     /// stack, so Profile and Grades are full screens with a back button rather
@@ -101,7 +106,6 @@ struct ContentView: View {
         case profile
         case grades
         case report(courseID: String, courseName: String)
-        case assistant
         case degree
         /// Profile → ambassador mode (2026-11-09). A route of its own so a
         /// reminder tap can land on it (`path = [.ambassador]`)
@@ -141,114 +145,27 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack(alignment: .bottomTrailing) {
-                VStack(spacing: 0) {
-                    header
-                        .padding(.horizontal, 20)
-                        .padding(.top, 18)
-
-                    // One-time feedback card from the update manifest; the
-                    // context exists only when `RootCore` has an unhandled
-                    // notice, and never for preview or demo data.
-                    if let feedback = feedbackNoticeContext, !state.isUsingFixtureData {
-                        FeedbackNoticeCard(
-                            notice: feedback.notice,
-                            open: feedback.open,
-                            dismiss: feedback.dismiss
-                        )
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-
-                    syncErrorBanner
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-
-                    notSavingBanner
-
-                    // The Canvas session's only voice (2026-11-02). Owner's
-                    // rule: the student signs in once and never sees a
-                    // sign-out banner again; the app fixes what breaks
-                    // silently. This line appears only for a slow
-                    // reconnection or for the few things only the student
-                    // can do (`AppState.canvasSessionStatusLine`). The clock,
-                    // `canvasSessionExpired` and a failed attempt never
-                    // produce it: on 2026-11-01 a banner built on those
-                    // showed over a live session.
-                    canvasSessionStatusLineView
-
-                    // "connected to claude": a connection that appeared while
-                    // the app was open (Marco, 2026-11-09: connecting was
-                    // "not that clear"). Same quiet line as the session's;
-                    // a tap puts it away.
-                    if let line = state.agentConnectionBanner {
-                        Button { state.agentConnectionBanner = nil } label: {
-                            agentConnectedLine(line)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // Gradescope's own line, for a student whose connection the
-                    // server stopped recognising on two runs an hour apart
-                    // (`GradescopeReauthRule`). One line, no second-guessing
-                    // state: nothing renews a Gradescope session from the
-                    // phone, so there is no silent attempt to hide it behind.
-                    if state.needsGradescopeConnection {
-                        gradescopeReconnectBanner
-                            .padding(.horizontal, 20)
-                            .padding(.top, 10)
-                    }
-
-                    HStack(alignment: .center, spacing: 8) {
-                        DashViewPicker(selection: $filter)
-                        ClassFilterMenu(courses: filterableCourses, selection: $classFilter, counts: openCountsByCourse)
-                        addInlineButton
-                    }
-                    .padding(.horizontal, 20)
-                    // 10, not 14, since 2026-11-12 (Marco: "can you push the
-                    // todo, all, prev, that part up a few pixels").
-                    .padding(.top, 10)
-
-                    if let classFilter {
-                        ClassFilterChip(name: courseDisplayName(classFilter)) {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
-                                self.classFilter = nil
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-
-                    // Runs under the home indicator to the bottom edge of the
-                    // screen rather than stopping at the safe area, so the
-                    // list uses the whole page; the bottom padding is what
-                    // keeps the last card clear of the ask button and the
-                    // home indicator once scrolled to the end.
-                    ScrollView {
-                        listContent
-                            // Short lists leave the foot at the bottom of the
-                            // visible area: the list's top 8 and bottom 112
-                            // padding come off the scroll view's height.
-                            .frame(minHeight: max(0, scrollHeight - 120), alignment: .top)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
-                            .padding(.bottom, 112)
-                            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.items)
-                    }
-                    .background {
-                        GeometryReader { geo in
-                            Color.clear.preference(key: StairScrollHeightKey.self, value: geo.size.height)
-                        }
-                    }
-                    .onPreferenceChange(StairScrollHeightKey.self) { scrollHeight = $0 }
-                    .task(id: StairPositionKey(plan: state.degreePlan, history: state.degree.history, goal: state.degreeGoalTerm)) {
-                        await refreshStairPosition()
-                    }
-                    .ignoresSafeArea(edges: .bottom)
+            tabPages
+            // The bar hangs off the stack's root, so a pushed page (profile,
+            // degree, ambassador) covers it without any hiding logic.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !keyboardVisible {
+                    SmoothTabBar(selection: $tab)
                 }
-
-                assistantButton
+            }
+            #if os(iOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardVisible = false
+            }
+            #endif
+            .onChange(of: tab) { _, newTab in
+                guard newTab == .ask else { return }
+                // First visit, or an empty chat: open on a fresh snapshot of
+                // the student's data. A chat in progress is left alone.
+                if askSnapshot == nil || askIsFresh { rebuildAskPage() }
             }
             .background(Color.smoothPaper.ignoresSafeArea())
             .navigationDestination(for: DashRoute.self) { route in
@@ -257,21 +174,6 @@ struct ContentView: View {
                     ProfileView()
                         .environmentObject(state)
                         .environmentObject(scheduler)
-                case .assistant:
-                    // Built at push time, not held on AppState: the document
-                    // is a snapshot of what the student has right now, and
-                    // rebuilding it per visit is cheap next to keeping a
-                    // second copy of the ledger permanently in memory.
-                    AssistantView(
-                        courseCodes: state.allCourseCodes(),
-                        contextDocument: state.assistantContextDocument(),
-                        knowledge: state.assistantKnowledge,
-                        work: state.assistantWorkItems(),
-                        userName: state.userName,
-                        canvasHost: state.canvasBaseURL.host,
-                        allowBackend: state.canvasInstallation.id == CanvasInstallation.penn.id,
-                        savesHistory: !state.isUsingFixtureData
-                    )
                 case .grades:
                     GradeWatcherView(store: state.gradeWatcher)
                         .environmentObject(state)
@@ -287,6 +189,7 @@ struct ContentView: View {
                 }
             }
         }
+
         // A reminder tap or an ambassador link: land on the page, with
         // Profile under it. Read at appearance too, because a cold launch
         // from the notification sets the flag before this view exists.
@@ -361,7 +264,7 @@ struct ContentView: View {
                 }
                 if args.contains("-LHFShowProfile") { path = [.profile] }
                 if args.contains("-LHFShowGrades") { path = [.grades] }
-                if args.contains("-LHFShowAssistant") { path = [.assistant] }
+                if args.contains("-LHFShowAssistant") { tab = .ask; rebuildAskPage() }
                 if args.contains("-LHFShowDegree") { path = [.degree] }
                 if args.contains("-LHFShowReport") {
                     // Deepest screenshot target: Grades → the full report for
@@ -581,6 +484,161 @@ struct ContentView: View {
         }
     }
 
+    /// The dashboard itself: header, banners, the control row and the list.
+    /// Always alive under the bar (hidden, not removed, on other tabs) so its
+    /// scroll position survives.
+    private var dashboardPage: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+
+            // One-time feedback card from the update manifest; the
+            // context exists only when `RootCore` has an unhandled
+            // notice, and never for preview or demo data.
+            if let feedback = feedbackNoticeContext, !state.isUsingFixtureData {
+                FeedbackNoticeCard(
+                    notice: feedback.notice,
+                    open: feedback.open,
+                    dismiss: feedback.dismiss
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            syncErrorBanner
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+
+            notSavingBanner
+
+            // The Canvas session's only voice (2026-11-02). Owner's
+            // rule: the student signs in once and never sees a
+            // sign-out banner again; the app fixes what breaks
+            // silently. This line appears only for a slow
+            // reconnection or for the few things only the student
+            // can do (`AppState.canvasSessionStatusLine`). The clock,
+            // `canvasSessionExpired` and a failed attempt never
+            // produce it: on 2026-11-01 a banner built on those
+            // showed over a live session.
+            canvasSessionStatusLineView
+
+            // "connected to claude": a connection that appeared while
+            // the app was open (Marco, 2026-11-09: connecting was
+            // "not that clear"). Same quiet line as the session's;
+            // a tap puts it away.
+            if let line = state.agentConnectionBanner {
+                Button { state.agentConnectionBanner = nil } label: {
+                    agentConnectedLine(line)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Gradescope's own line, for a student whose connection the
+            // server stopped recognising on two runs an hour apart
+            // (`GradescopeReauthRule`). One line, no second-guessing
+            // state: nothing renews a Gradescope session from the
+            // phone, so there is no silent attempt to hide it behind.
+            if state.needsGradescopeConnection {
+                gradescopeReconnectBanner
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                DashViewPicker(selection: $filter)
+                ClassFilterMenu(courses: filterableCourses, selection: $classFilter, counts: openCountsByCourse)
+                addInlineButton
+            }
+            .padding(.horizontal, 20)
+            // 10, not 14, since 2026-11-12 (Marco: "can you push the
+            // todo, all, prev, that part up a few pixels").
+            .padding(.top, 10)
+
+            if let classFilter {
+                ClassFilterChip(name: courseDisplayName(classFilter)) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+                        self.classFilter = nil
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            // Ends at the tab bar's top edge (2026-12-08): the bar is a bottom
+            // safe-area inset of the stack's root, so the list no longer runs
+            // under the home indicator. The 24pt tail only keeps the last card
+            // off the bar; it was 112 for the floating ask button, now gone.
+            ScrollView {
+                listContent
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.items)
+            }
+        }
+    }
+
+    /// The three pages of the bottom bar (2026-12-08; the owner asked for
+    /// ChatGPT's layout). Why not a system `TabView`: the 5-minute refresh
+    /// loop, the Sweeper reads and notification routing are modifiers on this
+    /// view, and a `TabView` would tear down or never start what sits in its
+    /// unselected tabs. So home stays alive (opacity 0, no hits, hidden from
+    /// VoiceOver), ask is created on first visit and then kept, and the more
+    /// grid is stateless. No animation between pages, only the bar's pill.
+    private var tabPages: some View {
+        ZStack {
+            dashboardPage
+                .opacity(tab == .home ? 1 : 0)
+                .allowsHitTesting(tab == .home)
+                .accessibilityHidden(tab != .home)
+            if let snapshot = askSnapshot {
+                AskTabPage(snapshot: snapshot, generation: askGeneration,
+                           onFreshChange: { askIsFresh = $0 })
+                    .equatable()
+                    .opacity(tab == .ask ? 1 : 0)
+                    .allowsHitTesting(tab == .ask)
+                    .accessibilityHidden(tab != .ask)
+            }
+            if tab == .more {
+                MoreGridView(
+                    tiles: MoreGridView.tiles(degreeAvailable: state.degreeFeatureAvailable,
+                                              ambassadorSignedIn: ambassador.isSignedIn),
+                    sweeperUnseen: !sweeperPageSeen,
+                    open: openMoreTile
+                )
+            }
+        }
+    }
+
+    /// Takes a new snapshot of the student's data and bumps the generation in
+    /// the same update, so `AskTabPage` is never built from a nil or stale
+    /// snapshot. Called on the first visit, on entering ask while the chat is
+    /// empty, and by `-LHFShowAssistant`; never from `body`.
+    private func rebuildAskPage() {
+        askSnapshot = AskSnapshot(
+            courseCodes: state.allCourseCodes(),
+            contextDocument: state.assistantContextDocument(),
+            knowledge: state.assistantKnowledge,
+            work: state.assistantWorkItems(),
+            userName: state.userName,
+            canvasHost: state.canvasBaseURL.host,
+            allowBackend: state.canvasInstallation.id == CanvasInstallation.penn.id,
+            savesHistory: !state.isUsingFixtureData
+        )
+        askGeneration += 1
+    }
+
+    private func openMoreTile(_ tile: MoreTile) {
+        switch tile {
+        case .sweeper: showSweeper = true
+        case .degree: path.append(.degree)
+        case .profile: path.append(.profile)
+        case .ambassador: path = [.ambassador]
+        }
+    }
+
     /// Decided once per process on the first non-empty item list; the key is
     /// written when the cover appears so a kill mid-screen never shows it
     /// twice and a cover that failed to present costs nothing.
@@ -678,19 +736,6 @@ struct ContentView: View {
         #endif
     }
 
-    private var assistantButton: some View {
-        NavigationLink(value: DashRoute.assistant) {
-            ZStack {
-                SmoothStarMark(size: 58)
-            }
-            .frame(width: 60, height: 60)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("ask about your classes")
-        .padding(.trailing, 22)
-        .padding(.bottom, 24)
-    }
-
     /// Opens the existing add sheet, whose weekly-repeat toggle creates a
     /// recurring task without changing the dashboard's data flow.
     private var addInlineButton: some View {
@@ -727,57 +772,10 @@ struct ContentView: View {
         showAnnouncementFinds = true
     }
 
-    /// The Sweeper's button, left of the megaphone: opens the Sweeper page.
-    ///
-    /// **An alarm in the +'s old colours (2026-11-11).** Marco, first: "the
-    /// shovel or sweep emoji sucks, and the color's too similar", so the drawn
-    /// broom became `alarm.fill` (it says what the Sweeper does, and a symbol
-    /// stays crisp at 17pt) on a solid tomato squircle. Then, on the phone:
-    /// "far too orange ... a complete eyesore. Maybe make the plus a different
-    /// color and make that the color of Smooth Sweeper." So the Sweeper now
-    /// wears exactly what the + wore, a 22% tomato wash under a tomato-ink
-    /// glyph, and the + went to lemon. The tomato-ink glyph is what keeps it
-    /// apart from the marigold megaphone beside it, whose glyph is ink. The
-    /// wrong fix is a darker solid: any full warm fill is the block he
-    /// called an eyesore.
-    ///
-    /// **An ink glyph on the tomato wash since 2026-11-12.** Marco, on the
-    /// phone: "the alarm should be black instead of red", then, seeing it on
-    /// a grey wash: "Why is the alarm now gray? It should still be red, but
-    /// the icon should be black." So the squircle keeps the +'s old 22% tomato
-    /// wash and only the glyph changed, to the header's default `smoothInk`
-    /// (black on paper, paper-ink after sunset). The "new" dot stays dark red.
-    ///
-    /// The dot is "new", not "on": it shows only until the Sweeper page has
-    /// been opened once (`sweeperPageSeenKey`, set by `SweeperView`), then
-    /// never again. Marco: "the dot next to it should go away after the first
-    /// time." It used to be the on light, which never went away.
-    private var sweeperButton: some View {
-        Button { showSweeper = true } label: {
-            headerButton(color: .smoothTomato, fillOpacity: 0.22) {
-                Image(systemName: "alarm.fill")
-                    .font(.system(size: 17, weight: .semibold))
-            }
-            .overlay(alignment: .topTrailing) {
-                if !sweeperPageSeen {
-                    Circle()
-                        .fill(Color.smoothTomatoInk)
-                        .frame(width: 11, height: 11)
-                        .overlay { Circle().stroke(Color.smoothPaper, lineWidth: 2) }
-                        .offset(x: 3, y: -3)
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Smooth Sweeper")
-        .accessibilityValue(scheduler.loudAlertEnabled ? "on" : "off")
-        .help("Smooth Sweeper")
-    }
-
     /// The megaphone, in the header (it was a 38pt control in the row under
-    /// it until 2026-10-18). Same squircle as `navButton`; only the action
-    /// differs.
+    /// it until 2026-10-18). Same squircle as the Sweeper's and profile's
+    /// buttons were; only the action differs. Alone in the header since
+    /// 2026-12-08.
     private var announcementFindsButton: some View {
         Button { openAnnouncements() } label: {
             // Marigold, the owner's pick (2026-10-18). The squircle is a fill
@@ -1002,41 +1000,20 @@ struct ContentView: View {
             }
 
             // 2, not 12, since 2026-11-11: the title may sit right beside the
-            // Sweeper button (Marco: "even if the title sits a little closer"),
-            // the buttons never move.
+            // button (Marco: "even if the title sits a little closer"); the
+            // button never moves. With one button the title now has the row's
+            // width minus 42pt, so it reaches its 29pt ceiling.
             Spacer(minLength: 2)
 
-            HStack(spacing: Self.headerButtonSpacing) {
-                // The broom first (owner's sketch, 2026-11-09): three buttons
-                // now share the row with "Smooth Wednesday", so all three are
-                // 42pt and 8pt apart instead of 48 and 10 (`headerButtonSize`).
-                // The medal is a button of its own, first in the row, so all four
-                // squircles are identical and 8pt apart (Marco, 2026-11-22:
-                // "space all the icons evenly"). `SmoothWordmark`'s badge
-                // parameters are unused now.
-                if ambassador.isSignedIn {
-                    Button { path = [.ambassador] } label: {
-                        headerButton(icon: Self.ambassadorBadgeSymbol, color: .smoothMarigold)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("ambassador")
-                    .help("ambassador")
-                }
-                sweeperButton
-                // Where the grades button used to be (Grade Watcher was removed
-                // 2026-10-18, `FeatureFlags.gradeWatcher`). Always here, even
-                // with nothing to list: a control that appears and disappears
-                // with the sync leaves the header a different shape on every
-                // launch, and the sheet says "no announcements" by itself.
-                announcementFindsButton
-                if FeatureFlags.gradeWatcher && state.canUseGradeWatcher {
-                    navButton(to: .grades, icon: "chart.line.uptrend.xyaxis", title: "grades", color: .smoothGrape)
-                }
-                navButton(to: .profile, icon: "person.crop.circle.fill", title: "profile", color: .smoothTeal)
-            }
-            // The title block is 48pt tall; centre the shorter buttons on it
-            // instead of letting them hang from the top.
-            .frame(height: 48)
+            // The megaphone is the header's only button since 2026-12-08 (the
+            // owner copied ChatGPT's layout): the Sweeper, ambassador and
+            // profile moved to the more tab, ask to the bar. Always here, even
+            // with nothing to list: a control that appears and disappears
+            // with the sync leaves the header a different shape on every
+            // launch, and the sheet says "no announcements" by itself. The
+            // title block is 48pt tall; the 42pt button is centred on it.
+            announcementFindsButton
+                .frame(height: 48)
         }
     }
 
@@ -1091,19 +1068,8 @@ struct ContentView: View {
     /// would read as a rating).
     static let ambassadorBadgeSymbol = "medal.fill"
 
-    private func navButton(to route: DashRoute, icon: String, title: String, color: Color) -> some View {
-        NavigationLink(value: route) {
-            headerButton(icon: icon, color: color)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .help(title)
-    }
-
-    /// The header's squircle, shared by the push buttons above and the
-    /// broom and megaphone (which present sheets, so they are `Button`s, not
-    /// `NavigationLink`s). One drawing, so the buttons cannot drift apart in
-    /// size, fill or stroke.
+    /// The header's squircle (the megaphone's, now its only user). One
+    /// drawing, so a button added later cannot drift in size, fill or stroke.
     /// A squircle, not a rounded square: `.continuous` corners are what make
     /// it one, and 0.32 of the side matches the other controls. The owner
     /// replaced the circles with these on 2026-11-06.
@@ -1115,7 +1081,6 @@ struct ContentView: View {
     /// (a lone smaller button would read as a mistake). The wrong fix is
     /// shrinking only the title: it is the screen's identity.
     static let headerButtonSize: CGFloat = 42
-    static let headerButtonSpacing: CGFloat = 8
     private static let headerShape = RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)
 
     private func headerButton(icon: String, color: Color) -> some View {
@@ -1366,13 +1331,11 @@ struct ContentView: View {
             let sections = filteredByClass(vm.todoSections())
             VStack(spacing: 0) {
                 timeline(sections: sections, showsTodoEmptyState: true)
-                stairFoot(tab: .todo, sectionsEmpty: sections.isEmpty)
             }
         case .all:
             let sections = filteredByClass(vm.allSections())
             VStack(spacing: 0) {
                 timeline(sections: sections)
-                stairFoot(tab: .all, sectionsEmpty: sections.isEmpty)
             }
         case .done:
             DoneView(
@@ -1386,50 +1349,6 @@ struct ContentView: View {
                 }
             )
         }
-    }
-
-    // MARK: Foot of the stairs
-
-    /// The foot under the list, placed by the Kit's rule. It sits after the
-    /// timeline, never inside it, so the cards and the empty states are
-    /// untouched; the spacer holds it at the bottom of a short page.
-    @ViewBuilder
-    private func stairFoot(tab: StairFoot.Tab, sectionsEmpty: Bool) -> some View {
-        let placement = StairFoot.placement(
-            featureAvailable: state.degreeFeatureAvailable, tab: tab,
-            sectionsEmpty: sectionsEmpty, status: emptyStateStatus.stairStatus,
-            awaitingCanvasCheck: !state.awaitingCanvasCheck.isEmpty)
-        if placement != .none {
-            Spacer(minLength: 16)
-            DegreeStairFootView(
-                placement: placement, position: stairPosition, registrationTerm: registrationTerm,
-                open: openDegreeFromFoot)
-                .padding(.top, 4)
-        }
-    }
-
-    /// The tap: hand the moment to the degree screen and push without an
-    /// animation (the overlay is the transition). Under VoiceOver it is an
-    /// ordinary animated push with no moment.
-    private func openDegreeFromFoot() {
-        if StairVoiceOver.isRunning {
-            path.append(.degree)
-            return
-        }
-        state.pendingStairEntry = true
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { path.append(.degree) }
-    }
-
-    /// Reads the stored plan and the stored degree history (both on the phone
-    /// already; nothing is fetched) and works out the ball's step. The history is
-    /// loaded at launch with the saved snapshot, so no Path@Penn read is needed.
-    private func refreshStairPosition() async {
-        guard state.degreeFeatureAvailable else { stairPosition = nil; registrationTerm = nil; return }
-        state.loadDegreePlanIfNeeded()
-        stairPosition = state.degreeStairPosition(now: Date(), calendar: .current)
-        registrationTerm = DegreeConversation.registrationTerm(now: Date(), calendar: .current)
     }
 
     // MARK: Class filter
@@ -2157,16 +2076,47 @@ private struct EmptyStateConfettiPiece: View {
 }
 #endif
 
-
-private struct StairScrollHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+/// The eight inputs of the ask page, captured when it is (re)built. They are
+/// not rebuilt per redraw because the document, the work items and
+/// `AssistantView.init` itself are costly: `init` makes an
+/// `AssistantHistoryStore`, which decodes every saved chat from disk.
+struct AskSnapshot {
+    let courseCodes: [String]
+    let contextDocument: String
+    let knowledge: CourseKnowledgeBase
+    let work: [WorkItem]
+    let userName: String
+    let canvasHost: String?
+    let allowBackend: Bool
+    let savesHistory: Bool
 }
 
+/// Hosts the ask page for the tab (2026-12-08). `ContentView` redraws on every
+/// `AppState` publish while the student is on home, and the ask page is kept
+/// alive beside the dashboard, so without this wrapper each redraw would
+/// re-run `AssistantView.init` and its disk read. Used with `.equatable()`,
+/// and `==` compares only the generation: the snapshot is replaced together
+/// with a generation bump, and the callback only writes state.
+struct AskTabPage: View, Equatable {
+    let snapshot: AskSnapshot
+    let generation: Int
+    let onFreshChange: (Bool) -> Void
 
-/// What the foot's position depends on; a change in either re-runs the task.
-private struct StairPositionKey: Equatable {
-    let plan: DegreePlan
-    let history: [String: [String]]
-    let goal: String?
+    nonisolated static func == (lhs: AskTabPage, rhs: AskTabPage) -> Bool { lhs.generation == rhs.generation }
+
+    var body: some View {
+        AssistantView(
+            courseCodes: snapshot.courseCodes,
+            contextDocument: snapshot.contextDocument,
+            knowledge: snapshot.knowledge,
+            work: snapshot.work,
+            userName: snapshot.userName,
+            canvasHost: snapshot.canvasHost,
+            allowBackend: snapshot.allowBackend,
+            savesHistory: snapshot.savesHistory,
+            embeddedInTab: true,
+            onFreshChange: onFreshChange
+        )
+        .id(generation)
+    }
 }

@@ -269,14 +269,19 @@ struct StairFootWiringTests {
         return String(text[open...end])
     }
 
-    @Test("the foot is placed outside timeline(")
+    @Test("the foot is not on the dashboard, and never inside timeline(")
     func outsideTimeline() throws {
         let text = try source("ContentView.swift")
         let timeline = body(of: "private func timeline(", in: text)
         #expect(!timeline.isEmpty)
         #expect(!timeline.contains("DegreeStairFootView"))
         #expect(!timeline.contains("stairFoot"))
-        #expect(text.contains("DegreeStairFootView("))
+        // The foot left the dashboard on 2026-12-08: degree mode is reached
+        // from the more tab only. The component itself stays.
+        #expect(!text.contains("DegreeStairFootView("))
+        #expect(!text.contains("stairFoot("))
+        #expect(!text.contains("StairScrollHeightKey"))
+        #expect(!text.contains("StairPositionKey"))
     }
 
     @Test("body never reads the road")
@@ -285,7 +290,9 @@ struct StairFootWiringTests {
         let main = body(of: "var body: some View", in: text)
         #expect(!main.isEmpty)
         #expect(!main.contains("degreeRoad"))
-        #expect(text.contains("degreeStairPosition("))
+        // ContentView no longer computes the position at all (the foot left
+        // the dashboard 2026-12-08); the degree screen reads it.
+        #expect(!text.contains("degreeStairPosition("))
         #expect(try source("AppState+DegreeConversation.swift").contains("StairPosition.make("))
     }
 
