@@ -7,11 +7,13 @@ import LowHangingFruitKit
 // list (todo, all, prev), so a calendar earns its place only by showing what a
 // list cannot: which days are heavy. That is why this is a month grid with a
 // dot per item and the chosen day's cards under it, and not a third way of
-// scrolling the same list. The options that were set aside (a week strip with
-// an agenda, a scrolling term timeline) and the three places it could live are
-// on the design canvas of the same day; this file is the recommended layout,
-// built standalone so whichever placement Marco picks is a few lines in the
-// host (the commit message has them).
+// scrolling the same list. The layouts set aside (a week strip with an
+// agenda, a scrolling term timeline) are footnotes on the design canvas of the
+// same day. Marco's pick for where it lives (relayed the same night): a
+// "calendar" tile on the more page that pushes `CalendarPage`, a page with
+// its own title row like Classes and Reminders. Not on the home switch, and
+// not a toggle inside "all". The host wiring (the tile, the route, the
+// destination) is left to the merge, a few lines given in the commit message.
 //
 // What it draws, and why:
 // - A dot per item, in its class's colour (`courseAccent(for:)`, the class
@@ -61,15 +63,23 @@ struct CalendarActions {
     var uncomplete: (DashItem) -> Void = { _ in }
 }
 
-/// The month grid and the chosen day's cards, with no scroll view of its own,
-/// so it can sit inside the dashboard's `ScrollView` as a fourth view of the
-/// switch. `CalendarPage` wraps it for a page of its own.
+/// The month grid and the chosen day's cards, with no scroll view of its own
+/// (`CalendarPage` is the page around it, and gives it its scroll view and
+/// title row), so the same grid could sit in another scrolling page later.
 struct CalendarMonthView: View {
     /// The dashboard's items (`DashboardViewModel.items`): open and finished,
     /// already term-capped and with the sign-up backlog held back.
     let items: [DashItem]
-    /// The dashboard's class filter (a course key), nil for every class.
+    /// A class filter (a course key), nil for every class. Read only when
+    /// `classFilterSelection` is nil.
     var classFilter: String? = nil
+    /// The classes the filter menu offers, (key, display name), sorted by the
+    /// caller as the dashboard sorts them. Empty, the default, draws no menu.
+    var courses: [(key: String, name: String)] = []
+    /// The filter as a binding the month row's menu can change. Given, it is
+    /// what the grid filters by, and the dashboard's own menu and chip are
+    /// drawn: the menu's coloured swatches are the dots' legend.
+    var classFilterSelection: Binding<String?>? = nil
     var actions = CalendarActions()
     /// The clock and the student's calendar. Injectable so a render or a test
     /// can draw a fixed day; the app passes neither.
@@ -88,7 +98,8 @@ struct CalendarMonthView: View {
     private var month: CalendarDay { shownMonth ?? today.firstOfMonth }
 
     var body: some View {
-        let visible = CalendarMonthView.visibleItems(items, classFilter: classFilter)
+        let filter = classFilterSelection?.wrappedValue ?? classFilter
+        let visible = CalendarMonthView.visibleItems(items, classFilter: filter)
         let grouped = CalendarDays.group(visible, calendar: calendar) { $0.due }
         let grid = CalendarDays.monthGrid(containing: month, calendar: calendar)
         let chosen = selection ?? .day(CalendarDays.defaultSelection(
@@ -97,6 +108,12 @@ struct CalendarMonthView: View {
 
         return VStack(alignment: .leading, spacing: 8) {
             monthHeader(chosen: chosen)
+            if let selection = classFilterSelection, let key = selection.wrappedValue {
+                ClassFilterChip(name: courses.first { $0.key == key }?.name ?? key) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { selection.wrappedValue = nil }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             weekdayRow
             monthGrid(grid, grouped: grouped, chosen: chosen)
                 .id(month)
@@ -153,6 +170,10 @@ struct CalendarMonthView: View {
             }
             chevron("chevron.left", label: "previous month") { page(by: -1) }
             chevron("chevron.right", label: "next month") { page(by: 1) }
+            if let selection = classFilterSelection, !courses.isEmpty {
+                ClassFilterMenu(courses: courses, selection: selection)
+                    .padding(.leading, 6)
+            }
         }
     }
 
@@ -399,22 +420,61 @@ struct CalendarMonthView: View {
     }
 }
 
-/// The calendar as a page of its own, for a placement that pushes it (a tile
-/// on the more page). The grid is the same view the switch would show.
+/// The calendar as a page of its own, pushed from its tile on the more page
+/// (Marco's pick, 2026-12-08). Built like `ClassesPage` and `RemindersPage`:
+/// the system's back chevron and an empty inline title in the bar, then
+/// `SmoothFormHeader` as the page's own title row ("Calendar" beside the
+/// four shapes, in the tile's grape with a marigold spark). A pushed page
+/// covers the tab bar, so the grid and the day's cards get the whole height.
+///
+/// The class filter belongs to the page and starts from whatever the host
+/// passes (the dashboard's, so a student filtered to one class on home opens
+/// the calendar the same way); changing it here never changes home's. The
+/// month row shows the dashboard's own filter menu, whose swatches explain
+/// the dots, and its chip says when a filter is on, so a filtered month
+/// never reads as an empty one.
 struct CalendarPage: View {
     let items: [DashItem]
-    var classFilter: String? = nil
+    var courses: [(key: String, name: String)] = []
     var actions = CalendarActions()
     var now: Date = Date()
     var calendar: Calendar = .current
 
+    @State private var classFilter: String?
+
+    init(items: [DashItem],
+         courses: [(key: String, name: String)] = [],
+         classFilter: String? = nil,
+         actions: CalendarActions = CalendarActions(),
+         now: Date = Date(),
+         calendar: Calendar = .current) {
+        self.items = items
+        self.courses = courses
+        self.actions = actions
+        self.now = now
+        self.calendar = calendar
+        _classFilter = State(initialValue: classFilter)
+    }
+
+    /// The page's title and the tile's colours, in one place so the tile and
+    /// the page cannot drift apart when the tile is wired in.
+    static let title = "Calendar"
+    static let accent: Color = .smoothGrape
+    static let spark: Color = .smoothMarigold
+
     var body: some View {
         ScrollView {
-            CalendarMonthView(items: items, classFilter: classFilter, actions: actions,
-                              now: now, calendar: calendar)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: 10) {
+                SmoothFormHeader(title: Self.title, accent: Self.accent, spark: Self.spark)
+                    // `ClassesPage`'s header sits 4pt inside the form's row
+                    // edge; 2pt more here lands the title on the same line.
+                    .padding(.horizontal, 2)
+                CalendarMonthView(items: items, courses: courses, classFilterSelection: $classFilter,
+                                  actions: actions, now: now, calendar: calendar)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 32)
         }
         .background(Color.smoothPaper.ignoresSafeArea())
         .navigationTitle("")
@@ -424,46 +484,22 @@ struct CalendarPage: View {
     }
 }
 
-/// List or month, for the placement that keeps the switch at three words and
-/// puts the calendar inside "all" (the design canvas's option 3). Two icons in
-/// the switch's own capsule, so it reads as the same control at a smaller
-/// size. Unused until that placement is picked.
-struct CalendarLayoutToggle: View {
-    @Binding var showsMonth: Bool
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment(symbol: "list.bullet", label: "list", isOn: !showsMonth) { showsMonth = false }
-            segment(symbol: "calendar", label: "month", isOn: showsMonth) { showsMonth = true }
-        }
-        .background(SmoothSegmentStyle.track, in: Capsule())
-        .overlay { Capsule().stroke(SmoothSegmentStyle.trackStroke, lineWidth: SmoothSegmentStyle.trackStrokeWidth) }
-    }
-
-    private func segment(symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            guard !isOn else { return }
-            lhfHapticLight()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { action() }
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isOn ? SmoothSegmentStyle.selectedText : SmoothSegmentStyle.unselectedText)
-                .frame(width: 40, height: 32)
-                .background { if isOn { Capsule().fill(SmoothSegmentStyle.selectedFill) } }
-                .contentShape(Rectangle().inset(by: -6))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
-    }
+/// The sample classes, as the dashboard would hand them to the page.
+private func previewCourses(_ items: [DashItem]) -> [(key: String, name: String)] {
+    Set(items.map(\.assignment.course)).sorted().map { (key: $0, name: $0) }
 }
 
 #Preview("calendar") {
-    CalendarPage(items: SampleData.items())
+    let items = SampleData.items()
+    NavigationStack {
+        CalendarPage(items: items, courses: previewCourses(items))
+    }
 }
 
 #Preview("calendar, after sunset") {
-    CalendarPage(items: SampleData.items())
-        .preferredColorScheme(.dark)
+    let items = SampleData.items()
+    NavigationStack {
+        CalendarPage(items: items, courses: previewCourses(items))
+    }
+    .preferredColorScheme(.dark)
 }
