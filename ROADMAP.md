@@ -1250,6 +1250,17 @@ Kept so nobody rebuilds them blind.
 
 ## Done recently
 
+- **2026-12-09.** Degree mode redesigned to Marco's spec on
+  `claude/degree-hub-61d0de` (off `design/tab-bar-2026-12-08`): an "Audit my
+  degree" start page whose first audit plays the stair moment once; a hub in
+  the classes/reminders look (the term as title, a compact "what's left"
+  with "more", four tiles: Plan Classes, What's Left, Try Another Major,
+  Ask); the stairs only on What's Left, where a tap is the Selarón easter
+  egg; Ask in the wizard's look; the official audit link, the ring's "≈"
+  lines, the road's forecast and work sums cut. The stair miscount fix from
+  `olisa-degree` is ported. Compiled and tested on the Mac, rendered with
+  `ImageRenderer`; not on a phone, not pushed; Olisa has not seen it.
+
 - **2026-12-08, night.** ChatGPT-style bottom bar on
   `design/tab-bar-2026-12-08` (off the degree + finals merge `519c21f`):
   home, wizard (a goggled pixel owl) and a "more" grid of sweeper, degree,

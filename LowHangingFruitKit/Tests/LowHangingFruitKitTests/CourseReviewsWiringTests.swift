@@ -179,10 +179,12 @@ struct CourseReviewsAppStateTests {
         #expect(AppState.courseReviewUTCDay(Date(timeIntervalSince1970: 1_800_000_000)) == "2027-01-15")
     }
 
+    // The road stopped drawing the "≈ work" sums on 2026-12-09 (a hedged
+    // figure in a second unit); the state behind them is still kept.
     @Test("the road's work lines are stored and refreshed, never computed in body")
     func workLinesStored() throws {
         let road = try uiSource("DegreeRoadView.swift")
-        #expect(road.contains("courseReviewWorkLinesByTerm"))
+        #expect(!road.contains("courseReviewWorkLinesByTerm"))
         #expect(!road.contains("courseReviewWorkLines()"))
         let state = try uiSource("AppState.swift")
         let plan = try #require(state.range(of: "@Published var degreePlan: DegreePlan = .empty {"))
@@ -207,10 +209,8 @@ struct CourseReviewsScreenTests {
         }
     }
 
-    @Test("the road, the semester sheet and the add sheet read the figures from CourseReviewText through AppState")
+    @Test("the semester sheet and the add sheet read the figures from CourseReviewText through AppState")
     func displays() throws {
-        let road = try uiSource("DegreeRoadView.swift")
-        #expect(road.contains("courseReviewWorkLinesByTerm"))
         let sheet = try uiSource("DegreeSemesterSheet.swift")
         #expect(sheet.contains("courseReviewLine(for:"))
         #expect(sheet.contains("ratings from penn course review"))

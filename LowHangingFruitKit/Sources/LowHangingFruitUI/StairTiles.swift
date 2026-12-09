@@ -4,15 +4,15 @@ import LowHangingFruitKit
 import UIKit
 #endif
 
-// The one drawing of the stair's tiles, shared by the foot under the list, the
-// moment and the credit sheet's band. Every tile is the same pure yellow
+// The one drawing of the stair's tiles, shared by the stairs on "What's Left",
+// the moment and the credit sheet's band. Every tile is the same pure yellow
 // (`smoothLemon`, the owner's call of 2026-11-28); what makes it read as tiled
 // is the grout, which is nothing drawn at all: the paper ground shows through
 // a small gap between tiles. A step the student has not reached is not filled
 // but outlined, in a yellow dark enough to read on white paper (lemon on white
 // is 1.5:1, so light mode uses `smoothLemonInk` at about half opacity; dark
 // mode keeps `smoothLemon`). The ball is the student's place on the stair. The views are hidden from
-// accessibility: the foot is a button with its own label and the rest is
+// accessibility: the stairs are a button with its own label and the rest is
 // decoration.
 
 enum StairVoiceOver {
@@ -57,7 +57,7 @@ enum StairTileArt {
     }
 }
 
-/// The foot's stairs and the still band. The stairs have `position.total`
+/// The stairs ("What's Left") and the still band. The stairs have `position.total`
 /// steps (8, all outlined, with no ball when there is no position): steps up to
 /// the current one solid, the rest outlined, a ball on the current step.
 struct StairTilesView: View {
@@ -125,13 +125,7 @@ struct StairTilesView: View {
         }
         // No background of its own: the grout is whatever the stairs sit on
         // (the card's surface, the page). A paper background drew a white box
-        // inside the foot's card.
+        // inside the old foot's card.
         .accessibilityHidden(true)
     }
-}
-
-/// Defaults keys of the stair moment. A display preference: not synced and not
-/// cleared on disconnect.
-enum StairMomentKeys {
-    static let fullTerm = "stairMomentFullTermV1"
 }

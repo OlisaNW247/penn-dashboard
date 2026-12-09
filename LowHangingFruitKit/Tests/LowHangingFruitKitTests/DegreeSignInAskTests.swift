@@ -344,8 +344,9 @@ struct DegreeInteractiveSignInTests {
         #expect(!dismantle.contains(".load("))
         #expect(dismantle.contains("hosted.removeFromSuperview()"))
         // The chat is the page now, so the page presents the sign-in for it.
-        for file in ["DegreeWhatIfSheet.swift", "DegreeProgressView.swift"] {
-            #expect(try sourceText(file).contains("pathSignInSheet("))
+        for file in ["DegreeTryMajorPage.swift", "DegreeProgressView.swift", "DegreePlanClassesPage.swift",
+                     "DegreeWhatsLeftPage.swift", "DegreeAskPage.swift"] {
+            #expect(try sourceText(file).contains("pathSignInSheet("), "\(file)")
         }
         #expect(sheet.contains("degreeInteractiveSignIn"))
         #expect(try sourceText("DegreeConversationView.swift").contains("degreeInteractiveSignIn"))

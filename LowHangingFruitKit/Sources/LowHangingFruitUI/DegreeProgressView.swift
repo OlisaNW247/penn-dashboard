@@ -1,11 +1,17 @@
 import SwiftUI
 import LowHangingFruitKit
 
-/// The arithmetic behind the screen, kept out of the views so a test (and the
-/// Profile row, which wants the same "31 of 40 cu") can ask it without
-/// building any SwiftUI. Every number here is a reading of Degree Works'
-/// own audit; nothing is computed that the audit did not already say, which is
-/// why none of it ever produces a word like a verdict.
+/// The arithmetic behind the degree pages, kept out of the views so a test
+/// (and the classes page's degree row, which wants the same "31 of 40 cu") can
+/// ask it without building any SwiftUI. Every number here is a reading of
+/// Penn's own audit; nothing is computed that the audit did not already say,
+/// which is why none of it ever produces a word like a verdict.
+///
+/// One unit where a number is needed (Marco, 2026-12-09: "so much slop, and
+/// there's so much text"): course units from Penn's own credit sentence, and
+/// Penn's percent only when the audit states no credits. The three hedged
+/// "≈" lines (with the plan, by the target term, if approved) that sat under the old ring
+/// went with it; the planned share is still drawn, as a cobalt segment.
 enum DegreeProgressMath {
     struct Ring: Equatable {
         var fraction: Double
@@ -56,6 +62,26 @@ enum DegreeProgressMath {
         return nil
     }
 
+    /// The figure beside a degree's bar on the hub and on "What's Left":
+    /// "9 cu left" from Penn's own credit sentence; "53% done" from Penn's
+    /// percent when the audit states no credits (Olisa's two real audits read
+    /// that way on 2026-11-10); nil when the audit says neither.
+    static func leftLine(for audit: DegreeAudit) -> String? {
+        if let totals = PathAuditDecoder.creditTotals(in: audit) {
+            return "\(credits(max(0, totals.need - totals.have))) cu left"
+        }
+        if let percent = audit.percentComplete { return "\(percentText(percent)) done" }
+        return nil
+    }
+
+    /// The hub's title: the term the student is in, "Fall 2026", computed
+    /// from the date with Penn's season boundaries (`Term(date:)`), never
+    /// written down. Capitalised like the other pages' titles.
+    static func termTitle(now: Date, calendar: Calendar = .current) -> String {
+        let term = Term(date: now, calendar: calendar)
+        return "\(term.season.name) \(term.year)"
+    }
+
     static func ring(for audit: DegreeAudit) -> Ring {
         let counts = audit.ruleCounts
         let total = counts.met + counts.inProgress + counts.open
@@ -100,7 +126,7 @@ enum DegreeProgressMath {
         rule.ruleType == "courses" && rule.label.lowercased() == "courses"
     }
 
-    /// The right-hand count of a block row.
+    /// The right-hand count of a block row, Penn's reading alone.
     static func blockCount(_ block: AuditBlock) -> String {
         let withCredits = block.rules.filter { ($0.needCredits ?? 0) > 0 }
         if !withCredits.isEmpty {
@@ -114,50 +140,13 @@ enum DegreeProgressMath {
         return "\(met) of \(rules.count)"
     }
 
-    /// A block's count with the courses the plan lays against it. The plan
-    /// never touches the "n of N" itself, which is Penn's reading.
-    static func blockCount(_ block: AuditBlock, planned courses: Int) -> String {
-        let base = blockCount(block)
-        return courses > 0 ? "\(base) · \(courses) planned" : base
-    }
-
     /// A rule's right-hand count: Penn's "n of N" only when the audit said how
-    /// many courses the rule needs, then the planned courses beside it.
-    static func ruleCountText(_ rule: AuditRule, planned: Int) -> String? {
-        var base: String?
-        if let need = rule.needCourses, need > 0 {
-            base = "\(rule.appliedCount ?? rule.applied.count) of \(need)"
-        }
-        guard planned > 0 else { return base }
-        if let base { return "\(base) · \(planned) planned" }
-        return "\(planned) planned"
-    }
-
-    /// The projected percent under the ring. It is this app's estimate, not
-    /// Penn's, which is why it carries "≈" and its own colour and never
-    /// replaces the number in the middle of the ring.
-    static func withPlanText(base: Double, gain: Double) -> String? {
-        guard gain >= 0.005 else { return nil }
-        return "≈ \(percentText(min(1, base + gain) * 100)) with plan"
-    }
-
-    /// The line or lines under the ring when the planner sent target data:
-    /// "≈ 74% by spring 2028", then "≈ 83% if approved" only when the best
-    /// case is meaningfully higher. Without a usable target term the first
-    /// line reads "≈ 74% with plan". Empty when there is nothing to say.
-    static func ringLines(base: Double, cases: DegreeRingCases, targetTerm: String?) -> [String] {
-        guard cases.granted >= 0.005 || cases.showsBest else { return [] }
-        var lines: [String] = []
-        let granted = percentText(min(1, base + cases.granted) * 100)
-        if let targetTerm, !targetTerm.isEmpty {
-            lines.append("≈ \(granted) by \(DegreePlanMath.termLabel(targetTerm))")
-        } else {
-            lines.append("≈ \(granted) with plan")
-        }
-        if cases.showsBest {
-            lines.append("≈ \(percentText(min(1, base + cases.best) * 100)) if approved")
-        }
-        return lines
+    /// many courses the rule needs. Until 2026-12-09 it also carried
+    /// "· 2 planned"; the planned courses are the cobalt chips under the rule,
+    /// so the count said it twice.
+    static func ruleCountText(_ rule: AuditRule) -> String? {
+        guard let need = rule.needCourses, need > 0 else { return nil }
+        return "\(rule.appliedCount ?? rule.applied.count) of \(need)"
     }
 
     /// Met and in-progress shares of a block's bar.
@@ -178,8 +167,8 @@ enum DegreeProgressMath {
         block.type.uppercased() == "DEGREE" ? "everything else" : block.title.lowercased()
     }
 
-    /// The right side of the Profile row: the same text the ring carries,
-    /// "31 of 40 cu" or "NN%", else met rules.
+    /// The right side of the classes page's degree row: "31 of 40 cu" or
+    /// "NN%", else met rules.
     static func profileSummary(_ audit: DegreeAudit) -> String {
         if let line = creditLine(for: audit) { return line }
         let ring = ring(for: audit)
@@ -187,42 +176,32 @@ enum DegreeProgressMath {
     }
 }
 
-/// What one degree's bar and ring draw: Penn's own reading, and the layer the
-/// plan adds on top. With the planner's target data it is the granted case
-/// solid and, when meaningfully higher, the best case faded behind it, each
-/// with its own line; otherwise the single "with plan" figure. The text counts
-/// in-progress rules as done; the arc does not. Shared by the road's bars and
-/// the requirements page, so a bar and its ring can never disagree.
-struct DegreeDrawn {
-    var ring: DegreeProgressMath.Ring
-    var base: Double
-    var projection: DegreeProjection
+/// What one degree's bar draws: Penn's own shares, then the share the plan
+/// adds in cobalt. The planned share is the planner's coverage when the plan
+/// carries one for this audit (`degreeRingCases`, the fix of 2026-11-27 for
+/// "still not 100 percent on either"), else the projection's estimate. It is
+/// drawn, never printed: the "≈" lines that used to carry it are gone.
+struct DegreeBarFigures {
+    var met: Double
+    var inProgress: Double
     var planned: Double
-    var bestExtra: Double
-    var lines: [String]
+    var projection: DegreeProjection
 }
 
 extension AppState {
-    func degreeDrawn(degreeID: String, audit: DegreeAudit) -> DegreeDrawn {
+    func degreeBarFigures(degreeID: String, audit: DegreeAudit) -> DegreeBarFigures {
         let ring = DegreeProgressMath.ring(for: audit)
-        // Read from the body so a course added in the table redraws the bar.
         let projection = degreeProjection(degreeID: degreeID, audit: audit)
-        let base = ring.fraction + (audit.isWhatIf ? ring.extraFraction : 0)
-        if let cases = degreeRingCases(degreeID: degreeID, audit: audit, base: base) {
-            let lines = DegreeProgressMath.ringLines(
-                base: base, cases: cases, targetTerm: degreePlan.summary?.targetTerm)
-            return DegreeDrawn(ring: ring, base: base, projection: projection, planned: cases.granted,
-                               bestExtra: cases.showsBest ? max(0, cases.best - cases.granted) : 0,
-                               lines: lines)
-        }
-        let line = DegreeProgressMath.withPlanText(base: base, gain: projection.withPlanGain(base: base))
-        return DegreeDrawn(ring: ring, base: base, projection: projection,
-                           planned: projection.ringGain(base: base), bestExtra: 0,
-                           lines: line.map { [$0] } ?? [])
+        let inProgress = audit.isWhatIf ? ring.extraFraction : 0
+        let base = ring.fraction + inProgress
+        let planned = degreeRingCases(degreeID: degreeID, audit: audit, base: base)?.granted
+            ?? projection.ringGain(base: base)
+        return DegreeBarFigures(met: ring.fraction, inProgress: inProgress, planned: planned,
+                                projection: projection)
     }
 }
 
-/// A sheet the road opens: a semester's courses, or the add sheet for one.
+/// A sheet the plan page opens: a semester's courses, or the add sheet for one.
 enum DegreeRoadSheetTarget: Identifiable, Equatable {
     case semester(String)
     case add(String)
@@ -235,390 +214,121 @@ enum DegreeRoadSheetTarget: Identifiable, Equatable {
     }
 }
 
-/// The pushed degree page: a conversation (`DegreeConversationView`) under the
-/// stair header. The road, the bars and the sheets that edit the plan moved to
-/// "the whole plan" (`DegreeWholePlanPage`), one menu item away, unchanged.
+/// The degree tile's page (`ContentView.DashRoute.degree`), redesigned on
+/// 2026-12-09 to Marco's spec. Before any audit it is the start page, one
+/// button ("Audit my degree"); after, the hub (`DegreeHubPage`): the term, a
+/// compact "what's left", and four large buttons that each push a page.
 ///
-/// Reads only `state.degree`, `state.degreeStatus` and the plan; the one thing
-/// it asks of the world is `refreshDegreeAudit`. Copy is the status words from
-/// `DegreeStatus.line` and a handful of fixed lowercase labels, never a
-/// sentence, and never a verdict: the page reports what Degree Works says
-/// and links the official audit for anything that matters. This view owns the
-/// sheets the menu and the chips open, because a sheet cannot present over
-/// another presenter's sheet.
+/// What this view owns, because only it is on screen in both states:
+///
+/// - **The intro.** The stair moment (`StairMomentOverlay`) plays once, over
+///   the hub, when the audit the start page's button asked for lands
+///   (`DegreeIntro`). Marco: "That animation it shows should only play at the
+///   start." It never plays again, on any later visit; the stairs live on the
+///   "What's Left" page, where a tap plays the moment as Jorge Selarón's
+///   easter egg.
+/// - **The reads that need an audit.** A stale audit is read again on open,
+///   the other degrees' audits are fetched for the combined view, and Penn
+///   Course Review's numbers are pooled for the courses on the plan. None of
+///   it runs on the start page: before the first audit, nothing is read until
+///   the student taps.
+/// - **Where the hub's buttons go** (`DegreeHubRoute`), and the sign-in sheet
+///   while no page is pushed over it; each pushed page presents its own,
+///   because a sheet cannot present over another presenter's sheet.
+///
+/// Gone with the redesign: the conversation as the front door, the stair
+/// header, the "⋯" menu with its link to Penn's own audit page (Marco: "I would
+/// clip that"), and the dashboard's stair hand-off (the foot left the
+/// dashboard with the tab bar on 2026-12-08).
 struct DegreeProgressView: View {
     @EnvironmentObject var state: AppState
-
-    @State private var showWhatIf = false
-    @State private var showAdvisorQuestions = false
-    @State private var showCredit = false
-    @State private var showWholePlan = false
-    @State private var showWhatsLeft = false
-    /// The moment playing over the page, and how many steps it raises. Set once
-    /// in `onAppear` from the dashboard's hand-off; nil on every other way in.
-    @State private var moment: StairMomentVariant?
-    @State private var momentPosition: StairPosition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Reads and pools Penn Course Review's numbers for the road's courses.
+    @State private var route: DegreeHubRoute?
+    /// Set by the start page's button: the next audit to land is the first.
+    @State private var introRequested = false
+    @State private var intro: StairMomentVariant?
+    @State private var introPosition: StairPosition?
+
+    private var hasAudit: Bool { state.degree.current != nil || !state.degreeAudits.isEmpty }
+
+    /// Reads and pools Penn Course Review's numbers for the plan's courses,
+    /// so the semester and add sheets have them.
     private func refreshCourseReviewsForRoad() async {
-        guard state.courseReviewsAvailable else { return }
+        guard hasAudit, state.courseReviewsAvailable else { return }
         state.loadCourseReviewsIfNeeded()
         await state.refreshCourseReviews(
             catalogCodes: state.courseReviewCodesOnTheRoad(), userInitiated: false)
     }
 
-    private var hasAudit: Bool { state.degree.current != nil || !state.degreeAudits.isEmpty }
-
-    /// "computer science, bse", or "2 degrees". Read from the record, never
-    /// from a body that walks an audit.
-    private var degreeName: String {
-        let degrees = state.degree.degrees
-        if degrees.count > 1 { return "\(degrees.count) degrees" }
-        if let only = degrees.first { return only.goals.title(descriptions: state.degreeDescriptions) }
-        if let label = state.degree.current?.degreeLabel, !label.isEmpty { return label }
-        return "your degree"
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
+        Group {
             if hasAudit {
-                DegreeConversationView(
-                    audits: state.degreeOwnAudits, degreeName: degreeName,
-                    openWhatsLeft: { showWhatsLeft = true },
-                    openAdvisorQuestions: { showAdvisorQuestions = true })
+                DegreeHubPage(open: { route = $0 })
             } else {
-                emptyProgress
-                Spacer(minLength: 0)
+                DegreeStartPage(onAudit: startFirstAudit)
             }
         }
-        .background(Color.smoothPaper.ignoresSafeArea())
         .navigationTitle("")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
-        .onAppear {
-            state.loadDegreePlanIfNeeded()
-            Task { await state.refreshDegreeAudit(force: false) }
-            startMomentIfAsked()
+        .onAppear { state.loadDegreePlanIfNeeded() }
+        // Keyed on `hasAudit`, so the reads start the moment the first audit
+        // lands as well as on every open after it.
+        .task(id: hasAudit) {
+            guard hasAudit else { return }
+            await state.refreshDegreeAudit(force: false)
+            await state.ensureAllDegreeAudits()
         }
-        // Penn Course Review's numbers for the courses on the road, read when
-        // the conversation page opens so "the whole plan" and the semester
-        // sheet have them. Automatic: it types the PennKey only while Duo
-        // remembers the phone, at most every ten minutes, and says nothing if
-        // it cannot read.
+        // Penn Course Review's numbers for the courses on the plan. Automatic:
+        // it types the PennKey only while Duo remembers the phone, at most
+        // every ten minutes, and says nothing if it cannot read.
         .task { await refreshCourseReviewsForRoad() }
         .onChange(of: state.degree.history) { _, _ in
             Task { await refreshCourseReviewsForRoad() }
         }
+        .onChange(of: hasAudit) { _, arrived in
+            guard DegreeIntro.shouldPlay(requested: introRequested,
+                                         alreadyPlayed: DegreeIntro.hasPlayed(UserDefaults.lhf),
+                                         hasAudit: arrived) else { return }
+            introRequested = false
+            playIntro()
+        }
         .overlay {
-            if let variant = moment {
-                StairMomentOverlay(variant: variant, position: momentPosition, onFinish: { moment = nil })
-            } else if state.pendingStairEntry {
-                // The push has no animation, so the first frame would be the
-                // bare page before `onAppear` starts the moment. A paper cover
-                // holds that one frame; the moment's own ground takes over.
-                Color.smoothPaper.ignoresSafeArea()
+            if let intro {
+                StairMomentOverlay(variant: intro, position: introPosition, onFinish: { self.intro = nil })
             }
         }
-        .sheet(isPresented: $showCredit) {
-            SelaronCreditSheet()
-#if os(iOS)
-                .presentationDetents([.medium])
-#endif
-        }
-        .task { await state.ensureAllDegreeAudits() }
-        .sheet(isPresented: $showWhatIf) {
-            DegreeWhatIfSheet()
-                .environmentObject(state)
-        }
-        .sheet(isPresented: $showAdvisorQuestions, onDismiss: {
-            // The sheet re-runs the planner itself when an answer changed.
-            state.degreeAdvisorQuestionsClosed()
-        }) {
-            DegreeAdvisorQuestionsSheet(onUpdate: {
-                state.runDegreePlanner(question: DegreeAdvisorQuestionsSheet.updatePrompt)
-            })
-            .environmentObject(state)
-        }
-        .navigationDestination(isPresented: $showWholePlan) {
-            DegreeWholePlanPage()
-                .environmentObject(state)
-        }
-        .navigationDestination(isPresented: $showWhatsLeft) {
-            DegreeWhatsLeftPage()
-                .environmentObject(state)
-        }
-        // The sign-in page, unless a sheet or a pushed page is up: the what-if
-        // sheet and the whole plan present it themselves, since a sheet cannot
-        // present over a sheet.
-        .pathSignInSheet(enabled: !showWhatIf && !showAdvisorQuestions && !showWholePlan)
-    }
-
-    // MARK: Top bar
-
-    private var topBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            statusLine
-            Spacer(minLength: 0)
-            Menu {
-                Button("the whole plan") { showWholePlan = true }
-                Button("what's left") { showWhatsLeft = true }
-                    .disabled(!hasAudit)
-                Button("try another major") { showWhatIf = true }
-                Link("official audit ↗", destination: PathPage.officialAuditURL)
-                Button("stairs after jorge selarón") { showCredit = true }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.smoothInk)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("more")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 2)
-    }
-
-    private var statusRetries: Bool {
-        switch state.degreeStatus {
-        case .failed, .needsPathSignIn: return true
-        default: return false
-        }
-    }
-
-    /// Tappable only where a tap has an answer: a failure retries;
-    /// "sign in to canvas" is just the words.
-    @ViewBuilder
-    private var statusLine: some View {
-        if let text = state.degreeStatus.line(now: Date()) {
-            let label = Text(text)
-                .font(.lhfSans(13))
-                .foregroundStyle(Color.smoothMuted)
-            if statusRetries {
-                Button { Task { await state.refreshDegreeAudit(force: true, userInitiated: true) } } label: { label }
-                    .buttonStyle(.plain)
-            } else {
-                label
+        .navigationDestination(item: $route) { route in
+            switch route {
+            case .plan: DegreePlanClassesPage()
+            case .whatsLeft: DegreeWhatsLeftPage()
+            case .tryMajor: DegreeTryMajorPage()
+            case .ask: DegreeAskPage()
             }
         }
+        // The sign-in page, unless a page is pushed: each page presents its own.
+        .pathSignInSheet(enabled: route == nil)
     }
 
-    private var canRead: Bool {
-        switch state.degreeStatus {
-        case .idle, .failed, .needsPathSignIn: return true
-        default: return false
-        }
+    /// The start page's button: the student's own ask, so the portal may type
+    /// the PennKey. The intro waits for the audit to land.
+    private func startFirstAudit() {
+        introRequested = true
+        Task { await state.refreshDegreeAudit(force: true, userInitiated: true) }
     }
 
-    private var emptyProgress: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DegreeStairHeader(position: nil, degreeName: degreeName, onStep: { _ in }, onGoal: {}, onDegree: {})
-            if canRead {
-                Button { Task { await state.refreshDegreeAudit(force: true, userInitiated: true) } } label: {
-                    Text("read path@penn")
-                        .font(.lhfSans(14, weight: .semibold))
-                        .foregroundStyle(Color.smoothInk)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(Color.smoothSurface, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-    }
-
-    /// Plays the moment when the dashboard's foot asked for it. Read once and
-    /// cleared, so Profile's row and a later return to this screen are plain.
-    /// The stair is `StairPosition`'s: one step per fall or spring semester.
-    private func startMomentIfAsked() {
-        guard state.pendingStairEntry else { return }
-        state.pendingStairEntry = false
-        let defaults = UserDefaults.lhf
+    /// The moment, once: the flag is written as it starts, so a kill mid-way
+    /// never plays it twice. The position is computed here, never in `body`.
+    private func playIntro() {
         var calendar = Calendar.current
         calendar.timeZone = .current
-        var chosen = StairMomentPlan.variant(
-            voiceOver: StairVoiceOver.isRunning, reduceMotion: reduceMotion,
-            lastFullTermKey: defaults.string(forKey: StairMomentKeys.fullTerm),
-            now: Date(), calendar: calendar)
-#if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-LHFStairMomentAlwaysFull"), chosen != .none {
-            chosen = .full
-        }
-#endif
-        guard chosen != .none else { return }
-        if chosen == .full {
-            defaults.set(StairMomentPlan.termKey(for: Date(), calendar: calendar), forKey: StairMomentKeys.fullTerm)
-        }
-        // The ball's step, from the stored history, goal and plan (computed
-        // here, never in `body`); nil with no history, which draws eight
-        // outlined steps.
-        momentPosition = state.degreeStairPosition(now: Date(), calendar: calendar)
-        moment = chosen
-    }
-}
-
-/// "The whole plan": today's road, unchanged (headline, bars, semesters), as
-/// its own pushed page. Everything the road opens (a semester, the add sheet,
-/// the advisor's questions) is presented from here, since a sheet cannot
-/// present over another presenter's sheet. "why" goes back to the conversation.
-struct DegreeWholePlanPage: View {
-    @EnvironmentObject var state: AppState
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var roadSheet: DegreeRoadSheetTarget?
-    @State private var showAdvisorQuestions = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                DegreeRoadView(
-                    openChat: { dismiss() },
-                    openSemester: { roadSheet = .semester($0) },
-                    openAdd: { roadSheet = .add($0) },
-                    openAdvisor: { showAdvisorQuestions = true })
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
-        }
-        .refreshable { await state.refreshDegreeAudit(force: true, userInitiated: true) }
-        .background(Color.smoothPaper.ignoresSafeArea())
-        .navigationTitle("")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-#endif
-        .sheet(isPresented: $showAdvisorQuestions, onDismiss: {
-            state.degreeAdvisorQuestionsClosed()
-        }) {
-            DegreeAdvisorQuestionsSheet(onUpdate: {
-                state.runDegreePlanner(question: DegreeAdvisorQuestionsSheet.updatePrompt)
-            })
-            .environmentObject(state)
-        }
-        .sheet(item: $roadSheet) { target in
-            switch target {
-            case .semester(let code):
-                DegreeSemesterSheet(termCode: code)
-                    .environmentObject(state)
-            case .add(let code):
-                DegreePlanAddSheet(termCode: code, audits: state.degreeAudits)
-                    .environmentObject(state)
-            }
-        }
-        .pathSignInSheet(enabled: !showAdvisorQuestions && roadSheet == nil)
-    }
-}
-
-/// "What's left": Penn's requirement cards. One degree opens its page at once;
-/// two get a short list, each opening its own.
-struct DegreeWhatsLeftPage: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        let entries = state.degreeAudits
-        if entries.count == 1, let only = entries.first {
-            DegreeRequirementsPage(entry: only)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("what's left")
-                        .font(.lhfSerif(28))
-                        .foregroundStyle(Color.smoothInk)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(entries) { entry in
-                        NavigationLink {
-                            DegreeRequirementsPage(entry: entry)
-                        } label: {
-                            HStack {
-                                Text(entry.label.isEmpty ? "your degree" : entry.label)
-                                    .font(.lhfSans(15, weight: .semibold))
-                                    .foregroundStyle(Color.smoothInk)
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color.smoothMuted)
-                            }
-                            .padding(14)
-                            .background(Color.smoothSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
-            }
-            .background(Color.smoothPaper.ignoresSafeArea())
-            .navigationTitle("")
-#if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-#endif
-        }
-    }
-}
-
-/// One degree's requirement cards, pushed from its bar on the road: the ring
-/// exactly as the old overall rings drew it (Penn's number in the middle, the
-/// planned arc, the faded best case, the lines under it), the key, and the
-/// audit's blocks. Nothing here is computed that the audit did not say.
-struct DegreeRequirementsPage: View {
-    @EnvironmentObject var state: AppState
-
-    let entry: DegreeLabeledAudit
-    @State private var expanded: Set<String> = []
-
-    var body: some View {
-        let audit = entry.audit
-        let figures = state.degreeDrawn(degreeID: entry.degreeID, audit: audit)
-        let ring = figures.ring
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(entry.label)
-                    .font(.lhfSerif(28))
-                    .foregroundStyle(Color.smoothInk)
-                    .accessibilityAddTraits(.isHeader)
-                VStack(spacing: 6) {
-                    DegreeRingView(fraction: ring.fraction, centre: ring.centre, caption: ring.caption,
-                                   extraFraction: audit.isWhatIf ? ring.extraFraction : 0,
-                                   plannedFraction: figures.planned,
-                                   plannedLine: figures.lines.joined(separator: ", "),
-                                   bestExtraFraction: figures.bestExtra)
-                    ForEach(figures.lines, id: \.self) { line in
-                        Text(line)
-                            .font(.lhfMono(10, weight: .semibold))
-                            .foregroundStyle(Color.smoothCobaltInk)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                DegreeLegend(showsPlanned: !figures.projection.isEmpty, showsApproved: figures.bestExtra > 0)
-                blockRows(audit, projection: figures.projection)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
-        }
-        .background(Color.smoothPaper.ignoresSafeArea())
-        .navigationTitle("")
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-#endif
-    }
-
-    private func blockRows(_ audit: DegreeAudit, projection: DegreeProjection) -> some View {
-        let blocks = DegreeProgressMath.orderedBlocks(audit.blocks).filter(DegreeProgressMath.isShown)
-        return VStack(alignment: .leading, spacing: 16) {
-            ForEach(blocks) { block in
-                DegreeBlockRow(block: block, isExpanded: expanded.contains(block.id), toggle: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        if expanded.contains(block.id) { expanded.remove(block.id) } else { expanded.insert(block.id) }
-                    }
-                }, projection: projection)
-            }
-        }
+        let variant = DegreeIntro.variant(voiceOver: StairVoiceOver.isRunning, reduceMotion: reduceMotion)
+        DegreeIntro.markPlayed(UserDefaults.lhf)
+        guard variant != .none else { return }
+        introPosition = state.degreeStairPosition(now: Date(), calendar: calendar)
+        intro = variant
     }
 }
 
@@ -628,9 +338,8 @@ struct DegreeRequirementsPage: View {
 /// audit on his phone and asked what orange against green meant. Three words,
 /// because the bars carry no other explanation and a colour alone is not one.
 struct DegreeLegend: View {
+    /// Only while some bar on screen draws a planned share or a planned chip.
     var showsPlanned: Bool = false
-    /// Only while some ring on screen draws a best case.
-    var showsApproved: Bool = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -638,9 +347,6 @@ struct DegreeLegend: View {
             entry(Color.smoothMarigold, "in progress")
             if showsPlanned {
                 entry(Color.smoothCobalt, "planned")
-            }
-            if showsApproved {
-                entry(Color.smoothCobalt.opacity(0.35), "if approved")
             }
             entry(Color.smoothRule, "left")
             Spacer(minLength: 0)
@@ -655,87 +361,6 @@ struct DegreeLegend: View {
                 .font(.lhfSans(12))
                 .foregroundStyle(Color.smoothMuted)
         }
-    }
-}
-
-// MARK: - Ring
-
-/// A 96pt ring: a teal arc over the track, the number in the middle and a mono
-/// caption. The optional grape arc continues from where the teal one ends,
-/// which is how a what-if shows work still in progress.
-struct DegreeRingView: View {
-    let fraction: Double
-    let centre: String
-    let caption: String
-    var extraFraction: Double = 0
-    var diameter: CGFloat = 96
-    /// The projected arc the plan adds, in cobalt after the done and extra
-    /// arcs. `plannedLine` is drawn by the callers under the ring and is kept
-    /// here only for the accessibility label.
-    var plannedFraction: Double = 0
-    var plannedLine: String? = nil
-    /// The extra arc the best case would add beyond the planned arc, drawn in
-    /// the same cobalt at reduced opacity: possible, not yet.
-    var bestExtraFraction: Double = 0
-
-    private var main: CGFloat { CGFloat(min(max(fraction, 0), 1)) }
-    private var extra: CGFloat { CGFloat(min(max(extraFraction, 0), max(0, 1 - Double(main)))) }
-    private var planned: CGFloat {
-        CGFloat(min(max(plannedFraction, 0), max(0, 1 - Double(main) - Double(extra))))
-    }
-    private var bestExtra: CGFloat {
-        CGFloat(min(max(bestExtraFraction, 0), max(0, 1 - Double(main) - Double(extra) - Double(planned))))
-    }
-
-    private var ringLabel: String {
-        let base = caption.isEmpty ? centre : "\(centre) \(caption)"
-        if let plannedLine, !plannedLine.isEmpty { return "\(base), \(plannedLine)" }
-        return base
-    }
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.v2RingTrack, lineWidth: 9)
-            if bestExtra > 0 {
-                Circle()
-                    .trim(from: main + extra + planned, to: main + extra + planned + bestExtra)
-                    .stroke(Color.smoothCobalt.opacity(0.35), style: StrokeStyle(lineWidth: 9, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
-            }
-            if planned > 0 {
-                Circle()
-                    .trim(from: main + extra, to: main + extra + planned)
-                    .stroke(Color.smoothCobalt, style: StrokeStyle(lineWidth: 9, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
-            }
-            if extra > 0 {
-                Circle()
-                    .trim(from: main, to: main + extra)
-                    .stroke(Color.smoothGrape, style: StrokeStyle(lineWidth: 9, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
-            }
-            Circle()
-                .trim(from: 0, to: main)
-                .stroke(Color.smoothTeal, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(centre)
-                    .font(.lhfSerif(22))
-                    .foregroundStyle(Color.smoothInk)
-                    .monospacedDigit()
-                Text(caption)
-                    .font(.lhfMono(10))
-                    .foregroundStyle(Color.smoothMuted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 10)
-        }
-        .frame(width: diameter, height: diameter)
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: fraction)
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: plannedFraction)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ringLabel)
     }
 }
 
@@ -768,15 +393,14 @@ struct DegreeBlockRow: View {
     }
 
     private var summary: some View {
-        let planned = projection.block(block)
-        return VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(DegreeProgressMath.blockTitle(block))
                     .font(.lhfSans(15, weight: .semibold))
                     .foregroundStyle(Color.smoothInk)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Text(DegreeProgressMath.blockCount(block, planned: planned.courses))
+                Text(DegreeProgressMath.blockCount(block))
                     .font(.lhfMono(12))
                     .foregroundStyle(Color.smoothMuted)
                 Image(systemName: "chevron.right")
@@ -784,7 +408,7 @@ struct DegreeBlockRow: View {
                     .foregroundStyle(Color.smoothMuted)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
             }
-            DegreeBar(shares: DegreeProgressMath.blockShares(block), planned: planned.share)
+            DegreeBar(shares: DegreeProgressMath.blockShares(block))
         }
         .contentShape(Rectangle())
     }
@@ -847,10 +471,10 @@ struct DegreeRuleRow: View {
 
     private var plannedCourses: [PlannedCourse] { entry?.planned ?? [] }
 
-    /// "n of N" only when the audit said how many courses the rule needs,
-    /// then the planned count.
+    /// "n of N" only when the audit said how many courses the rule needs.
+    /// The planned courses show as cobalt chips under it, not as a count.
     private var countText: String? {
-        DegreeProgressMath.ruleCountText(rule, planned: plannedCourses.count)
+        DegreeProgressMath.ruleCountText(rule)
     }
 
     var body: some View {
@@ -872,7 +496,7 @@ struct DegreeRuleRow: View {
                         if let countText {
                             Text(countText)
                                 .font(.lhfMono(11))
-                                .foregroundStyle(plannedCourses.isEmpty ? Color.smoothMuted : Color.smoothCobaltInk)
+                                .foregroundStyle(Color.smoothMuted)
                         }
                         if rule.status != .info {
                             Text(statusWord)
@@ -1008,6 +632,46 @@ struct DegreeFlowLayout: Layout {
             view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
+/// The one status line the degree pages show: a read in flight, a Duo push to
+/// approve, a sign-in to finish, a failure. A read that worked says nothing:
+/// "read today" only restated the page under it. A failure and "tap to sign
+/// in to path@penn" retry on a tap, the student's own ask, so the portal may
+/// type the PennKey. The words are `DegreeStatus.line`'s, never this view's.
+struct DegreeStatusLine: View {
+    @EnvironmentObject var state: AppState
+
+    private var retries: Bool {
+        switch state.degreeStatus {
+        case .failed, .needsPathSignIn: return true
+        default: return false
+        }
+    }
+
+    private var text: String? {
+        if case .read = state.degreeStatus { return nil }
+        return state.degreeStatus.line(now: Date())
+    }
+
+    var body: some View {
+        if let text {
+            let label = HStack(spacing: 8) {
+                if state.degreeStatus == .reading || state.degreeStatus == .waitingForDuo {
+                    ProgressView().controlSize(.small)
+                }
+                Text(text)
+                    .font(.lhfSans(13))
+                    .foregroundStyle(Color.smoothMuted)
+            }
+            if retries {
+                Button { Task { await state.refreshDegreeAudit(force: true, userInitiated: true) } } label: { label }
+                    .buttonStyle(.plain)
+            } else {
+                label
+            }
         }
     }
 }

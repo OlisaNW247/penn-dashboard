@@ -415,7 +415,7 @@ public enum DegreeAdvisor {
 
     public static func brief(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
-        now: Date, calendar: Calendar = .current
+        catalogTermCode: String? = nil, now: Date, calendar: Calendar = .current
     ) -> DegreeAdvisorBrief {
         let terms = futureTerms(plan: plan, now: now, calendar: calendar)
         let addable = addableCourses(audits: audits, plan: plan, history: history)
@@ -437,7 +437,7 @@ public enum DegreeAdvisor {
         let needs = stillNeededLines(audits: audits, plan: plan, tags: tags, infos: infos, addable: addable)
         let context = buildContext(
             audits: audits, plan: plan, history: history, terms: terms, tags: tags,
-            needs: needs.lines, now: now, calendar: calendar)
+            needs: needs.lines, catalogTermCode: catalogTermCode, now: now, calendar: calendar)
         return DegreeAdvisorBrief(
             context: context, terms: terms, addable: addable, requirements: infos, taken: taken,
             fillableNeeds: needs.count,
@@ -533,10 +533,11 @@ public enum DegreeAdvisor {
     private static func buildContext(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
         terms: [DegreeAdvisorTerm], tags: [String: String], needs: [String],
-        now: Date, calendar: Calendar
+        catalogTermCode: String?, now: Date, calendar: Calendar
     ) -> String {
         var shared = sharedSections(
-            audits: audits, plan: plan, history: history, terms: terms, now: now, calendar: calendar)
+            audits: audits, plan: plan, history: history, terms: terms,
+            catalogTermCode: catalogTermCode, now: now, calendar: calendar)
         shared.needs = needs
         var last = ""
         for cap in optionCaps {
@@ -573,7 +574,7 @@ public enum DegreeAdvisor {
 
     private static func sharedSections(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
-        terms: [DegreeAdvisorTerm], now: Date, calendar: Calendar
+        terms: [DegreeAdvisorTerm], catalogTermCode: String? = nil, now: Date, calendar: Calendar
     ) -> Shared {
         var degrees: [String] = []
         for (index, entry) in audits.enumerated() {
@@ -606,11 +607,7 @@ public enum DegreeAdvisor {
         // the first one the history shows. Summers are not counted. A
         // convention, not Penn's word, and the line tells the model so.
         var finish: [String] = []
-        let firstTerm = history.keys.compactMap { key -> Term? in
-            guard let term = Term(code: key), term.season != .summer,
-                  !(history[key] ?? []).isEmpty else { return nil }
-            return term
-        }.min()
+        let firstTerm = StairPosition.firstTerm(history: history, catalogTermCode: catalogTermCode)
         if let firstTerm {
             let firstCode = DegreePlanMath.termCode(of: firstTerm)
             var lastCode = firstCode
@@ -618,10 +615,19 @@ public enum DegreeAdvisor {
                 guard let next = DegreePlanMath.nextTermCode(after: lastCode) else { break }
                 lastCode = next
             }
+            // Earlier fall or spring terms in the history mean the first term
+            // was chosen over them (credit from before enrolling).
+            let skipped = history.contains { key, list in
+                guard let term = Term(code: key), term.season != .summer, !list.isEmpty else { return false }
+                return term < firstTerm
+            }
+            let origin = skipped
+                ? "the student's first semester at Penn; earlier terms in SEMESTERS hold credit from before enrolling; "
+                : "the first in SEMESTERS; "
             finish.append(
                 "expected final semester: \(DegreePlanMath.termLabel(lastCode)) "
                     + "(eight fall and spring semesters from "
-                    + "\(DegreePlanMath.termLabel(firstCode)), the first in SEMESTERS; "
+                    + "\(DegreePlanMath.termLabel(firstCode)), \(origin)"
                     + "the student may say otherwise)")
         }
 

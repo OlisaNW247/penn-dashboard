@@ -8,10 +8,9 @@ import LowHangingFruitKit
 /// request. "update plan" asks the planner again through the chat's own send
 /// path, so there is one way a plan is made.
 ///
-/// Presented by whichever view hosts it (the semester table, in every tab and
-/// in the full view, and the chat), because a sheet cannot present over another
-/// presenter's sheet. `onUpdate` is the host's: the table opens the chat with a
-/// pending prompt, the chat sends the prompt itself.
+/// Presented by whichever page hosts it ("Plan Classes" and "Ask"), because a
+/// sheet cannot present over another presenter's sheet. `onUpdate` is the
+/// host's: both run the planner, whose answer lands in the chat's history.
 struct DegreeAdvisorQuestionsSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss

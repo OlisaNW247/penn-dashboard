@@ -159,8 +159,6 @@ struct DegreePlanCoverageTests {
         let adjusted = plain.adjusted(by: full, audit: a)
         #expect(abs(adjusted.ringGain(base: 0.67) - 0.33) < 1e-9)
         #expect(abs(adjusted.withPlanGain(base: 0.67) - 0.33) < 1e-9)
-        #expect(DegreeProgressMath.withPlanText(
-            base: 0.67, gain: adjusted.withPlanGain(base: 0.67)) == "≈ 100% with plan")
         #expect(adjusted.rule(blockID: "B", ruleID: "a")?.fill == 1)
         #expect(adjusted.rule(blockID: "B", ruleID: "b")?.fill == 1)
         // The chips already laid are kept, none are invented.
@@ -284,36 +282,6 @@ struct DegreePlanCoverageTests {
             coverage: targeted(slots: 0, filled: 0, target: 0, best: 0), base: 0.67) == nil)
     }
 
-    @Test("the lines under the ring, exactly")
-    func ringLines() throws {
-        let both = try #require(DegreeRingCases.make(coverage: targeted(target: 15, best: 20), base: 0.67))
-        #expect(DegreeProgressMath.ringLines(base: 0.67, cases: both, targetTerm: "202810")
-                == ["≈ 92% by spring 2028", "≈ 100% if approved"])
-        let one = try #require(DegreeRingCases.make(coverage: targeted(target: 15, best: 15), base: 0.67))
-        #expect(DegreeProgressMath.ringLines(base: 0.67, cases: one, targetTerm: "202810")
-                == ["≈ 92% by spring 2028"])
-        #expect(DegreeProgressMath.ringLines(base: 0.67, cases: one, targetTerm: nil)
-                == ["≈ 92% with plan"])
-        let nothing = try #require(DegreeRingCases.make(coverage: targeted(target: 0, best: 0), base: 0.67))
-        #expect(DegreeProgressMath.ringLines(base: 0.67, cases: nothing, targetTerm: "202810").isEmpty)
-    }
-
-    @Test("the ring fades the best case and the legend shows it only when one is drawn")
-    func bestSource() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<3 { url.deleteLastPathComponent() }
-        let source = try String(
-            contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeProgressView.swift"),
-            encoding: .utf8)
-        #expect(source.contains("Color.smoothCobalt.opacity(0.35)"))
-        #expect(source.contains("\"if approved\""))
-        #expect(source.contains("if showsApproved {"))
-        #expect(source.contains("showsApproved: figures.bestExtra > 0"))
-        let lowered = source.lowercased()
-        #expect(!lowered.contains("recommend"))
-        #expect(!lowered.contains("graduate"))
-    }
-
     @Test("every drawing goes through the one helper")
     func wiring() throws {
         var url = URL(fileURLWithPath: #filePath)
@@ -323,9 +291,15 @@ struct DegreePlanCoverageTests {
             encoding: .utf8)
         #expect(state.contains("func degreeProjection(degreeID:"))
         #expect(state.contains("DegreePlanCoverage.applicable("))
-        let table = try String(
-            contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeSemesterTable.swift"),
+        // A course code never wraps inside its chip: the semester sheet's rows.
+        let sheet = try String(
+            contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeSemesterSheet.swift"),
             encoding: .utf8)
-        #expect(table.contains(".fixedSize(horizontal: true, vertical: false)"))
+        #expect(sheet.contains(".fixedSize(horizontal: true, vertical: false)"))
+        // The bars on "What's Left" draw the plan's share through the one helper.
+        let progress = try String(
+            contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeProgressView.swift"),
+            encoding: .utf8)
+        #expect(progress.contains("degreeRingCases(degreeID: degreeID, audit: audit, base: base)?.granted"))
     }
 }
