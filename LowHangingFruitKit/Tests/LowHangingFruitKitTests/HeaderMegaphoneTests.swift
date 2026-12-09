@@ -56,4 +56,21 @@ struct HeaderMegaphoneTests {
         // And nothing hides it any more.
         #expect(!source.contains("if state.showsAnnouncementsButton"))
     }
+
+    @Test("the lone megaphone is 48pt, the height the title block reserves, with a 20pt glyph")
+    func size() throws {
+        // Marco, 2026-12-08: "make the announcements button larger". It was
+        // 42pt while it shared the header with two other buttons.
+        #expect(ContentView.headerButtonSize == 48)
+        #expect(ContentView.headerGlyphSize == 20)
+        let source = try GradeWatcherRemovalTests.uiSource("ContentView.swift")
+        guard !source.isEmpty else { return }
+        let headerStart = try #require(source.range(of: "private var header: some View"))
+        let headerEnd = try #require(source.range(of: "private func headerTitle", range: headerStart.upperBound..<source.endIndex))
+        let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
+        // The title block and the button's slot are the same 48pt.
+        #expect(header.contains(".frame(height: 48, alignment: .center)"))
+        #expect(header.contains("announcementFindsButton\n                .frame(height: 48)"))
+        #expect(source.contains(".font(.system(size: Self.headerGlyphSize, weight: .semibold))"))
+    }
 }
