@@ -85,6 +85,7 @@ fi
 
 IFS=$'\t' read -r udid device state link name <<<"$picked"
 echo "Phone: $name (connection: $state, link: $link)"
+echo "Building: $(git rev-parse --abbrev-ref HEAD) at $(git log -1 --format='%h %s')"
 
 # The tunnel state of the chosen phone, asked again. devicectl remembers a phone
 # it has paired with, so a phone that is unplugged or asleep is still listed
@@ -159,6 +160,47 @@ while [ "$(phone_state)" != "connected" ] && [ "$waited" -lt 120 ]; do
   sleep 5
   waited=$((waited + 5))
 done
+
+# Never put an older build over a newer one (Marco's rule, 2026-10-30, after a
+# 3.0.0 (11) debug build from a stale folder replaced his 3.4.0 (17)). The
+# installed version is read off the phone; if it is newer than what was just
+# built, stop. FORCE=1 overrides it on purpose. A phone that cannot be asked
+# (locked, or an older devicectl) is reported and the install goes ahead, since
+# the newest-build check is a guard against stale folders, not a lock.
+built_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Info.plist")
+built_build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app/Info.plist")
+apps_json="build/phone-apps.json"
+installed=""
+if xcrun devicectl device info apps --device "$device" --bundle-id com.lhf.lowhangingfruit \
+     --json-output "$apps_json" >/dev/null 2>&1; then
+  installed=$(/usr/bin/python3 - "$apps_json" <<'PY'
+import json, sys
+apps = json.load(open(sys.argv[1])).get("result", {}).get("apps", [])
+for a in apps:
+    if a.get("bundleIdentifier") == "com.lhf.lowhangingfruit":
+        print(a.get("version") or "", a.get("bundleVersion") or "", sep="\t")
+        break
+PY
+)
+fi
+if [ -n "$installed" ]; then
+  IFS=$'\t' read -r on_version on_build <<<"$installed"
+  echo "On the phone: $on_version ($on_build). Built: $built_version ($built_build)."
+  older=$(/usr/bin/python3 - "$on_version" "$on_build" "$built_version" "$built_build" <<'PY'
+import sys
+def key(version, build):
+    parts = [int(p) if p.isdigit() else 0 for p in version.split(".")]
+    return parts + [0] * (4 - len(parts)) + [int(build) if build.isdigit() else 0]
+print("yes" if key(sys.argv[3], sys.argv[4]) < key(sys.argv[1], sys.argv[2]) else "no")
+PY
+)
+  if [ "$older" = "yes" ] && [ "${FORCE:-0}" != "1" ]; then
+    echo "Stopped: this build is older than the one on the phone. Build the newer line, or run with FORCE=1 to replace it anyway." >&2
+    exit 1
+  fi
+else
+  echo "Built: $built_version ($built_build). Could not read the version on the phone; installing anyway."
+fi
 
 # The install's output has a log of its own. It used to be appended to the build
 # log and the failure message grepped that whole file for "error", which printed
