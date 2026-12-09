@@ -616,11 +616,12 @@ struct ContentView: View {
     /// grid is stateless.
     ///
     /// Since 2026-12-08 the change between pages is animated (Marco: "a nice
-    /// jump kind of sensation that's smooth"). The first try slid the pages
-    /// sideways; the same night, at "not that clean", it became a fade
-    /// through: the page you leave fades where it stands and the page you open
-    /// rises into place a beat later (`TabTransitionStyle`, `SmoothTabMotion`;
-    /// a DEBUG build can try the others). The layering is unchanged:
+    /// jump kind of sensation that's smooth"): the page you open slides in
+    /// from its side of the bar and the one you leave eases out the same way
+    /// (`TabTransitionStyle.slide`, `SmoothTabMotion`). Marco later found it
+    /// "not that bad"; it keeps that look exactly, with the ask page now
+    /// built before the change (`prepareForTab`), and a DEBUG build can try
+    /// four other styles. The layering is unchanged:
     /// `TabPageMotion` only poses home and ask in place, and `TabPageSlot` mounts the more grid
     /// and the first ask page with a transition, so home is never rebuilt and
     /// a chat in progress is never torn down. Each animation is scoped to the

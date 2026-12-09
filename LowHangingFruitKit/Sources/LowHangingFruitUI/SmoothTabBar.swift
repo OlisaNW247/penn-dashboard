@@ -148,15 +148,27 @@ struct SmoothTabGlyph: Shape {
 ///    (`SmoothTabBar.willSelect`), which costs a few milliseconds of
 ///    latency at the tap instead of a stutter in the middle of the motion.
 ///
-/// `fadeThrough` answers 1 to 4 and is the only style a Release build has.
-/// The others stay in DEBUG builds so the owner can compare them on the
-/// phone without a rebuild (`TabTransitionLab`).
+/// Having used the build, Marco then said the change "isn't actually that
+/// bad, and this was always going to be like this. It's hard to have one
+/// way." So the slide stays the style a Release build has, looking exactly as
+/// it did, with only 5 fixed (it changes nothing you see but the stutter).
+/// 3 was left alone on purpose: drawing the page you open on top only
+/// changes the switches to home, and home paints no paper of its own, so on
+/// top it veils nothing and the two pages would overlap more than they do
+/// now. `fadeThrough` answers 1 to 4 and is the candidate if the slide ever
+/// needs replacing; it and the others stay in DEBUG builds so the owner can
+/// compare them on the phone without a rebuild (`TabTransitionLab`).
 enum TabTransitionStyle: String, CaseIterable, Sendable {
+    /// The slide of 2026-12-08, number for number: the page you open comes in
+    /// 28pt from its side of the bar, drawn slightly small, on a soft spring;
+    /// the page you leave eases out the same way in 0.2s. What a Release
+    /// build has (`recommended`).
+    case slide
     /// The page you leave fades out in a tenth of a second without moving;
     /// the page you open starts a beat later and rises 10pt into place as it
     /// fades in, with no overshoot. The two are hardly ever on screen
-    /// together, nothing slides across anything, and every direction looks
-    /// the same. Material Design calls this "fade through" and keeps it for
+    /// together, nothing slides across anything, and since they barely
+    /// overlap, which one is on top hardly matters. Material Design calls this "fade through" and keeps it for
     /// exactly this case: siblings in a bottom bar that do not relate to each
     /// other spatially. The bar's pill still slides, so the direction of the
     /// change is still shown, by the one thing that is the same on every page.
@@ -166,13 +178,13 @@ enum TabTransitionStyle: String, CaseIterable, Sendable {
     case shortSlide
     /// Both pages fade at once over 0.2s, nothing moves (Reduce Motion's look).
     case crossFade
-    /// The first try of 2026-12-08, number for number, for comparison.
-    case slide
     /// No animation: the page swaps in one frame, as a system tab bar does.
     case instant
 
     /// What a Release build uses, and a DEBUG build until told otherwise.
-    static let recommended: TabTransitionStyle = .fadeThrough
+    /// The slide, at the owner's word (see above); first in `allCases`, so
+    /// the DEBUG switcher starts from it.
+    static let recommended: TabTransitionStyle = .slide
 
     /// Lowercase, as the app speaks; shown by the DEBUG switcher.
     var name: String {
@@ -180,7 +192,7 @@ enum TabTransitionStyle: String, CaseIterable, Sendable {
         case .fadeThrough: "fade through"
         case .shortSlide: "short slide"
         case .crossFade: "cross-fade"
-        case .slide: "slide (first try)"
+        case .slide: "slide"
         case .instant: "instant"
         }
     }
@@ -228,7 +240,7 @@ enum TabTransitionStyle: String, CaseIterable, Sendable {
 /// its name shows above the bar for a moment. The choice is remembered
 /// across launches (`UserDefaults.lhf`), so a style can be lived with for a
 /// day; a launch argument wins over it for that launch. Release builds have
-/// none of this: their style is `TabTransitionStyle.recommended`.
+/// none of this: their style is `TabTransitionStyle.recommended`, the slide.
 @MainActor
 final class TabTransitionLab: ObservableObject {
     static let shared = TabTransitionLab()
@@ -275,7 +287,7 @@ final class TabTransitionLab: ObservableObject {
 ///
 /// Every number lives here so the feel can be tuned in one place.
 enum SmoothTabMotion {
-    // MARK: Fade through (the recommendation)
+    // MARK: Fade through (a DEBUG alternative, and the candidate)
 
     /// How far below its place a page waits, and rises from.
     static let rise: CGFloat = 10
@@ -301,7 +313,7 @@ enum SmoothTabMotion {
     /// the two pages to sit side by side.
     static let shortSlide: CGFloat = 12
 
-    // MARK: The first try (`slide`), kept for comparison
+    // MARK: The slide (what a Release build has)
 
     /// How far a page sat to its side while it was not the one showing.
     static let slide: CGFloat = 28
@@ -480,9 +492,9 @@ private func currentTabTransitionStyle() -> TabTransitionStyle {
 /// page picks them up: not the list, not the banners, not the ask page's
 /// rebuild of an empty chat, which happens in the same moment.
 ///
-/// The page showing is drawn above the others (`zIndex`), so in every
-/// direction the page you open is the one on top. In a fixed stacking order
-/// the change looked different going left and going right.
+/// The pages keep their fixed stacking order (home, ask, more). Raising the
+/// page you open was tried and left out: home has no paper of its own, so
+/// raised it hides nothing (`TabTransitionStyle`, item 3).
 struct TabPageMotion: ViewModifier {
     let page: SmoothTab
     let selected: SmoothTab
@@ -503,7 +515,6 @@ struct TabPageMotion: ViewModifier {
             .animation(SmoothTabMotion.motion(arriving: shown, style: style, reduceMotion: reduceMotion)) { view in
                 view.scaleEffect(pose.scale).offset(x: pose.x, y: pose.y)
             }
-            .zIndex(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
     }
@@ -564,7 +575,6 @@ struct TabPageSlot<Value, Content: View>: View {
             transaction.animation = SmoothTabMotion.transition(arriving: value != nil, style: style,
                                                                reduceMotion: reduceMotion)
         }
-        .zIndex(page == selected ? 1 : 0)
     }
 }
 

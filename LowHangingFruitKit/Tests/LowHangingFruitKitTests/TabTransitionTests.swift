@@ -5,9 +5,10 @@ import Testing
 
 /// The second pass at the page change (2026-12-08). Marco, on the phone: "the
 /// switch from one tab to the other is not that clean ... it's because of how
-/// different each page is". The recommendation, a fade through, is the only
-/// style a Release build has; the others stay in DEBUG builds so he can
-/// compare them on the phone (`TabTransitionLab`). Animation curves cannot be
+/// different each page is", then, having used it: "isn't actually that bad
+/// ... It's hard to have one way." So the slide stays the only style a
+/// Release build has, and the others (a fade through first among them) stay
+/// in DEBUG builds so he can compare them on the phone (`TabTransitionLab`). Animation curves cannot be
 /// sampled from the package runner, so the rules are tested as values and the
 /// wiring is pinned by what the source says, as `TabBarTests` does.
 @Suite("Tab transition styles")
@@ -29,14 +30,16 @@ struct TabTransitionTests {
 
     // MARK: The styles
 
-    @Test("five styles, and fade through is the one a Release build ships")
+    @Test("five styles, and the slide, first in the cycle, is the one a Release build ships")
     func styles() {
-        #expect(TabTransitionStyle.allCases == [.fadeThrough, .shortSlide, .crossFade, .slide, .instant])
-        #expect(TabTransitionStyle.recommended == .fadeThrough)
+        #expect(TabTransitionStyle.allCases == [.slide, .fadeThrough, .shortSlide, .crossFade, .instant])
+        #expect(TabTransitionStyle.recommended == .slide)
+        #expect(TabTransitionStyle.allCases.first == TabTransitionStyle.recommended)
         let names = TabTransitionStyle.allCases.map(\.name)
         #expect(Set(names).count == names.count)
         #expect(names.allSatisfy { $0 == $0.lowercased() })
         #expect(TabTransitionStyle.fadeThrough.name == "fade through")
+        #expect(TabTransitionStyle.slide.name == "slide")
     }
 
     @Test("the switcher visits every style once and comes back round")
@@ -49,7 +52,7 @@ struct TabTransitionTests {
         }
         #expect(seen == TabTransitionStyle.allCases)
         #expect(style == .recommended)
-        #expect(TabTransitionStyle.instant.next == .fadeThrough)
+        #expect(TabTransitionStyle.instant.next == .slide)
     }
 
     @Test("a style is found by its raw value or its name, whatever the case, spaces or dashes")
@@ -75,16 +78,16 @@ struct TabTransitionTests {
         let flag = TabTransitionStyle.launchArgument
         #expect(flag == "-LHFTabTransition")
         #expect(TabTransitionStyle.resolve(arguments: ["app", flag, "shortSlide"], stored: "instant") == .shortSlide)
-        #expect(TabTransitionStyle.resolve(arguments: ["app", flag, "slide"], stored: nil) == .slide)
+        #expect(TabTransitionStyle.resolve(arguments: ["app", flag, "fadeThrough"], stored: nil) == .fadeThrough)
         // A value that names nothing, or no value at all, is ignored.
         #expect(TabTransitionStyle.resolve(arguments: ["app", flag, "nonsense"], stored: "instant") == .instant)
         #expect(TabTransitionStyle.resolve(arguments: ["app", flag], stored: "crossFade") == .crossFade)
-        #expect(TabTransitionStyle.resolve(arguments: ["app", "-LHFShowAssistant"], stored: "slide") == .slide)
-        #expect(TabTransitionStyle.resolve(arguments: ["app"], stored: nil) == .fadeThrough)
-        #expect(TabTransitionStyle.resolve(arguments: ["app"], stored: "garbage") == .fadeThrough)
+        #expect(TabTransitionStyle.resolve(arguments: ["app", "-LHFShowAssistant"], stored: "crossFade") == .crossFade)
+        #expect(TabTransitionStyle.resolve(arguments: ["app"], stored: nil) == .slide)
+        #expect(TabTransitionStyle.resolve(arguments: ["app"], stored: "garbage") == .slide)
     }
 
-    // MARK: Fade through, the recommendation
+    // MARK: Fade through, the DEBUG alternative
 
     @Test("fade through: a hidden page waits just below its place, never to the side, at full size")
     func fadeThroughPoses() {
@@ -225,13 +228,22 @@ struct TabTransitionTests {
                              + "                                of: page, style: style, reduceMotion: reduceMotion))"))
     }
 
-    @Test("the page you open is drawn on top, so the change looks the same in both directions")
+    /// Raising the page you open was tried and left out (Marco, 2026-12-08:
+    /// the slide "isn't actually that bad"): it only changes the switches to
+    /// home, and home paints no paper, so on top it veils nothing and the
+    /// pages overlap more. The stacking order stays home, ask, more.
+    @Test("the pages keep their fixed stacking order: nothing raises the page you open")
     func layering() throws {
         let bar = try uiSource("SmoothTabBar.swift")
-        let motion = try #require(bar.range(of: "struct TabPageMotion: ViewModifier"))
-        #expect(String(bar[motion.lowerBound...].prefix(2200)).contains(".zIndex(shown ? 1 : 0)"))
-        let slot = try #require(bar.range(of: "struct TabPageSlot<Value, Content: View>: View"))
-        #expect(String(bar[slot.lowerBound...].prefix(2600)).contains(".zIndex(page == selected ? 1 : 0)"))
+        #expect(!bar.contains(".zIndex("))
+        let source = try uiSource("ContentView.swift")
+        let pages = try #require(source.range(of: "private var tabPages: some View"))
+        let body = String(source[pages.lowerBound...].prefix(900))
+        #expect(!body.contains(".zIndex("))
+        let home = try #require(body.range(of: "dashboardPage"))
+        let ask = try #require(body.range(of: "TabPageSlot(.ask"))
+        let more = try #require(body.range(of: "TabPageSlot(.more"))
+        #expect(home.lowerBound < ask.lowerBound && ask.lowerBound < more.lowerBound)
     }
 
     @Test("the ask page is built in the tap, before the tab changes, and never built twice for one tap")
@@ -285,7 +297,7 @@ struct TabTransitionTests {
         return kept.joined(separator: "\n")
     }
 
-    @Test("DEBUG builds can switch styles by a launch argument or a hold on the bar; Release has only the recommendation")
+    @Test("DEBUG builds can switch styles by a launch argument or a hold on the bar; Release has only the slide")
     func debugSwitcherIsDebugOnly() throws {
         let bar = try uiSource("SmoothTabBar.swift")
         #expect(bar.contains("final class TabTransitionLab: ObservableObject"))

@@ -198,10 +198,10 @@ struct TabBarTests {
 
     // MARK: The page change (2026-12-08: "a nice jump kind of sensation that's smooth")
     //
-    // The first try slid the pages sideways. The same night (Marco: "not that
-    // clean") it became one of five styles, `slide`, kept in DEBUG builds for
-    // comparison; a Release build fades through (`TabTransitionTests`). These
-    // pin that `slide` is still the first try, number for number.
+    // The slide is one of five styles since the same night (Marco: "not that
+    // clean", then, having used it, "not that bad"). It is still what a
+    // Release build has; the other four are DEBUG-only (`TabTransitionTests`).
+    // These pin that `slide` is still the first try, number for number.
 
     @Test("a hidden page waits on its own side of the bar; the selected one sits still")
     func hiddenOffsets() {
