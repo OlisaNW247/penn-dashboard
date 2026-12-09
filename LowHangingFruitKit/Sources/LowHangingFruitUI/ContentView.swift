@@ -91,6 +91,10 @@ struct ContentView: View {
     @State private var askIsFresh = true
     /// Bumped to rebuild an empty chat on a fresh snapshot of the student's data.
     @State private var askGeneration = 0
+    /// The tab the student was on when the ask page was first built, so that
+    /// first visit slides in from the right side (2026-12-08, `TabPageSlot`).
+    /// Later visits move the page that is already there and need no record.
+    @State private var askArrivesFrom: SmoothTab = .home
     /// While the iOS keyboard is up the bar is removed, so the ask composer
     /// sits directly on the keyboard.
     @State private var keyboardVisible = false
@@ -161,8 +165,12 @@ struct ContentView: View {
                 keyboardVisible = false
             }
             #endif
-            .onChange(of: tab) { _, newTab in
+            .onChange(of: tab) { oldTab, newTab in
                 guard newTab == .ask else { return }
+                // The first visit mounts the page; it arrives from the side of
+                // the tab it left. Written only then, so an ordinary tab
+                // switch costs no second redraw of this view.
+                if askSnapshot == nil { askArrivesFrom = oldTab }
                 // First visit, or an empty chat: open on a fresh snapshot of
                 // the student's data. A chat in progress is left alone.
                 if askSnapshot == nil || askIsFresh { rebuildAskPage() }
@@ -586,22 +594,27 @@ struct ContentView: View {
     /// view, and a `TabView` would tear down or never start what sits in its
     /// unselected tabs. So home stays alive (opacity 0, no hits, hidden from
     /// VoiceOver), ask is created on first visit and then kept, and the more
-    /// grid is stateless. No animation between pages, only the bar's pill.
+    /// grid is stateless.
+    ///
+    /// Since 2026-12-08 the change between pages is animated (Marco: "a nice
+    /// jump kind of sensation that's smooth"): the page you open slides in
+    /// from its side of the bar and the one you leave eases out the other way
+    /// (`SmoothTabMotion`). The layering is unchanged: `TabPageMotion` only
+    /// poses home and ask in place, and `TabPageSlot` mounts the more grid
+    /// and the first ask page with a transition, so home is never rebuilt and
+    /// a chat in progress is never torn down. Each animation is scoped to the
+    /// page's own opacity, scale and offset; nothing inside a page animates
+    /// because the tab changed.
     private var tabPages: some View {
         ZStack {
             dashboardPage
-                .opacity(tab == .home ? 1 : 0)
-                .allowsHitTesting(tab == .home)
-                .accessibilityHidden(tab != .home)
-            if let snapshot = askSnapshot {
+                .modifier(TabPageMotion(page: .home, selected: tab))
+            TabPageSlot(.ask, selected: tab, arrivingFrom: askArrivesFrom, value: askSnapshot) { snapshot in
                 AskTabPage(snapshot: snapshot, generation: askGeneration,
                            onFreshChange: { askIsFresh = $0 })
                     .equatable()
-                    .opacity(tab == .ask ? 1 : 0)
-                    .allowsHitTesting(tab == .ask)
-                    .accessibilityHidden(tab != .ask)
             }
-            if tab == .more {
+            TabPageSlot(.more, selected: tab, isMounted: tab == .more) {
                 MoreGridView(
                     tiles: MoreGridView.tiles(degreeAvailable: state.degreeFeatureAvailable,
                                               ambassadorSignedIn: ambassador.isSignedIn),
@@ -1011,7 +1024,7 @@ struct ContentView: View {
             // with nothing to list: a control that appears and disappears
             // with the sync leaves the header a different shape on every
             // launch, and the sheet says "no announcements" by itself. The
-            // title block is 48pt tall; the 42pt button is centred on it.
+            // title block is 48pt tall, and so is the button since 2026-12-08.
             announcementFindsButton
                 .frame(height: 48)
         }
@@ -1074,19 +1087,29 @@ struct ContentView: View {
     /// it one, and 0.32 of the side matches the other controls. The owner
     /// replaced the circles with these on 2026-11-06.
     ///
-    /// **42pt, not 48 (2026-11-10).** With the broom the row holds three
-    /// buttons beside "Smooth Wednesday". The title already steps down through
-    /// `dashboardTitlePointSizes` to fit, and the owner's rule is that the
-    /// buttons give way before the title does, so all three shrink together
-    /// (a lone smaller button would read as a mistake). The wrong fix is
-    /// shrinking only the title: it is the screen's identity.
-    static let headerButtonSize: CGFloat = 42
+    /// **48pt again since 2026-12-08** (Marco: "make the announcements button
+    /// larger"). 48 is the height the title block reserves (`header`'s
+    /// `.frame(height: 48)`), so the lone button now spans the title row top
+    /// to bottom instead of floating 3pt inside it, and it is the size these
+    /// squircles had before the Sweeper's broom made three of them. The glyph
+    /// grows with it, 17pt to 20pt. The title gives up only 6pt of room for
+    /// it and keeps about 285pt on a 375pt phone, so "Smooth Wednesday" keeps
+    /// its 29pt ceiling (it was the three-button row's 218pt that pushed it
+    /// down to 24). Larger than 48 would stand taller than the title it sits
+    /// beside and start to read as the screen's main control.
+    ///
+    /// From 2026-11-10 to 2026-12-08 it was 42pt: with the broom the row held
+    /// three buttons beside "Smooth Wednesday", and the owner's rule was that
+    /// the buttons give way before the title does.
+    static let headerButtonSize: CGFloat = 48
+    /// The glyph in it: about 0.4 of the side, as 17pt was of 42.
+    static let headerGlyphSize: CGFloat = 20
     private static let headerShape = RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)
 
     private func headerButton(icon: String, color: Color) -> some View {
         headerButton(color: color) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: Self.headerGlyphSize, weight: .semibold))
         }
     }
 
@@ -1100,8 +1123,8 @@ struct ContentView: View {
             .frame(width: Self.headerButtonSize, height: Self.headerButtonSize)
             .background(Self.headerShape.fill(color.opacity(fillOpacity)))
             .overlay { Self.headerShape.stroke(color.opacity(0.48), lineWidth: 1.25) }
-            // Drawn 42pt so three fit beside the title, but touched at 44pt,
-            // the platform's minimum, the same trick the control row uses.
+            // Touched 1pt beyond the drawing all round. When the button was
+            // 42pt that made the 44pt minimum; at 48 it is a margin for a thumb.
             .contentShape(Self.headerShape.inset(by: -1))
     }
 

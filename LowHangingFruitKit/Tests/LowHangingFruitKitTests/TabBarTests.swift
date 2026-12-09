@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import LowHangingFruitUI
 
@@ -15,14 +16,69 @@ struct TabBarTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    @Test("the bar has home, ask and more, in that order")
+    @Test("the bar has home, ask and more, in that order; VoiceOver calls ask the wizard")
     func tabs() {
         #expect(SmoothTab.allCases == [.home, .ask, .more])
-        #expect(SmoothTab.allCases.map(\.label) == ["home", "ask", "more"])
-        #expect(SmoothTab.home.symbol(selected: false) == "house")
-        #expect(SmoothTab.home.symbol(selected: true) == "house.fill")
-        #expect(SmoothTab.ask.symbol(selected: false) == SmoothTab.ask.symbol(selected: true))
-        #expect(SmoothTab.more.symbol(selected: true) == "circle.grid.2x2.fill")
+        #expect(SmoothTab.allCases.map(\.order) == [0, 1, 2])
+        // The AI page is being renamed "wizard" (2026-12-08).
+        #expect(SmoothTab.allCases.map(\.label) == ["home", "wizard", "more"])
+    }
+
+    // MARK: The glyphs (2026-12-08: "make the home more simple, same one as ChatGPT")
+
+    private func glyph(_ tab: SmoothTab, in rect: CGRect = CGRect(x: 0, y: 0, width: 24, height: 24)) -> Path {
+        SmoothTabGlyph(tab: tab).path(in: rect)
+    }
+
+    @Test("the three glyphs are one optical size: 15 to 18 units across and tall, with room for the stroke")
+    func glyphsShareOneSize() {
+        for tab in SmoothTab.allCases {
+            let box = glyph(tab).boundingRect
+            #expect(!glyph(tab).isEmpty, "\(tab) draws nothing")
+            #expect((15...18).contains(box.width), "\(tab) is \(box.width) wide")
+            #expect((15...18).contains(box.height), "\(tab) is \(box.height) tall")
+            // A 1.75pt stroke reaches 0.875 outside the outline; keep it inside the box.
+            #expect(box.minX >= 1 && box.minY >= 1 && box.maxX <= 23 && box.maxY <= 23, "\(tab) would clip: \(box)")
+        }
+    }
+
+    @Test("the house is one outline with an open door; the grid is four circles with gaps; the sparkle is solid at its heart")
+    func glyphShapes() {
+        let house = glyph(.home)
+        #expect(house.contains(CGPoint(x: 6, y: 17)))          // a wall
+        #expect(!house.contains(CGPoint(x: 12, y: 19.5)))      // the door stays open when filled
+        #expect(house.contains(CGPoint(x: 12, y: 8)))          // under the roof
+        let circles = glyph(.more)
+        for x in [7.15, 16.85] as [CGFloat] {
+            for y in [7.15, 16.85] as [CGFloat] {
+                #expect(circles.contains(CGPoint(x: x, y: y)))
+            }
+        }
+        #expect(!circles.contains(CGPoint(x: 12, y: 12)))      // the gap between them
+        let sparkles = glyph(.ask)
+        #expect(sparkles.contains(CGPoint(x: 10.5, y: 13.25))) // the big star
+        #expect(sparkles.contains(CGPoint(x: 18, y: 6)))       // the small one
+        #expect(!sparkles.contains(CGPoint(x: 15, y: 9)))      // apart from each other
+    }
+
+    @Test("a glyph scales with its rect and stays centred in a wide one")
+    func glyphScales() {
+        let small = glyph(.home).boundingRect
+        let large = glyph(.home, in: CGRect(x: 0, y: 0, width: 48, height: 48)).boundingRect
+        #expect(abs(large.width - small.width * 2) < 0.01)
+        let wide = glyph(.home, in: CGRect(x: 0, y: 0, width: 100, height: 24)).boundingRect
+        #expect(abs(wide.midX - 50) < 0.5)
+    }
+
+    @Test("the bar draws its own glyphs, outline always, filled when selected, one stroke weight")
+    func barUsesGlyphs() throws {
+        let bar = try uiSource("SmoothTabBar.swift")
+        #expect(!bar.contains("Image(systemName:"))
+        #expect(bar.contains("SmoothTabGlyph(tab: tab)"))
+        #expect(bar.contains("shape.fill(ink).opacity(isSelected ? 1 : 0)"))
+        #expect(bar.contains("StrokeStyle(lineWidth: Self.glyphStroke, lineCap: .round, lineJoin: .round)"))
+        #expect(SmoothTabBar.glyphStroke == 1.75)
+        #expect(SmoothTabBar.glyphSize == 24)
     }
 
     @Test("the tiles are sweeper, degree, profile, ambassador, in that order")
@@ -52,11 +108,18 @@ struct TabBarTests {
         let source = try uiSource("ContentView.swift")
         let pages = try #require(source.range(of: "private var tabPages: some View"))
         let tail = String(source[pages.lowerBound...].prefix(1800))
-        // Home is always alive, hidden rather than removed.
-        #expect(tail.contains(".opacity(tab == .home ? 1 : 0)"))
-        #expect(tail.contains(".allowsHitTesting(tab == .home)"))
-        #expect(tail.contains(".accessibilityHidden(tab != .home)"))
-        #expect(tail.contains("if let snapshot = askSnapshot {"))
+        // Home is always alive, posed in place rather than removed; ask is
+        // mounted once its snapshot exists; the more grid only while open.
+        #expect(tail.contains("dashboardPage\n                .modifier(TabPageMotion(page: .home, selected: tab))"))
+        #expect(tail.contains("TabPageSlot(.ask, selected: tab, arrivingFrom: askArrivesFrom, value: askSnapshot) { snapshot in"))
+        #expect(tail.contains("TabPageSlot(.more, selected: tab, isMounted: tab == .more) {"))
+        #expect(!tail.contains("withAnimation"))
+        // A hidden page takes no touches and is hidden from VoiceOver.
+        let bar = try uiSource("SmoothTabBar.swift")
+        let motion = try #require(bar.range(of: "struct TabPageMotion: ViewModifier"))
+        let motionBody = String(bar[motion.lowerBound...].prefix(1200))
+        #expect(motionBody.contains(".allowsHitTesting(shown)"))
+        #expect(motionBody.contains(".accessibilityHidden(!shown)"))
         #expect(!source.contains("TabView("))
         #expect(source.contains("SmoothTabBar(selection: $tab)"))
         #expect(source.contains(".safeAreaInset(edge: .bottom, spacing: 0)"))
@@ -98,11 +161,84 @@ struct TabBarTests {
         #expect(body.contains("case .ambassador: path = [.ambassador]"))
     }
 
-    @Test("the pages swap instantly: only the bar's pill is animated")
-    func noPageAnimation() throws {
+    // MARK: The page change (2026-12-08: "a nice jump kind of sensation that's smooth")
+
+    @Test("a hidden page waits on its own side of the bar; the selected one sits still")
+    func hiddenOffsets() {
+        let d = SmoothTabMotion.slide
+        #expect(d == 28)
+        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .home) == 0)
+        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .ask) == -d)
+        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .more) == -d)
+        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .home) == d)
+        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .more) == -d)
+        #expect(SmoothTabMotion.hiddenOffset(of: .more, toward: .ask) == d)
+        // Going home to ask: home leaves to the left, ask arrives from the right.
+        #expect(SmoothTabMotion.hiddenOffset(of: .home, toward: .ask) < 0)
+        #expect(SmoothTabMotion.hiddenOffset(of: .ask, toward: .home) > 0)
+    }
+
+    @Test("a page mounted on demand enters from the tab it left, or from its own end of the bar")
+    func entryOffsets() {
+        let d = SmoothTabMotion.slide
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .home) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .more) == -d)
+        // The more grid is the rightmost tab: always from the right.
+        #expect(SmoothTabMotion.entryOffset(of: .more, from: nil) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .more, from: .ask) == d)
+        #expect(SmoothTabMotion.entryOffset(of: .home, from: nil) == -d)
+        #expect(SmoothTabMotion.entryOffset(of: .ask, from: .ask) == d)
+    }
+
+    @Test("the hidden pose is small and to the side, except under Reduce Motion, where it only fades")
+    func poses() {
+        let hidden = TabPagePose.hidden(offset: 28, reduceMotion: false)
+        #expect(hidden.opacity == 0 && hidden.scale == SmoothTabMotion.hiddenScale && hidden.offset == 28)
+        #expect(SmoothTabMotion.hiddenScale == 0.985)
+        let reduced = TabPagePose.hidden(offset: 28, reduceMotion: true)
+        #expect(reduced.opacity == 0 && reduced.scale == 1 && reduced.offset == 0)
+        #expect(TabPagePose.shown.opacity == 1 && TabPagePose.shown.scale == 1 && TabPagePose.shown.offset == 0)
+    }
+
+    @Test("the arrival springs, the departure eases out faster, Reduce Motion is one short fade")
+    func animations() {
+        #expect(SmoothTabMotion.animation(arriving: true, reduceMotion: false) == SmoothTabMotion.arrival)
+        #expect(SmoothTabMotion.animation(arriving: false, reduceMotion: false) == SmoothTabMotion.departure)
+        #expect(SmoothTabMotion.animation(arriving: true, reduceMotion: true) == SmoothTabMotion.reducedFade)
+        #expect(SmoothTabMotion.animation(arriving: false, reduceMotion: true) == SmoothTabMotion.reducedFade)
+        #expect(SmoothTabMotion.arrival == .spring(response: 0.34, dampingFraction: 0.86))
+        #expect(SmoothTabMotion.departure == .easeOut(duration: 0.2))
+        #expect(SmoothTabMotion.reducedFade == .easeInOut(duration: 0.2))
+    }
+
+    @Test("only the pages' own pose animates: no transaction on the tab change, the pill rides the arrival")
+    func scopedPageAnimation() throws {
         let bar = try uiSource("SmoothTabBar.swift")
+        // The tab change is never wrapped in an animation block, which would
+        // animate everything under ContentView that changes with it.
         #expect(!bar.contains("withAnimation"))
-        #expect(bar.contains(".animation(.spring(response: 0.35, dampingFraction: 0.86), value: selection)"))
+        // The page's pose is animated in a scoped body, so nothing inside the
+        // page (the list, the banners, the ask page's rebuild) picks it up.
+        #expect(bar.contains(".animation(SmoothTabMotion.animation(arriving: shown, reduceMotion: reduceMotion)) { view in"))
+        // A page mounted on demand animates only the update that mounts it.
+        #expect(bar.contains(".transaction(value: value != nil) { transaction in"))
+        #expect(bar.contains("ZStack {\n            if let value {"))
+        // The pill and the haptic land with the page.
+        #expect(bar.contains(".animation(SmoothTabMotion.animation(arriving: true, reduceMotion: reduceMotion), value: selection)"))
+        #expect(bar.contains(".sensoryFeedback(.selection, trigger: selection)"))
+        // The ask page's first visit records where it came from, and nothing else does.
+        let source = try uiSource("ContentView.swift")
+        #expect(source.contains("if askSnapshot == nil { askArrivesFrom = oldTab }"))
+        #expect(source.components(separatedBy: "askArrivesFrom = ").count == 2)
+    }
+
+    @Test("the bar's pill and the switch's highlight are one token")
+    func pillMatchesSwitch() throws {
+        let bar = try uiSource("SmoothTabBar.swift")
+        let controls = try uiSource("DashboardControls.swift")
+        #expect(bar.contains(".fill(SmoothSegmentStyle.selectedFill)"))
+        #expect(controls.contains(".fill(SmoothSegmentStyle.selectedFill)"))
+        #expect(!bar.contains("smoothRule"))
     }
 
     @Test("tiles are drawn like the header squircles: 18% fill, 48% stroke, ink glyph")

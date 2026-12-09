@@ -16,6 +16,35 @@ struct DashViewPicker: View {
     }
 }
 
+/// How the capsule switch looks, in one place (2026-12-08), so the style can
+/// be swapped without touching the switch or the bar.
+///
+/// Marco, on the old cream track and beige highlight: "maybe the other ones
+/// that are not selected could be whited out instead of lightly colored, and
+/// then the one that's selected could have a more minimal color." So the
+/// options you are not on sit on the page's own paper, with only a hairline
+/// to say they are one control, and the one you are on is a quiet wash of the
+/// ink: warm grey on the white paper, a lifted navy after sunset. Both are
+/// the ink at a low alpha rather than a fixed colour, so the switch reads the
+/// same on the dashboard, on the megaphone sheet and on the draft review
+/// sheet, whatever their grounds. The bottom bar's pill wears
+/// `selectedFill`, so the two controls change together.
+///
+/// Until 2026-12-08: track `smoothSurface` at 0.58 (cream), stroke and
+/// highlight `smoothRule` at 0.72 (tan).
+enum SmoothSegmentStyle {
+    /// Under the options you are not on.
+    static let track: Color = .smoothPaper
+    /// The capsule's edge: there only so the row still reads as one control
+    /// on white. `.clear` takes it away.
+    static let trackStroke = Color.dynamic(light: 0x1B1714, lightAlpha: 0.10, dark: 0xF8F1E5, darkAlpha: 0.12)
+    static let trackStrokeWidth: CGFloat = 1
+    /// The option you are on, and the bottom bar's pill.
+    static let selectedFill = Color.dynamic(light: 0x1B1714, lightAlpha: 0.07, dark: 0xF8F1E5, darkAlpha: 0.13)
+    static let selectedText: Color = .smoothInk
+    static let unselectedText: Color = .smoothMuted
+}
+
 /// The capsule switch itself, generic over its options so the megaphone sheet
 /// (to-do · brief) wears the same control as the dashboard.
 struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
@@ -30,7 +59,7 @@ struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
                 let isActive = filter == selection
                 Text(label(filter))
                     .font(.lhfSans(14, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? Color.smoothInk : Color.smoothMuted)
+                    .foregroundStyle(isActive ? SmoothSegmentStyle.selectedText : SmoothSegmentStyle.unselectedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
@@ -38,7 +67,7 @@ struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
                     .background {
                         if isActive {
                             Capsule()
-                                .fill(Color.smoothRule.opacity(0.72))
+                                .fill(SmoothSegmentStyle.selectedFill)
                                 .matchedGeometryEffect(id: "active", in: indicator)
                         }
                     }
@@ -62,8 +91,8 @@ struct SmoothSegmentPicker<Option: Hashable & CaseIterable & Identifiable>: View
         }
         .padding(3)
         .frame(maxWidth: .infinity)
-        .background(Color.smoothSurface.opacity(0.58), in: Capsule())
-        .overlay { Capsule().stroke(Color.smoothRule.opacity(0.72), lineWidth: 1.25) }
+        .background(SmoothSegmentStyle.track, in: Capsule())
+        .overlay { Capsule().stroke(SmoothSegmentStyle.trackStroke, lineWidth: SmoothSegmentStyle.trackStrokeWidth) }
     }
 
     private func select(_ filter: Option) {
