@@ -409,13 +409,12 @@ struct WizardBadge: View {
         Button { choosing = true } label: {
             VStack(spacing: 0) {
                 MascotSprite(art: mascot.art, height: Self.mascotHeight, hovers: hovers)
-                HStack(spacing: 5) {
-                    Text(mascot.name)
-                        .font(.lhfSans(15, weight: .semibold))
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .opacity(0.45)
-                }
+                // The name alone (2026-12-09, Marco: "remove the downward
+                // drop-down arrow… that should just appear when you click on
+                // it"). The menu is the only sign of choice; the tag stays a
+                // button and VoiceOver's hint still says what it does.
+                Text(mascot.name)
+                    .font(.lhfSans(15, weight: .semibold))
                 .foregroundStyle(Color.v2Ink)
                 .padding(.horizontal, 16)
                 .frame(height: 34)

@@ -721,8 +721,10 @@ private struct InlineTitleIfPushed: ViewModifier {
 /// greeting is a heading, and the page has no suggestion buttons whose text
 /// could become the question. So there is nothing to strip before `ask`.
 enum AssistantFlourish {
-    /// The composer's example question.
-    static let placeholder = "What’s due this week? 📅"
+    /// The composer's example question, plain since 2026-12-09 (Marco:
+    /// "remove the emoji at the end of the 'what's due this week?'"); the
+    /// greeting keeps its emoji.
+    static let placeholder = "What’s due this week?"
 
     /// The greeting with its emoji: the mascot's own on the first line (the
     /// one about classes), a sparkle on the second, a sun on the weekday.

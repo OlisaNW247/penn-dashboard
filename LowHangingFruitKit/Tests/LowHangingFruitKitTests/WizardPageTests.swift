@@ -483,14 +483,15 @@ struct WizardPageTests {
 
     // MARK: The emoji
 
-    @Test("the example text ends in one emoji: the placeholder, and each greeting, the first the mascot's own")
+    @Test("each greeting ends in one emoji, the first the mascot's own; the placeholder has none")
     func emoji() {
         func endsInEmoji(_ s: String) -> Bool {
             guard let last = s.split(separator: " ").last else { return false }
             return last.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.properties.isEmoji && $0.value > 0x2000 }
         }
-        #expect(AssistantFlourish.placeholder.hasPrefix("What’s due this week?"))
-        #expect(endsInEmoji(AssistantFlourish.placeholder))
+        // Plain since 2026-12-09: Marco asked for the placeholder's 📅 to go.
+        #expect(AssistantFlourish.placeholder == "What’s due this week?")
+        #expect(!endsInEmoji(AssistantFlourish.placeholder))
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         for m in WizardMascot.allCases {
             for i in 0..<3 {
