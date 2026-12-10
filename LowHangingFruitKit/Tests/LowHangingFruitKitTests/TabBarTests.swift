@@ -106,7 +106,11 @@ struct TabBarTests {
     /// one exception to the app's lower case.
     @Test("tile titles are capitalised and the symbols are the agreed ones")
     func tileLook() {
-        #expect(MoreTile.allCases.map(\.title) == ["Sweeper", "Degree", "Classes", "Reminders", "Calendar", "Settings"])
+        // Marco, 2026-12-09: "change the title of Sweeper to Alarm".
+        #expect(MoreTile.allCases.map(\.title) == ["Alarm", "Degree", "Classes", "Reminders", "Calendar", "Settings"])
+        // VoiceOver hears the name on the tile.
+        #expect(MoreTile.sweeper.accessibilityLabel == "Alarm")
+        #expect(MoreTile.allCases.allSatisfy { $0.accessibilityLabel == $0.title })
         #expect(MoreTile.allCases.allSatisfy { $0.title.first?.isUppercase == true })
         #expect(MoreTile.allCases.allSatisfy { $0.title.dropFirst() == $0.title.dropFirst().lowercased() })
         #expect(MoreTile.sweeper.symbol == "alarm.fill")
@@ -350,29 +354,44 @@ struct TabBarTests {
         #expect(more.contains(".font(.system(size: ContentView.headerGlyphSize, weight: .semibold))"))
     }
 
-    /// "Use subtler emojis: make them smaller and put them on the left."
-    @Test("each tile draws a small emoji at the bottom left, under its name, hidden from VoiceOver")
+    /// "Use subtler emojis: make them smaller and put them on the left", then
+    /// "can you find a better set of emojis, like how chat gpt has some
+    /// smoother ones": flat two-tone icons drawn in the tile's own colours.
+    @Test("each tile draws a small flat two-tone icon at the bottom left, in its own colours, hidden from VoiceOver")
     func tileEmoji() throws {
         let tiles = MoreTile.allCases.filter { $0 != .settings }
-        #expect(tiles.allSatisfy { !$0.emoji.isEmpty })
-        #expect(Set(tiles.map(\.emoji)).count == tiles.count)
-        // Picked from a contact sheet of four per tile (2026-12-09).
-        #expect(tiles.map(\.emoji) == ["🚨", "🎓", "🎒", "🔔", "🗓️"])
-        #expect(MoreTile.settings.emoji.isEmpty)
-        // Marco, 2026-12-09, of the first set: "the current emojis are pretty
-        // bad". The Sweeper's alarm clock and the stack of books are gone.
-        #expect(MoreTile.sweeper.emoji != "⏰")
-        #expect(MoreTile.classes.emoji != "📚")
-        // Small, like ChatGPT's icons; the second look's were 76pt.
-        #expect((26...32).contains(MoreGridView.emojiSize))
+        // Small, like ChatGPT's icons; the second look's emoji were 76pt.
+        #expect((26...32).contains(MoreGridView.iconSize))
+        // On a 24-unit grid at one point per unit, every tile has a drawing,
+        // in two tones (the ink partner and the accent), inside the grid.
+        for tile in tiles {
+            let parts = MoreTileIcon.parts(for: tile, unit: 1)
+            #expect(!parts.isEmpty)
+            #expect(parts.contains { $0.paint == .strong })
+            #expect(parts.contains { $0.paint == .soft })
+            for part in parts {
+                let reach = (part.lineWidth ?? 0) / 2
+                let box = part.path.boundingRect.insetBy(dx: -reach, dy: -reach)
+                #expect(box.minX >= 0 && box.minY >= 0 && box.maxX <= 24 && box.maxY <= 24,
+                        "\(tile) draws outside its grid: \(box)")
+            }
+        }
+        #expect(MoreTileIcon.parts(for: .settings, unit: 1).isEmpty)
+        let icon = try uiSource("MoreTileIcon.swift")
+        #expect(icon.contains("let strong = tile.accentInk"))
+        #expect(icon.contains("let soft = tile.accent"))
+        #expect(icon.contains("let paper = Color.smoothPaper"))
+        #expect(icon.contains(".accessibilityHidden(true)"))
+        // Flat: no gradient, no shadow, no emoji.
+        #expect(!icon.contains("Gradient") && !icon.contains(".shadow("))
         let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains("MoreTileFace(title: tile.title, emoji: tile.emoji)"))
-        #expect(more.contains(".overlay(alignment: .bottomLeading) {\n                Text(emoji)"))
+        #expect(more.contains("MoreTileFace(tile: tile)"))
+        #expect(more.contains(".overlay(alignment: .bottomLeading) {"))
+        #expect(more.contains("MoreTileIcon(tile: tile)\n                    .padding(MoreGridView.tileInset - 3)"))
         #expect(!more.contains(".overlay(alignment: .bottomTrailing)"))
-        #expect(more.contains(".font(.system(size: MoreGridView.emojiSize))"))
-        let emoji = try #require(more.range(of: "Text(emoji)"))
-        #expect(more[emoji.upperBound...].prefix(240).contains(".accessibilityHidden(true)"))
-        // VoiceOver still hears the tile's name, never "police car light".
+        #expect(!more.contains("var emoji"))
+        #expect(!more.contains("Text(emoji)"))
+        // VoiceOver hears the tile's name.
         #expect(more.contains(".accessibilityLabel(tile.accessibilityLabel)"))
     }
 

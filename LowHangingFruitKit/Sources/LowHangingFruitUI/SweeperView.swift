@@ -200,7 +200,11 @@ struct SweeperView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SmoothFormHeader(title: "Sweeper", accent: .smoothTomato, spark: .smoothMarigold)
+                // "Alarm", the name on the more tab's tile that opens this
+                // page (Marco, 2026-12-09: "change the title of Sweeper to
+                // Alarm"), so the tap lands where it said. The type, the
+                // route and the rest of the app's copy keep "Sweeper".
+                SmoothFormHeader(title: "Alarm", accent: .smoothTomato, spark: .smoothMarigold)
                     .padding(.bottom, 4)
 
                 // No on/off row since 2026-11-12 (Marco: "remove the on
