@@ -16,10 +16,14 @@ enum MoreTile: Hashable, CaseIterable {
     /// The whole of the tile's copy, capitalised. The app writes its labels
     /// in lower case everywhere else; this page is the one exception, by the
     /// owner's word on 2026-12-09 ("I would capitalize each one"), because
-    /// these are names of places, like ChatGPT's grid.
+    /// these are names of places, like ChatGPT's grid. The Sweeper's tile
+    /// says "Alarm" (Marco, 2026-12-09: "change the title of Sweeper to
+    /// Alarm"), and so does the page it opens; the case, the route and the
+    /// code keep the Sweeper's name, as the onboarding switch, the takeover
+    /// screen and the lock-screen card still do in their copy.
     var title: String {
         switch self {
-        case .sweeper: "Sweeper"
+        case .sweeper: "Alarm"
         case .degree: "Degree"
         case .classes: "Classes"
         case .reminders: "Reminders"
@@ -28,41 +32,10 @@ enum MoreTile: Hashable, CaseIterable {
         }
     }
 
-    /// What a tile draws under its name: one of Apple's colour emoji, small,
-    /// at the left, the way ChatGPT's grid sets a small full-colour icon under
-    /// each name (2026-12-09, Marco: "use subtler emojis: make them smaller
-    /// and put them on the left"). Each was picked from a contact sheet of
-    /// four candidates per tile rendered at tile size, light and dark. The
-    /// siren beat the broom, the alarm clock and sparkles for the Sweeper: it
-    /// is the loud one, and red as the owner wants the Sweeper; the broom is
-    /// a thin diagonal, and he threw out a broom in November. The backpack
-    /// beat books, a pencil and a memo for classes. The cap beat a scroll, a
-    /// columned building and a graduate; the bell beat a service bell, the
-    /// alarm clock and a megaphone (home's announcements button is a
-    /// megaphone). The calendar is the spiral pad, because the other two
-    /// calendar emoji print "JUL 17", a date that is wrong on every day but
-    /// one. The gear has none: it is drawn from `symbol` like the header
-    /// button it mirrors.
-    ///
-    /// Two other treatments lost to emoji: SF Symbols in palette colours on
-    /// accent gradients (still the symbol set he had called basic, only
-    /// tinted), and pixel-art icons drawn like the wizard's owl (at 16
-    /// pixels they read rough next to real type).
-    var emoji: String {
-        switch self {
-        case .sweeper: "🚨"
-        case .degree: "🎓"
-        case .classes: "🎒"
-        case .reminders: "🔔"
-        case .calendar: "🗓️"
-        case .settings: ""
-        }
-    }
-
-    /// The SF Symbol for each page. Only the gear draws one now; the tiles'
-    /// names are kept because they are this enum's record of what each page
-    /// is (the header buttons these tiles replaced drew them, and the tests
-    /// pin the Sweeper's alarm).
+    /// The SF Symbol for each page. Only the gear draws one; the tiles draw
+    /// `MoreTileIcon`. The names are kept because they are this enum's record
+    /// of what each page is (the header buttons these tiles replaced drew
+    /// them, and the tests pin the Sweeper's alarm).
     var symbol: String {
         switch self {
         case .sweeper: "alarm.fill"
@@ -111,7 +84,9 @@ enum MoreTile: Hashable, CaseIterable {
         }
     }
 
-    var accessibilityLabel: String { self == .sweeper ? "Smooth Sweeper" : title }
+    /// What VoiceOver says: the name on the tile, so the Sweeper's is
+    /// "Alarm" too (it was "Smooth Sweeper" while the tile said "Sweeper").
+    var accessibilityLabel: String { title }
 }
 
 /// The more tab, its third look (2026-12-09). Marco, of the second, which
@@ -124,9 +99,10 @@ enum MoreTile: Hashable, CaseIterable {
 /// So: "Dashboard" at the top left in home's wordmark with its squiggle,
 /// level with the gear in the top-right spot every tab shares; under them a
 /// two-column grid of equal tiles, ChatGPT's proportions, each washed in its
-/// own colour, the name at the top left and a small emoji under it at the
-/// left. An odd last tile sits alone in the left column, as ChatGPT's
-/// "Sites" does. Stateless, so `ContentView` builds it on demand.
+/// own colour, the name at the top left and a small two-tone icon under it
+/// at the left (`MoreTileIcon`; emoji until the fourth look). An odd last
+/// tile sits alone in the left column, as ChatGPT's "Sites" does.
+/// Stateless, so `ContentView` builds it on demand.
 struct MoreGridView: View {
     let tiles: [MoreTile]
     /// The Sweeper's "new" dot, which leaves once its page has been opened.
@@ -180,8 +156,8 @@ struct MoreGridView: View {
     static let tileInset: CGFloat = 18
     static let tileRadius: CGFloat = 26
     /// Small, like ChatGPT's icons: a mark under the name, not the tile's
-    /// subject (it was 76pt in the second look).
-    static let emojiSize: CGFloat = 30
+    /// subject (the emoji were 76pt in the second look).
+    static let iconSize: CGFloat = 30
     /// Satoshi semibold, the size of ChatGPT's tile names.
     static let titleSize: CGFloat = 19
 
@@ -227,7 +203,7 @@ struct MoreGridView: View {
         LazyVGrid(columns: Self.columns, spacing: Self.tileGap) {
             ForEach(tiles, id: \.self) { tile in
                 Button { open(tile) } label: {
-                    MoreTileFace(title: tile.title, emoji: tile.emoji)
+                    MoreTileFace(tile: tile)
                         .overlay(alignment: .topTrailing) {
                             if tile == .sweeper && sweeperUnseen { Self.unseenDot }
                         }
@@ -268,17 +244,15 @@ struct MoreGridView: View {
     }
 }
 
-/// One tile's face: the name at the top left and the emoji under it at the
+/// One tile's face: the name at the top left and its icon under it at the
 /// bottom left, as ChatGPT lays out its tiles. The ground is drawn by
-/// `MoreTileStyle`, which knows when the tile is pressed. The emoji is hidden
-/// from VoiceOver: the button's label is the tile's name, never "police car
-/// light".
+/// `MoreTileStyle`, which knows when the tile is pressed. The icon is hidden
+/// from VoiceOver: the button's label is the tile's name.
 struct MoreTileFace: View {
-    let title: String
-    let emoji: String
+    let tile: MoreTile
 
     var body: some View {
-        Text(title)
+        Text(tile.title)
             .font(.lhfSans(MoreGridView.titleSize, weight: .semibold))
             .foregroundStyle(Color.smoothInk)
             .lineLimit(1)
@@ -286,13 +260,13 @@ struct MoreTileFace: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(MoreGridView.tileInset)
             // At least the tile's height; a taller name (Dynamic Type) is free
-            // to grow it. The emoji is placed against this frame.
+            // to grow it. The icon is placed against this frame.
             .frame(maxWidth: .infinity, minHeight: MoreGridView.tileHeight, alignment: .topLeading)
             .overlay(alignment: .bottomLeading) {
-                Text(emoji)
-                    .font(.system(size: MoreGridView.emojiSize))
-                    .padding(MoreGridView.tileInset - 2)
-                    .accessibilityHidden(true)
+                // The drawing sits 2.5 units in from its 24-unit frame, so 3pt
+                // less padding lines its left edge up with the name's.
+                MoreTileIcon(tile: tile)
+                    .padding(MoreGridView.tileInset - 3)
             }
             .contentShape(RoundedRectangle(cornerRadius: MoreGridView.tileRadius, style: .continuous))
     }
@@ -303,7 +277,7 @@ struct MoreTileFace: View {
 /// where the pastels are strong against white; 26% after sunset, where the
 /// same wash over the night paper is otherwise too faint to tell five
 /// colours apart. The name stays in ink (cream after sunset) on every wash,
-/// which all five clear comfortably; the emoji carries the rest of the
+/// which all five clear comfortably; the icon carries the rest of the
 /// colour. Pressed, the wash deepens and the tile shrinks a little.
 ///
 /// No outline: since 2026-12-08 the megaphone and the gear have none.

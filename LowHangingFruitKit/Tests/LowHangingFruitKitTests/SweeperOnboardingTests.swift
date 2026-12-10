@@ -144,7 +144,7 @@ struct SweeperOnboardingTests {
         let body = try #require(page.range(of: "struct SweeperView: View {"))
         let classPage = try #require(page.range(of: "struct SweeperClassView: View {"))
         let main = String(page[body.upperBound..<classPage.lowerBound])
-        let title = try #require(main.range(of: "SmoothFormHeader(title: \"Sweeper\""))
+        let title = try #require(main.range(of: "SmoothFormHeader(title: \"Alarm\""))
         let card = try #require(main.range(of: "nextSweepCard\n"))
         #expect(title.lowerBound < card.lowerBound)
         #expect(!main.contains("SweeperSwitchRow("))

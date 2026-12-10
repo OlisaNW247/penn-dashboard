@@ -141,7 +141,7 @@ struct SweeperPushTests {
     @Test("its title treatment and background are the other pushed pages'")
     func pushedChrome() throws {
         let page = try sweeperPage()
-        #expect(page.contains("SmoothFormHeader(title: \"Sweeper\""))
+        #expect(page.contains("SmoothFormHeader(title: \"Alarm\""))
         #expect(page.contains(".navigationTitle(\"\")"))
         #expect(page.contains(".navigationBarTitleDisplayMode(.inline)"))
         #expect(page.contains(".lhfSheetTheme()"))
