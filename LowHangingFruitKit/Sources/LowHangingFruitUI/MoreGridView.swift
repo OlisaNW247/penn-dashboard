@@ -8,15 +8,15 @@ import SwiftUI
 /// Until 2026-12-08 (evening) the grid had a "profile" tile and an
 /// "ambassador" tile. Marco split Profile into "classes" and "reminders" and
 /// moved everything else, ambassador mode included, behind the gear, the way
-/// ChatGPT's grid page keeps its settings. A calendar tile is decided and
-/// arrives at merge (2026-12-09); the grid below is laid out for five.
+/// ChatGPT's grid page keeps its settings. The calendar tile came on
+/// 2026-12-09.
 enum MoreTile: Hashable, CaseIterable {
     case sweeper, degree, classes, reminders, calendar, settings
 
     /// The whole of the tile's copy, capitalised. The app writes its labels
     /// in lower case everywhere else; this page is the one exception, by the
     /// owner's word on 2026-12-09 ("I would capitalize each one"), because
-    /// these are names of places, set large, like ChatGPT's grid.
+    /// these are names of places, like ChatGPT's grid.
     var title: String {
         switch self {
         case .sweeper: "Sweeper"
@@ -28,22 +28,21 @@ enum MoreTile: Hashable, CaseIterable {
         }
     }
 
-    /// What a tile draws: one of Apple's colour emoji, large, on a neutral
-    /// tile, the way ChatGPT's grid page sets a full-colour icon on a plain
-    /// tile (2026-12-09, Marco: "higher level emojis", then, of the first
-    /// set, "the current emojis are pretty bad"). Each was picked from a
-    /// contact sheet of four candidates per tile rendered at tile size, light
-    /// and dark. The siren beat the broom, the alarm clock and sparkles for
-    /// the Sweeper: it is the loud one, and red as the owner wants the
-    /// Sweeper; the broom is a thin diagonal that leaves the tile empty, and
-    /// he threw out a broom in November. The backpack beat books, a pencil
-    /// and a memo for classes (it has the others' weight and says student).
-    /// The cap beat a scroll, a columned building and a graduate; the bell
-    /// beat a service bell, the alarm clock and a megaphone (home's
-    /// announcements button is a megaphone). The calendar, when its tile
-    /// lands, is the spiral pad, because the other two print "JUL 17", a
-    /// date that is wrong on every day but one. The gear has none: it is
-    /// drawn from `symbol` like the header button it mirrors.
+    /// What a tile draws under its name: one of Apple's colour emoji, small,
+    /// at the left, the way ChatGPT's grid sets a small full-colour icon under
+    /// each name (2026-12-09, Marco: "use subtler emojis: make them smaller
+    /// and put them on the left"). Each was picked from a contact sheet of
+    /// four candidates per tile rendered at tile size, light and dark. The
+    /// siren beat the broom, the alarm clock and sparkles for the Sweeper: it
+    /// is the loud one, and red as the owner wants the Sweeper; the broom is
+    /// a thin diagonal, and he threw out a broom in November. The backpack
+    /// beat books, a pencil and a memo for classes. The cap beat a scroll, a
+    /// columned building and a graduate; the bell beat a service bell, the
+    /// alarm clock and a megaphone (home's announcements button is a
+    /// megaphone). The calendar is the spiral pad, because the other two
+    /// calendar emoji print "JUL 17", a date that is wrong on every day but
+    /// one. The gear has none: it is drawn from `symbol` like the header
+    /// button it mirrors.
     ///
     /// Two other treatments lost to emoji: SF Symbols in palette colours on
     /// accent gradients (still the symbol set he had called basic, only
@@ -75,14 +74,15 @@ enum MoreTile: Hashable, CaseIterable {
         }
     }
 
-    /// Tomato for the Sweeper (the owner insisted it stays red), the stairs'
-    /// own yellow for degree (`StairTiles.outlineColor`), teal for classes as
-    /// the profile tile it replaces was (and the class list's own section
-    /// is), cobalt for reminders as the notifications section is. Since the
-    /// tiles went neutral (2026-12-09) the accent is the wash a tile takes
-    /// while it is pressed. The gear is the palette's neutral, `smoothMuted`:
-    /// it sits exactly where the marigold megaphone sits on the home tab, so
-    /// an accent there would read as the megaphone changing its glyph, and
+    /// Each tile's colour, washed over its whole ground (2026-12-09, Marco:
+    /// "add colors to the different ones"). Tomato for the Sweeper (the owner
+    /// insisted it stays red), the stairs' own yellow for degree
+    /// (`StairTiles.outlineColor`), teal for classes as the class list's own
+    /// section is, cobalt for reminders as the notifications section is, and
+    /// the calendar page's grape. Five accents, one each, so the page reads
+    /// as a set. The gear is the palette's neutral, `smoothMuted`: it sits
+    /// exactly where the marigold megaphone sits on the home tab, so an
+    /// accent there would read as the megaphone changing its glyph, and
     /// ChatGPT's gear is a plain grey control too.
     var accent: Color {
         switch self {
@@ -90,7 +90,9 @@ enum MoreTile: Hashable, CaseIterable {
         case .degree: .smoothLemon
         case .classes: .smoothTeal
         case .reminders: .smoothCobalt
-        case .calendar: CalendarPage.accent
+        // `CalendarPage.accent`, named directly because that one is the
+        // main actor's and this property is not.
+        case .calendar: .smoothGrape
         case .settings: .smoothMuted
         }
     }
@@ -112,68 +114,28 @@ enum MoreTile: Hashable, CaseIterable {
     var accessibilityLabel: String { self == .sweeper ? "Smooth Sweeper" : title }
 }
 
-/// How the tiles break into rows and how tall a row is, as pure rules
-/// (2026-12-09, Marco: "the more page just feels pretty empty ... just
-/// occupy the space better"). Tiles go in pairs; a tile left over spans the
-/// width, so the grid never ends on a hole. Four tiles are one wide, a pair,
-/// one wide, so four and five both make three rows and fill the page the
-/// same way; the rows then share the height between the gear and the tab
-/// bar, within a floor and a ceiling.
-enum MoreGridLayout {
-    /// How many tiles each row holds, top to bottom.
-    static func rowSizes(count: Int) -> [Int] {
-        switch count {
-        case ..<1: return []
-        case 3: return [1, 2]
-        case 4: return [1, 2, 1]
-        default:
-            let pairs = Array(repeating: 2, count: count / 2)
-            return count.isMultiple(of: 2) ? pairs : pairs + [1]
-        }
-    }
-
-    /// The items cut into those rows, in order.
-    static func rows<Item>(_ items: [Item]) -> [[Item]] {
-        var rest = items[...]
-        return rowSizes(count: items.count).map { size in
-            let row = Array(rest.prefix(size))
-            rest = rest.dropFirst(size)
-            return row
-        }
-    }
-
-    /// The height a row is drawn at: the room left for the grid, shared by
-    /// the rows after the gaps, in whole points. Never under `minRow`, so a
-    /// small phone scrolls rather than squashing a tile below its emoji, and
-    /// never over `maxRow`, so a tall phone or a short grid centres a grid of
-    /// sensible tiles instead of stretching them into columns. On a 402x874
-    /// phone, three rows come to 195pt each: 720pt of page, less the gear's
-    /// band (86pt) and the 16pt above the tab bar, less two gaps.
-    static func rowHeight(room: CGFloat, rows: Int) -> CGFloat {
-        guard rows > 0 else { return minRow }
-        let share = ((room - gap * CGFloat(rows - 1)) / CGFloat(rows)).rounded(.down)
-        return min(max(share, minRow), maxRow)
-    }
-
-    /// Between rows and between the two tiles of a row. Here rather than on
-    /// the view so these rules stay free of the main actor.
-    static let gap: CGFloat = 16
-    static let minRow: CGFloat = 140
-    static let maxRow: CGFloat = 220
-}
-
-/// The more tab (2026-12-08): rows of big tiles filling the page under a
-/// settings gear at the top right, in the manner of ChatGPT's grid. No page
-/// title. Stateless, so `ContentView` builds it on demand.
+/// The more tab, its third look (2026-12-09). Marco, of the second, which
+/// filled the page with tall cards and one full-width tile under 76pt emoji:
+/// "looks horrible", then, from ChatGPT's grid: "base it off this, make all
+/// the same size", "make them all squarish, not like these watch
+/// rectangles", "use subtler emojis", "add colors", and a title, "Dashboard",
+/// with the squiggle home's wordmark has.
+///
+/// So: "Dashboard" at the top left in home's wordmark with its squiggle,
+/// level with the gear in the top-right spot every tab shares; under them a
+/// two-column grid of equal tiles, ChatGPT's proportions, each washed in its
+/// own colour, the name at the top left and a small emoji under it at the
+/// left. An odd last tile sits alone in the left column, as ChatGPT's
+/// "Sites" does. Stateless, so `ContentView` builds it on demand.
 struct MoreGridView: View {
     let tiles: [MoreTile]
     /// The Sweeper's "new" dot, which leaves once its page has been opened.
     var sweeperUnseen = false
     let open: (MoreTile) -> Void
 
-    /// Sweeper, degree (only where the degree feature is available), classes
-    /// and reminders, in that order. A pure function so the rule is testable
-    /// without rendering.
+    /// Sweeper, degree (only where the degree feature is available), classes,
+    /// reminders and the calendar, in that order. A pure function so the rule
+    /// is testable without rendering.
     ///
     /// `ambassadorSignedIn` is ignored since the ambassador tile went behind
     /// the gear (2026-12-08). It stays in the signature on purpose: the call
@@ -190,10 +152,10 @@ struct MoreGridView: View {
 
     /// The header's metrics (`ContentView.dashboardPage`: 18pt above a row
     /// as tall as its megaphone, 20pt from the edges). The gear sits in the
-    /// top-right slot the three tabs share from 2026-12-09, so the jump
-    /// between tabs is smaller: 18pt from the top and 36pt from the right
-    /// edge (the 20pt edge and 16pt more), centred over home's filter and +
-    /// buttons, where the megaphone and the wizard's history button sit.
+    /// top-right spot the three tabs share, so the jump between tabs is
+    /// smaller: 18pt from the top and `ContentView.topRightInset` (36pt) from
+    /// the right edge, where the megaphone and the wizard's history button
+    /// sit. The title shares the gear's row, so the two are level.
     private static let headerTop: CGFloat = 18
     private static let headerRow: CGFloat = ContentView.headerButtonSize
     private static let edge: CGFloat = 20
@@ -201,79 +163,96 @@ struct MoreGridView: View {
     private static let gearShape = RoundedRectangle(cornerRadius: ContentView.headerButtonSize * 0.32,
                                                     style: .continuous)
 
-    /// The grid starts 16pt under the gear's row and stops 16pt above the tab
-    /// bar; between them the rows share the height (`MoreGridLayout`).
-    static let gridTop: CGFloat = headerTop + headerRow + 16
-    static let gridBottom: CGFloat = 16
+    /// "Dashboard" in home's wordmark at home's largest title size
+    /// (`ContentView.dashboardTitlePointSizes` starts at 29).
+    static let titlePointSize: CGFloat = 29
+    /// The space between the header row and the first row of tiles.
+    static let gridTop: CGFloat = 22
 
-    /// The tiles' measures. Until 2026-12-09 a tile was 118pt tall with 14pt
-    /// between tiles, ChatGPT's size for a page of seven, and four of them
-    /// were a small block in the middle of an empty page. Now the rows fill
-    /// the page, 16pt apart, and everything in a tile sits 20pt in from its
-    /// edges.
-    static let tileGap: CGFloat = MoreGridLayout.gap
-    static let tileInset: CGFloat = 20
-    static let tileRadius: CGFloat = 30
-    /// Large enough to hold the tile's lower half on its own, the way an
-    /// app's icon holds a widget: at 52pt, the first try, and at 64pt in the
-    /// full-height rows, the emoji sat in the corner of an empty tile.
-    static let emojiSize: CGFloat = 76
-    /// The name: Satoshi, a size up from the first grid's 20pt medium, so
-    /// the capitalised word reads as the tile's title.
-    static let titleSize: CGFloat = 22
+    /// The tiles' measures, taken from ChatGPT's grid on the same 402pt
+    /// phone (Marco's screenshot of 2026-12-09: tiles about 172 by 117pt, 17pt
+    /// apart, the name 20pt in, a small icon at the bottom left). A tile is
+    /// 124pt tall, so on a 402pt phone it is 173 by 124, 1.4 times as wide
+    /// as tall: squarish, never the tall card of the second look. The height
+    /// is a minimum, so a large Dynamic Type name grows the tile.
+    static let tileHeight: CGFloat = 124
+    static let tileGap: CGFloat = 16
+    static let tileInset: CGFloat = 18
+    static let tileRadius: CGFloat = 26
+    /// Small, like ChatGPT's icons: a mark under the name, not the tile's
+    /// subject (it was 76pt in the second look).
+    static let emojiSize: CGFloat = 30
+    /// Satoshi semibold, the size of ChatGPT's tile names.
+    static let titleSize: CGFloat = 19
+
+    static let columns = [GridItem(.flexible(), spacing: tileGap), GridItem(.flexible(), spacing: tileGap)]
 
     var body: some View {
-        GeometryReader { page in
-            let rowHeight = MoreGridLayout.rowHeight(
-                room: page.size.height - Self.gridTop - Self.gridBottom,
-                rows: MoreGridLayout.rowSizes(count: tiles.count).count)
+        VStack(spacing: 0) {
+            header
             ScrollView {
-                grid(rowHeight: rowHeight)
+                grid
                     .padding(.horizontal, Self.edge)
                     .padding(.top, Self.gridTop)
-                    .padding(.bottom, Self.gridBottom)
-                    // At least the page's height, so a grid held at the row
-                    // ceiling sits centred in the room; one held at the floor
-                    // (a small phone) scrolls.
-                    .frame(maxWidth: .infinity, minHeight: page.size.height)
+                    .padding(.bottom, Self.edge)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .overlay(alignment: .topTrailing) { gearButton }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.smoothPaper)
     }
 
-    /// The tiles in their rows, at `rowHeight`.
-    func grid(rowHeight: CGFloat) -> some View {
-        MoreGridRows(items: tiles) { tile in
-            Button { open(tile) } label: {
-                MoreTileFace(title: tile.title, emoji: tile.emoji, height: rowHeight)
-                    .overlay(alignment: .topTrailing) {
-                        if tile == .sweeper && sweeperUnseen { Self.unseenDot }
-                    }
+    /// "Dashboard" and the gear, in one row as tall as the gear, so the
+    /// title's centre and the gear's are one line.
+    var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            // Home's own wordmark view, so the word has the same squiggle and
+            // it ripples, shines and backflips on a tap just as "Smooth" does.
+            SmoothWordmark(pointSize: Self.titlePointSize, text: "Dashboard")
+                .foregroundStyle(Color.smoothInk)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            gearButton
+        }
+        .frame(height: Self.headerRow)
+        .padding(.top, Self.headerTop)
+        .padding(.leading, Self.edge)
+        .padding(.trailing, Self.topRightInset)
+    }
+
+    /// The tiles: two equal columns, every tile the same size.
+    var grid: some View {
+        LazyVGrid(columns: Self.columns, spacing: Self.tileGap) {
+            ForEach(tiles, id: \.self) { tile in
+                Button { open(tile) } label: {
+                    MoreTileFace(title: tile.title, emoji: tile.emoji)
+                        .overlay(alignment: .topTrailing) {
+                            if tile == .sweeper && sweeperUnseen { Self.unseenDot }
+                        }
+                }
+                .buttonStyle(MoreTileStyle(accent: tile.accent))
+                .accessibilityLabel(tile.accessibilityLabel)
             }
-            .buttonStyle(MoreTileStyle(accent: tile.accent))
-            .accessibilityLabel(tile.accessibilityLabel)
         }
     }
 
     /// The Sweeper's "new" dot: dark red with a paper ring, at the tile's
-    /// top right, clear of the emoji at the bottom.
+    /// top right, level with the name.
     static var unseenDot: some View {
         Circle()
             .fill(Color.smoothTomatoInk)
-            .frame(width: 11, height: 11)
+            .frame(width: 10, height: 10)
             .overlay { Circle().stroke(Color.smoothPaper, lineWidth: 2) }
-            .padding(tileInset)
+            .padding(tileInset + 2)
             .accessibilityHidden(true)
     }
 
     /// The gear (2026-12-08), drawn the way `ContentView.headerButton` draws
     /// the megaphone: a squircle the megaphone's size with an 18% fill and,
     /// like it since the same night, no outline. Its glyph is the megaphone's
-    /// size too (`headerGlyphSize`, 22pt; it was 17pt, sized for the old
-    /// 42pt button). Only this tab has it.
+    /// size too (`headerGlyphSize`). Placed by `header`, at the shared spot.
     var gearButton: some View {
         Button { open(.settings) } label: {
             Image(systemName: MoreTile.settings.symbol)
@@ -286,40 +265,17 @@ struct MoreGridView: View {
         }
         .buttonStyle(MoreTilePressStyle())
         .accessibilityLabel(MoreTile.settings.accessibilityLabel)
-        .frame(height: Self.headerRow)
-        .padding(.top, Self.headerTop)
-        .padding(.trailing, Self.topRightInset)
     }
 }
 
-/// The rows themselves, for any items: `MoreGridView` passes its tiles, and
-/// an offscreen render can pass a page of five before the fifth tile exists.
-/// Each row is an `HStack` of equal tiles, so a row of one spans the width.
-struct MoreGridRows<Item: Hashable, Cell: View>: View {
-    let items: [Item]
-    @ViewBuilder let cell: (Item) -> Cell
-
-    var body: some View {
-        VStack(spacing: MoreGridView.tileGap) {
-            ForEach(Array(MoreGridLayout.rows(items).enumerated()), id: \.offset) { _, row in
-                HStack(spacing: MoreGridView.tileGap) {
-                    ForEach(row, id: \.self) { item in cell(item) }
-                }
-            }
-        }
-    }
-}
-
-/// One tile's face: the name at the top left, the emoji at the bottom
-/// right. The emoji sits opposite the name so a square tile reads corner to
-/// corner and a wide one is not a word and an icon at its left end with
-/// nothing after them. The ground is drawn by `MoreTileStyle`, which knows
-/// when the tile is pressed. The emoji is hidden from VoiceOver: the
-/// button's label is the tile's name, never "police car light".
+/// One tile's face: the name at the top left and the emoji under it at the
+/// bottom left, as ChatGPT lays out its tiles. The ground is drawn by
+/// `MoreTileStyle`, which knows when the tile is pressed. The emoji is hidden
+/// from VoiceOver: the button's label is the tile's name, never "police car
+/// light".
 struct MoreTileFace: View {
     let title: String
     let emoji: String
-    let height: CGFloat
 
     var body: some View {
         Text(title)
@@ -329,43 +285,41 @@ struct MoreTileFace: View {
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(MoreGridView.tileInset)
-            // At least the row's height; a taller title (Dynamic Type) is
-            // free to grow the tile. The emoji is placed against this frame.
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
-            .overlay(alignment: .bottomTrailing) {
+            // At least the tile's height; a taller name (Dynamic Type) is free
+            // to grow it. The emoji is placed against this frame.
+            .frame(maxWidth: .infinity, minHeight: MoreGridView.tileHeight, alignment: .topLeading)
+            .overlay(alignment: .bottomLeading) {
                 Text(emoji)
                     .font(.system(size: MoreGridView.emojiSize))
-                    .padding(MoreGridView.tileInset - 4)
+                    .padding(MoreGridView.tileInset - 2)
                     .accessibilityHidden(true)
             }
             .contentShape(RoundedRectangle(cornerRadius: MoreGridView.tileRadius, style: .continuous))
     }
 }
 
-/// A tile's ground and its press. One neutral ground for every tile, so the
-/// colour is the emoji's (ChatGPT's grid page, the reference): in light the
-/// home switch's cream track (`SmoothSegmentStyle.track`, `smoothSurface` at
-/// 0.42), in after-sunset dark the surface itself, whole, because at 0.42 it
-/// barely lifts off the night page. Pressed, the tile takes its own accent at
-/// 18%, the wash the header squircles wore, and shrinks a little.
+/// A tile's ground and its press: a soft wash of the tile's own accent over
+/// the paper (2026-12-09, "add colors to the different ones"). 20% in light,
+/// where the pastels are strong against white; 26% after sunset, where the
+/// same wash over the night paper is otherwise too faint to tell five
+/// colours apart. The name stays in ink (cream after sunset) on every wash,
+/// which all five clear comfortably; the emoji carries the rest of the
+/// colour. Pressed, the wash deepens and the tile shrinks a little.
 ///
-/// No outline: since 2026-12-08 the megaphone and the gear have none, and
-/// the 48% accent stroke the tiles wore until then is what made them read
-/// as four coloured buttons rather than one page.
+/// No outline: since 2026-12-08 the megaphone and the gear have none.
 struct MoreTileStyle: ButtonStyle {
     let accent: Color
     @Environment(\.colorScheme) private var colorScheme
 
-    static func ground(dark: Bool) -> Color {
-        dark ? Color.smoothSurface : Color.smoothSurface.opacity(0.42)
+    static func wash(dark: Bool, pressed: Bool) -> Double {
+        (dark ? 0.26 : 0.20) + (pressed ? 0.12 : 0)
     }
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: MoreGridView.tileRadius, style: .continuous)
         configuration.label
             .background {
-                shape.fill(Self.ground(dark: colorScheme == .dark))
-                shape.fill(accent.opacity(configuration.isPressed ? 0.18 : 0))
+                shape.fill(accent.opacity(Self.wash(dark: colorScheme == .dark, pressed: configuration.isPressed)))
             }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

@@ -117,28 +117,32 @@ struct TabBarTests {
         #expect(MoreTile.settings.symbol == "gearshape")
     }
 
-    /// Marco, 2026-12-08: "Center everything in the last page", and a gear
-    /// at the top right like ChatGPT's; then, 2026-12-09, "just occupy the
-    /// space better": the rows fill the page under the gear, and a grid held
-    /// at its row ceiling is centred in the room. The gear sits in the
-    /// top-right slot the three tabs share (18pt down, 36pt in), drawn like
+    /// Marco, 2026-12-09: "Put the word in the top left, Dashboard, also
+    /// with a squiggle like the main page". The title is home's own
+    /// `SmoothWordmark` (its squiggle comes with it, nothing copied), in the
+    /// same row as the gear so the two are level; the gear sits in the
+    /// top-right spot the three tabs share (18pt down, 36pt in), drawn like
     /// the header's squircles, and opens settings through the grid's `open`.
-    @Test("the rows fill the page under the gear, which opens settings from the shared top-right slot")
+    @Test("Dashboard with home's squiggle at the top left, level with the gear in the shared top-right spot")
     func centredGridAndGear() throws {
         let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains("GeometryReader { page in"))
-        #expect(more.contains(".frame(maxWidth: .infinity, minHeight: page.size.height)"))
-        #expect(more.contains("room: page.size.height - Self.gridTop - Self.gridBottom"))
-        #expect(more.contains(".padding(.top, Self.gridTop)"))
-        #expect(more.contains(".padding(.bottom, Self.gridBottom)"))
-        #expect(MoreGridView.gridTop == 18 + ContentView.headerButtonSize + 16)
-        #expect(MoreGridView.gridBottom == 16)
-        #expect(!more.contains(".padding(.vertical, Self.headerTop + Self.headerRow)"))
+        #expect(more.contains("SmoothWordmark(pointSize: Self.titlePointSize, text: \"Dashboard\")"))
+        #expect(MoreGridView.titlePointSize == ContentView.dashboardTitlePointSizes.first)
+        #expect(more.contains(".accessibilityAddTraits(.isHeader)"))
+        // The squiggle is reused, never redrawn here.
+        #expect(!more.contains("struct SmoothSquiggle"))
+        #expect(!more.contains("Path()"))
+        // One row, as tall as the gear, holds both, centred on one line.
+        let header = try #require(more.range(of: "var header: some View {"))
+        let body = String(more[header.upperBound...].prefix(900))
+        #expect(body.contains("HStack(alignment: .center, spacing: 12) {"))
+        #expect(body.contains("gearButton"))
+        #expect(body.contains(".frame(height: Self.headerRow)"))
+        #expect(body.contains(".padding(.top, Self.headerTop)"))
+        #expect(body.contains(".padding(.leading, Self.edge)"))
+        #expect(body.contains(".padding(.trailing, Self.topRightInset)"))
         #expect(more.contains("private static let topRightInset: CGFloat = ContentView.topRightInset"))
         #expect(ContentView.topRightInset == 36)
-        #expect(more.contains(".padding(.trailing, Self.topRightInset)"))
-        #expect(!more.contains(".padding(.trailing, Self.edge)"))
-        #expect(more.contains(".overlay(alignment: .topTrailing) { gearButton }"))
         #expect(more.contains("Button { open(.settings) }"))
         #expect(more.contains(".frame(width: ContentView.headerButtonSize, height: ContentView.headerButtonSize)"))
         #expect(more.contains("cornerRadius: ContentView.headerButtonSize * 0.32"))
@@ -316,27 +320,38 @@ struct TabBarTests {
         #expect(!bar.contains("smoothRule"))
     }
 
-    /// Marco, 2026-12-09: "higher level emojis and space the final page
-    /// out better". Until then a tile was its accent at 18% with a 48%
-    /// stroke and an ink-partner SF Symbol; now every tile has one neutral
-    /// ground with no outline, the colour is the emoji's, and the accent
-    /// shows only while a tile is pressed.
-    @Test("tiles are one neutral ground with no outline; the accent is the press")
+    /// Marco, 2026-12-09, on the third look: "add colors to the different
+    /// ones". Each tile is a soft wash of its own accent, a little stronger
+    /// after sunset; no outline; pressed, the wash deepens.
+    @Test("each tile is a soft wash of its own colour, no outline; pressed, the wash deepens")
     func tileColours() throws {
+        let tiles = MoreTile.allCases.filter { $0 != .settings }
+        // Five tiles, five different accents.
+        #expect(tiles.map(\.accent).count == 5)
+        #expect(MoreTile.sweeper.accent == .smoothTomato)
+        #expect(MoreTile.degree.accent == .smoothLemon)
+        #expect(MoreTile.classes.accent == .smoothTeal)
+        #expect(MoreTile.reminders.accent == .smoothCobalt)
+        #expect(MoreTile.calendar.accent == .smoothGrape)
+        #expect(MoreTileStyle.wash(dark: false, pressed: false) == 0.20)
+        #expect(MoreTileStyle.wash(dark: true, pressed: false) == 0.26)
+        #expect(MoreTileStyle.wash(dark: false, pressed: true) > MoreTileStyle.wash(dark: false, pressed: false))
         let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains("dark ? Color.smoothSurface : Color.smoothSurface.opacity(0.42)"))
-        #expect(more.contains("shape.fill(accent.opacity(configuration.isPressed ? 0.18 : 0))"))
+        #expect(more.contains("shape.fill(accent.opacity(Self.wash(dark: colorScheme == .dark, pressed: configuration.isPressed)))"))
         #expect(more.contains(".buttonStyle(MoreTileStyle(accent: tile.accent))"))
-        // No outline on a tile (the Sweeper's unseen dot keeps its paper ring).
+        // The names stay ink on every wash.
+        #expect(more.contains(".font(.lhfSans(MoreGridView.titleSize, weight: .semibold))\n            .foregroundStyle(Color.smoothInk)"))
+        // No outline, and the neutral ground of the second look is gone.
         #expect(!more.contains(".stroke(tile.accent"))
         #expect(!more.contains("lineWidth: 1.25"))
-        #expect(!more.contains(".fill(tile.accent.opacity(0.18))"))
+        #expect(!more.contains("Color.smoothSurface.opacity(0.42)"))
         // The gear keeps the header squircle's wash and ink glyph.
         #expect(more.contains(".background(Self.gearShape.fill(MoreTile.settings.accent.opacity(0.18)))"))
         #expect(more.contains(".font(.system(size: ContentView.headerGlyphSize, weight: .semibold))"))
     }
 
-    @Test("each tile draws its own emoji at the bottom right, hidden from VoiceOver; the gear has none")
+    /// "Use subtler emojis: make them smaller and put them on the left."
+    @Test("each tile draws a small emoji at the bottom left, under its name, hidden from VoiceOver")
     func tileEmoji() throws {
         let tiles = MoreTile.allCases.filter { $0 != .settings }
         #expect(tiles.allSatisfy { !$0.emoji.isEmpty })
@@ -348,9 +363,12 @@ struct TabBarTests {
         // bad". The Sweeper's alarm clock and the stack of books are gone.
         #expect(MoreTile.sweeper.emoji != "⏰")
         #expect(MoreTile.classes.emoji != "📚")
+        // Small, like ChatGPT's icons; the second look's were 76pt.
+        #expect((26...32).contains(MoreGridView.emojiSize))
         let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains("MoreTileFace(title: tile.title, emoji: tile.emoji, height: rowHeight)"))
-        #expect(more.contains(".overlay(alignment: .bottomTrailing) {\n                Text(emoji)"))
+        #expect(more.contains("MoreTileFace(title: tile.title, emoji: tile.emoji)"))
+        #expect(more.contains(".overlay(alignment: .bottomLeading) {\n                Text(emoji)"))
+        #expect(!more.contains(".overlay(alignment: .bottomTrailing)"))
         #expect(more.contains(".font(.system(size: MoreGridView.emojiSize))"))
         let emoji = try #require(more.range(of: "Text(emoji)"))
         #expect(more[emoji.upperBound...].prefix(240).contains(".accessibilityHidden(true)"))
@@ -358,51 +376,44 @@ struct TabBarTests {
         #expect(more.contains(".accessibilityLabel(tile.accessibilityLabel)"))
     }
 
-    /// "Just occupy the space better" (2026-12-09), with a calendar tile on
-    /// the way, so up to five tiles: pairs, and a tile left over spans the
-    /// width, so the grid never ends on a hole.
-    @Test("tiles go in pairs, an odd one spans the width; four and five both make three rows")
-    func tileRows() {
-        #expect(MoreGridLayout.rowSizes(count: 0) == [])
-        #expect(MoreGridLayout.rowSizes(count: 1) == [1])
-        #expect(MoreGridLayout.rowSizes(count: 2) == [2])
-        #expect(MoreGridLayout.rowSizes(count: 3) == [1, 2])
-        #expect(MoreGridLayout.rowSizes(count: 4) == [1, 2, 1])
-        #expect(MoreGridLayout.rowSizes(count: 5) == [2, 2, 1])
-        #expect(MoreGridLayout.rowSizes(count: 6) == [2, 2, 2])
-        for count in 0...7 {
-            #expect(MoreGridLayout.rowSizes(count: count).reduce(0, +) == count)
-            #expect(MoreGridLayout.rowSizes(count: count).allSatisfy { (1...2).contains($0) })
-        }
-        let four = MoreGridLayout.rows(["sweeper", "classes", "reminders", "calendar"])
-        #expect(four == [["sweeper"], ["classes", "reminders"], ["calendar"]])
-        let five = MoreGridLayout.rows(["sweeper", "degree", "classes", "reminders", "calendar"])
-        #expect(five == [["sweeper", "degree"], ["classes", "reminders"], ["calendar"]])
-        // Today's tiles, with the calendar: two pairs and a wide Calendar.
+    /// "Base it off this, make all the same size": ChatGPT's grid, two equal
+    /// columns, an odd last tile alone at the left (its "Sites"). The second
+    /// look's full-width tile and its row rules are gone.
+    @Test("two equal columns of same-size tiles; an odd last tile sits alone at the left")
+    func tileRows() throws {
+        #expect(MoreGridView.columns.count == 2)
+        let more = try uiSource("MoreGridView.swift")
+        #expect(more.contains("static let columns = [GridItem(.flexible(), spacing: tileGap), GridItem(.flexible(), spacing: tileGap)]"))
+        #expect(more.contains("LazyVGrid(columns: Self.columns, spacing: Self.tileGap) {"))
+        #expect(!more.contains("MoreGridLayout"))
+        #expect(!more.contains("MoreGridRows"))
+        #expect(!more.contains("rowHeight"))
+        // Five tiles today: two pairs and the calendar alone in the left column.
         let today = MoreGridView.tiles(degreeAvailable: true, ambassadorSignedIn: false)
-        #expect(MoreGridLayout.rows(today) == [[.sweeper, .degree], [.classes, .reminders], [.calendar]])
+        #expect(today.count == 5)
+        #expect(today.last == .calendar)
+        #expect(MoreGridView.tiles(degreeAvailable: false, ambassadorSignedIn: false).count == 4)
     }
 
-    @Test("rows share the page between the gear and the bar, within a floor and a ceiling")
+    /// "Make them all squarish, not like these watch rectangles": ChatGPT's
+    /// proportions, about 172 by 117pt on a 402pt phone.
+    @Test("tiles are squarish like ChatGPT's, a little wider than tall, and five fit the page")
     func tileSpacing() throws {
         #expect(MoreGridView.tileGap == 16)
-        #expect(MoreGridView.tileInset == 20)
-        #expect(MoreGridView.emojiSize == 76)
-        #expect(MoreGridView.titleSize == 22)
-        // A 402x874 phone: 874 - 62 status - 34 home indicator - 58 bar = 720
-        // of page; less the gear's band and the bottom margin, three rows of
-        // 195 and two gaps fill it.
-        let room: CGFloat = 720 - MoreGridView.gridTop - MoreGridView.gridBottom
-        #expect(MoreGridLayout.rowHeight(room: room, rows: 3) == 195)
-        #expect(3 * 195 + 2 * MoreGridView.tileGap <= room)
-        // A small phone (667pt: 20 status, 58 bar) holds rows at the floor
-        // and scrolls; a tall one or a short grid holds them at the ceiling.
-        #expect(MoreGridLayout.rowHeight(room: 589 - MoreGridView.gridTop - MoreGridView.gridBottom, rows: 3) >= MoreGridLayout.minRow)
-        #expect(MoreGridLayout.rowHeight(room: 400, rows: 3) == MoreGridLayout.minRow)
-        #expect(MoreGridLayout.rowHeight(room: room, rows: 2) == MoreGridLayout.maxRow)
-        #expect(MoreGridLayout.rowHeight(room: room, rows: 0) == MoreGridLayout.minRow)
+        #expect(MoreGridView.tileInset == 18)
+        #expect(MoreGridView.tileHeight == 124)
+        #expect(MoreGridView.titleSize == 19)
+        // On a 402pt phone a tile is (402 - 2 * 20 - 16) / 2 = 173pt wide.
+        let width: CGFloat = (402 - 2 * 20 - MoreGridView.tileGap) / 2
+        let ratio = width / MoreGridView.tileHeight
+        #expect(ratio > 1.2 && ratio < 1.6)
+        // A 402x874 phone has 720pt of page (874 - 62 - 34 - 58): the header
+        // row, the gap and three rows of tiles fit with room to spare.
+        let used = 18 + ContentView.headerButtonSize + MoreGridView.gridTop
+            + 3 * MoreGridView.tileHeight + 2 * MoreGridView.tileGap
+        #expect(used < 720)
         let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains(".frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)"))
+        #expect(more.contains(".frame(maxWidth: .infinity, minHeight: MoreGridView.tileHeight, alignment: .topLeading)"))
         #expect(!more.contains(".frame(height: 118)"))
     }
 }
