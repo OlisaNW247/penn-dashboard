@@ -129,7 +129,25 @@ jobs:
         if: always()
         continue-on-error: true
         working-directory: backend
-        run: deno check --no-lock supabase/functions/degree-advisor/index.ts test/degree_sample_plan.test.ts
+        # Errors are also raised as annotations, which anyone can read
+        # through the API; a job's log needs a signed-in admin.
+        run: |
+          set +e
+          deno check --no-lock supabase/functions/degree-advisor/index.ts test/degree_sample_plan.test.ts > check.log 2>&1
+          code=$?
+          sed 's/\x1b\[[0-9;]*m//g' check.log > check.txt
+          cat check.txt
+          python3 - <<'PY'
+          import re
+          text = open("check.txt").read()
+          found = re.findall(r"(TS\d+) \[ERROR\]: (.*?)\n(?:.*?\n)*?\s+at file://\S*?/backend/(\S+?):(\d+):\d+", text)
+          old = [e for e in found if "degreePlanner" not in e[2] and "degreeAdvisor" not in e[2] and "degree_sample_plan" not in e[2] and "degree-advisor" not in e[2]]
+          new = [e for e in found if e not in old]
+          print(f"::notice::deno check: {len(found)} error(s), {len(new)} in the degree planner's files, {len(old)} elsewhere ({', '.join(sorted({e[2] for e in old})) or 'none'})")
+          for code, message, path, line in new[:9]:
+              print(f"::error file=backend/{path},line={line}::{code} {message[:180]}")
+          PY
+          exit $code
 
   extension:
     name: chrome-extension npm test
