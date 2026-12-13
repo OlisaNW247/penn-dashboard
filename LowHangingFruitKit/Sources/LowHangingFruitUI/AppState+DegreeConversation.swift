@@ -50,6 +50,11 @@ extension AppState {
         messages.compactMap { message in
             guard !message.failed else { return nil }
             var rows = message.restoredLines
+            // The plan of a proposal is not kept (it would go stale); one line
+            // says it was made and how it ended.
+            if let proposal = message.proposal {
+                rows.append(proposal.restoredLine(status: message.proposalStatus))
+            }
             rows.append(contentsOf: DegreeAdvisor.summary(message.changes))
             if let plan = message.planLines {
                 rows.append(contentsOf: plan.scenarios.map { $0.text })

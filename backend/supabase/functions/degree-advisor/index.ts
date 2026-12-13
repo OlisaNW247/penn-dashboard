@@ -258,7 +258,11 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
               `ms ${firstMs} explain_ms ${modelMs - firstMs} engine_ms ${engineMs} answers ${body.advisorAnswers?.length ?? 0} slots ${out.slots} ` +
               `remaining ${plan.remainingCredits} chosen ${plan.chosen} finish ${chosen?.finishTerm ?? "none"}` +
               ` packs ${(out.packs ?? []).map((p) => p.program).filter(Boolean).join("/") || "none"}` +
-              (out.packError ? ` pack_error ${out.packError.slice(0, 60).replace(/\s+/g, "_")}` : ""),
+              (out.packError ? ` pack_error ${out.packError.slice(0, 60).replace(/\s+/g, "_")}` : "") +
+              (out.samplePlans?.length ? ` sample_plans ${out.samplePlans.join("/")}` : "") +
+              ((intent.params.pins?.length ?? 0) + (intent.params.termLoads?.length ?? 0) > 0
+                ? ` pins ${intent.params.pins?.length ?? 0} term_limits ${intent.params.termLoads?.length ?? 0}`
+                : ""),
           );
           const response: Record<string, unknown> = {
             answer: explained?.answer ?? plainPlanSummary(plan),

@@ -14,6 +14,7 @@
 
 import { findProgram } from "./packJoin.ts";
 import type { PackBlock, ProgramIndexEntry, ProgramPack } from "./pack.ts";
+import { type SamplePlan, validSamplePlan } from "./planGrid.ts";
 import type { Degree } from "./types.ts";
 
 export const PENN_DATA_REF = "94f31d7f8b991ce7fb2e91be3f588a8e00d5c0df";
@@ -154,4 +155,85 @@ export async function loadPacks(input: LoadPacksInput): Promise<LoadedPacks> {
     out.error = "failed";
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Published plans of study
+// ---------------------------------------------------------------------------
+
+const MAX_PLAN_FILE_BYTES = 200_000;
+/** Plans must not cost the plan time a pack could use: they are fetched after
+ *  the packs under their own, shorter ceiling. */
+export const MAX_PLAN_MS = 2_000;
+
+/** `plans/<CODE>.json` for each program already joined to a degree, keyed by
+ *  degree id. A missing file (404) is the normal case for most programs and is
+ *  silent; every other failure is silent too, because a plan of study is only a
+ *  preference and its absence is exactly the planner as it was. Never throws,
+ *  never waits past `deadline` or MAX_PLAN_MS. */
+export async function loadSamplePlans(input: {
+  baseUrl: string;
+  programs: Record<string, { code: string }>;
+  fetchImpl: typeof fetch;
+  deadline?: number;
+  signal?: AbortSignal;
+  clock?: () => number;
+}): Promise<Record<string, SamplePlan>> {
+  const out: Record<string, SamplePlan> = {};
+  try {
+    const clock = input.clock ?? Date.now;
+    const end = Math.min(input.deadline ?? Infinity, clock() + MAX_PLAN_MS);
+    const base = input.baseUrl.replace(/\/+$/, "");
+    const byCode = new Map<string, string[]>();
+    for (const [degreeId, p] of Object.entries(input.programs)) {
+      byCode.set(p.code, [...(byCode.get(p.code) ?? []), degreeId]);
+    }
+    await Promise.all([...byCode.entries()].map(async ([code, ids]) => {
+      const url = `${base}/plans/${encodeURIComponent(code)}.json`;
+      let plan = cache.get(url) as SamplePlan | null | undefined;
+      if (plan === undefined) {
+        plan = await fetchPlan(url, input.fetchImpl, end - clock(), input.signal);
+        cacheSet(url, plan);
+      }
+      if (plan) for (const id of ids) out[id] = plan;
+    }));
+  } catch {
+    // Whatever was read stays; nothing here may hurt a plan.
+  }
+  return out;
+}
+
+async function fetchPlan(
+  url: string,
+  fetchImpl: typeof fetch,
+  ms: number,
+  signal?: AbortSignal,
+): Promise<SamplePlan | null> {
+  if (ms <= 0 || signal?.aborted) return null;
+  const ctl = new AbortController();
+  const onAbort = () => ctl.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        ctl.abort();
+        resolve(null);
+      }, ms);
+    });
+    const work = (async () => {
+      const res = await fetchImpl(url, { signal: ctl.signal });
+      if (res.status !== 200) return null;
+      const body = await res.text();
+      if (body.length > MAX_PLAN_FILE_BYTES) return null;
+      const json = JSON.parse(body);
+      return validSamplePlan(json) ? json : null;
+    })();
+    return await Promise.race([work.catch(() => null), timeout]);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
 }

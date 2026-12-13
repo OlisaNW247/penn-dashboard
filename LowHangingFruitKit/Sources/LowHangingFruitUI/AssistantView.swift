@@ -214,8 +214,8 @@ struct AssistantView: View {
     /// (Marco, the same day: the rewind clock it had did not make sense). It
     /// stands where every tab's top-right button stands, so moving between
     /// tabs moves nothing there: a 52pt squircle, its top 18pt down and its
-    /// trailing edge 36pt in from the screen's right, the spot the
-    /// dashboard's megaphone and the more page's gear take too. New chat is
+    /// trailing edge 36pt in from the screen's right (the spot the
+    /// dashboard's megaphone and the more page's gear took until 2026-12-11). New chat is
     /// its mirror on the left, and only exists once there is a chat. The
     /// badge sits on its own layer, centred, so a button coming or going
     /// never moves it. A pushed screen keeps both buttons in its toolbar and
@@ -266,10 +266,14 @@ struct AssistantView: View {
         .modifier(ComposerKeyboardDismissal(focus: $composerFocused))
     }
 
-    /// The top-right button's spot, shared by every tab (2026-12-08): its
-    /// trailing edge this far in from the screen's right. To be replaced by
-    /// the shared constant when the tabs are merged.
-    private static let topRightInset: CGFloat = ContentView.topRightInset
+    /// The history button's spot: its trailing edge this far in from the
+    /// screen's right. It was `ContentView.topRightInset`, shared with the
+    /// dashboard's megaphone and the more tab's gear, so that all three
+    /// stood in one place (2026-12-09). On 2026-12-11 the dashboard's header
+    /// became three 42pt buttons flush with the control row, and the more tab
+    /// went, so the sharing ended; this page keeps its own 36pt and 52pt
+    /// button exactly as they were.
+    private static let topRightInset: CGFloat = 36
     /// And its top this far down from the top of the page.
     private static let cornerTop: CGFloat = 18
     /// The dashboard header's squircle size, so the two buttons match the

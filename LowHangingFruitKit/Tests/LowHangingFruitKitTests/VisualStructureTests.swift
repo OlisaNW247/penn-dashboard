@@ -23,9 +23,9 @@ struct VisualStructureTests {
         #expect(!header.contains("minimumScaleFactor"))
     }
 
-    /// Profile was one page until 2026-12-08, when Marco split it into the
-    /// more tab's "classes" and "reminders" tiles and the gear's settings
-    /// page. Each page's sections are pinned in order, from the page's own
+    /// Profile was one page until 2026-12-08, when Marco split it into
+    /// "classes" and "reminders" pages and a settings page (tiles and a gear
+    /// on the more tab then; items of home's header menu since 2026-12-11). Each page's sections are pinned in order, from the page's own
     /// `body`, so a merge cannot shuffle them or drop one.
     @Test("the three pages Profile became keep their sections, in order, and stay concise")
     func profileOrderAndCopy() throws {

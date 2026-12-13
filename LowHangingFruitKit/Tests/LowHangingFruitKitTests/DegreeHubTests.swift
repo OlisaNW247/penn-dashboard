@@ -90,39 +90,85 @@ struct DegreeIntroTests {
     }
 }
 
-@Suite("Degree hub: the buttons")
+@Suite("Degree hub: the links")
 struct DegreeHubRouteTests {
-    @Test("four buttons in Marco's order and words")
-    func titles() {
-        #expect(DegreeHubRoute.allCases.map(\.title) == ["Plan Classes", "What's Left", "Try Another Major", "Ask"])
-        #expect(Set(DegreeHubRoute.allCases.map(\.symbol)).count == 4)
+    // Rewritten 2026-12-11 (Olisa): the four tiles and "Ask" are gone; three
+    // pages stay reachable, two of them from quiet links under the schedule
+    // and "Plan Classes" from the edit sheet.
+    @Test("three pages in Marco's words; there is no ask route and no tile art")
+    func titles() throws {
+        #expect(DegreeHubRoute.allCases.map(\.title) == ["Plan Classes", "What's Left", "Sandbox"])
+        let hub = try uiSource("DegreeHubPage.swift")
+        #expect(!hub.contains("case ask"))
+        #expect(!hub.contains("var symbol"))
+        #expect(!hub.contains("ForEach(DegreeHubRoute.allCases)"))
+        #expect(!hub.contains("private func tile("))
     }
 
-    @Test("each button pushes its own page")
+    @Test("each route pushes its own page, and the ask page is gone")
     func destinations() throws {
         let page = try uiSource("DegreeProgressView.swift")
         let destination = body(of: ".navigationDestination(item: $route)", in: page)
         let expected: [DegreeHubRoute: String] = [
             .plan: "case .plan: DegreePlanClassesPage()",
             .whatsLeft: "case .whatsLeft: DegreeWhatsLeftPage()",
-            .tryMajor: "case .tryMajor: DegreeTryMajorPage()",
-            .ask: "case .ask: DegreeAskPage()",
+            .sandbox: "case .sandbox: DegreeSandboxPage()",
         ]
         for route in DegreeHubRoute.allCases {
             let line = try #require(expected[route])
             #expect(destination.contains(line), "\(route) does not push its page")
         }
-        #expect(page.contains("DegreeHubPage(open: { route = $0 })"))
+        #expect(page.contains("DegreeHubPage(open: { route = $0 }, openTerm: { termRoute = DegreeTermRoute(termCode: $0) },"))
+        #expect(!FileManager.default.fileExists(
+            atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent("Sources/LowHangingFruitUI/DegreeAskPage.swift").path))
     }
 
-    @Test("the hub draws every route as a tile, and the compact summary's more opens what's left")
+    @Test("the hub is titled Schedule, with the what's-left and sandbox header buttons in that order, one small edit button, and no link row, tiles or what's-left card")
     func hub() throws {
         let hub = try uiSource("DegreeHubPage.swift")
-        #expect(hub.contains("ForEach(DegreeHubRoute.allCases)"))
-        #expect(hub.contains("Button { open(route) }"))
-        #expect(hub.contains("more: { open(.whatsLeft) }"))
-        #expect(hub.contains("DegreeProgressMath.termTitle(now: Date())"))
-        #expect(hub.contains("SmoothFormHeader("))
+        #expect(DegreeHubPage.title == "Schedule")
+        #expect(!hub.contains("SmoothFormHeader("))
+        #expect(!hub.contains("SmoothFormShapes"))
+        #expect(hub.contains("Text(DegreeHubPage.title)"))
+        #expect(!hub.contains("termTitle("))
+        #expect(!hub.contains("quietLink("))
+        #expect(!hub.contains("what's left ›"))
+        let left = try #require(hub.range(of: "Button { open(.whatsLeft) }"))
+        let sandbox = try #require(hub.range(of: "sandboxButton\n"))
+        #expect(left.lowerBound < sandbox.lowerBound)
+        #expect(hub.contains("Image(systemName: \"checklist\")"))
+        #expect(hub.contains(".accessibilityLabel(\"what's left\")"))
+        #expect(hub.contains("HStack(spacing: 4)"))
+        #expect(!hub.contains("try another major"))
+        #expect(hub.contains("DegreeEditButton { openEdit(editTermCode) }"))
+        #expect(!hub.contains("DegreeLeftSummary"))
+        #expect(!hub.contains("DegreePressStyle"))
+        // The chat fills the rest of the page: the hub is built inside it.
+        #expect(hub.contains("DegreeConversationView("))
+    }
+
+    @Test("the edit sheet is the semester sheet in editing mode, opened for the term shown, and offers plan the rest")
+    func editSheet() throws {
+        let page = try uiSource("DegreeProgressView.swift")
+        #expect(page.contains("DegreeSemesterSheet(termCode: target.termCode, editing: true, onPlanTheRest:"))
+        #expect(page.contains("route = .plan"))
+        let hub = try uiSource("DegreeHubPage.swift")
+        let term = body(of: "private var editTermCode: String", in: hub)
+        #expect(term.contains("case .nextSem: return board.next.termCode"))
+        #expect(term.contains("case .currentSem, .fullSchedule: return board.current.termCode"))
+        let sheet = try uiSource("DegreeSemesterSheet.swift")
+        #expect(sheet.contains("type a class to add"))
+        #expect(sheet.contains("plan the rest ›"))
+        #expect(sheet.contains("ensureDegreePlanTerm("))
+        // Adds for a term that has begun go to the next fall or spring.
+        #expect(sheet.contains("DegreePlanMath.firstPlanTermCode(now: Date())"))
+        #expect(sheet.contains("this term is penn's record"))
+        let button = try uiSource("DegreeTermBlock.swift")
+        #expect(button.contains("struct DegreeEditButton"))
+        #expect(button.contains("frame(width: 30, height: 30)"))
+        #expect(button.contains("Image(systemName: \"pencil\")"))
+        #expect(button.contains(".accessibilityLabel(\"edit\")"))
     }
 
     @Test("the title is the term the date is in")
@@ -181,7 +227,7 @@ struct DegreeStairsTests {
         #expect(page.contains("SelaronCreditSheet()"))
     }
 
-    @Test("the stairs are drawn on what's left and nowhere else")
+    @Test("the stairs are drawn on what's left and, in sand, at the foot of the degree page")
     func onlyOnWhatsLeft() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
@@ -190,12 +236,20 @@ struct DegreeStairsTests {
         for file in files {
             let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
             if text.contains("StairTilesView(layout: .progress") {
-                #expect(file == "DegreeWhatsLeftPage.swift", "\(file) draws the stairs")
+                #expect(["DegreeWhatsLeftPage.swift", "DegreeHubStairs.swift"].contains(file), "\(file) draws the stairs")
             }
         }
+        // 2026-12-13: the foot of the degree page, above the chat field, in
+        // the page's sand, gone once the conversation has a message.
+        let foot = try uiSource("DegreeHubStairs.swift")
+        #expect(foot.contains("tint: .smoothRule"))
+        #expect(foot.contains(".allowsHitTesting(false)"))
+        let conversation = try uiSource("DegreeConversationView.swift")
+        #expect(conversation.contains("if messages.isEmpty && !waiting && !composerFocused {"))
+        #expect(conversation.contains("DegreeHubStairs()"))
         #expect(!files.contains("DegreeStairFootView.swift"))
         for file in ["DegreeConversationView.swift", "DegreeHubPage.swift", "DegreeProgressView.swift",
-                     "DegreeStartPage.swift", "DegreePlanClassesPage.swift", "DegreeTryMajorPage.swift"] {
+                     "DegreeStartPage.swift", "DegreePlanClassesPage.swift", "DegreeSandboxPage.swift"] {
             #expect(!(try uiSource(file)).contains("DegreeStairHeader"), "\(file) has the stair header")
         }
     }
@@ -206,8 +260,8 @@ struct DegreeHubCutTests {
     @Test("no degree page links the official audit")
     func noOfficialAudit() throws {
         for file in ["DegreeProgressView.swift", "DegreeHubPage.swift", "DegreeStartPage.swift",
-                     "DegreeWhatsLeftPage.swift", "DegreePlanClassesPage.swift", "DegreeTryMajorPage.swift",
-                     "DegreeAskPage.swift", "DegreeConversationView.swift", "DegreeRoadView.swift"] {
+                     "DegreeWhatsLeftPage.swift", "DegreePlanClassesPage.swift", "DegreeSandboxPage.swift",
+                     "DegreeProposalPage.swift", "DegreeConversationView.swift", "DegreeRoadView.swift"] {
             let text = try uiSource(file)
             #expect(!text.contains("officialAuditURL"), "\(file) links the official audit")
             #expect(!text.contains("\"official audit"), "\(file) names the official audit")
@@ -217,7 +271,7 @@ struct DegreeHubCutTests {
     @Test("no hedged figure is printed on the degree pages")
     func noHedgedNumbers() throws {
         for file in ["DegreeProgressView.swift", "DegreeHubPage.swift", "DegreeWhatsLeftPage.swift",
-                     "DegreePlanClassesPage.swift", "DegreeRoadView.swift", "DegreeTryMajorPage.swift",
+                     "DegreePlanClassesPage.swift", "DegreeRoadView.swift", "DegreeSandboxPage.swift",
                      "DegreeConversationView.swift"] {
             let text = try uiSource(file)
             for phrase in ["with plan\"", "if approved\"", "≈ work", "would finish", "your plan ends"] {
@@ -226,13 +280,21 @@ struct DegreeHubCutTests {
         }
     }
 
-    @Test("ask is drawn like the wizard page")
+    @Test("the chat is drawn like the wizard page, under the schedule")
     func askLooksLikeTheWizard() throws {
-        let chat = try uiSource("DegreeConversationView.swift")
-        for piece in ["Color.v2SpinePurple", "SmoothStarMark(size: 46)", "Color.v2ToggleActiveTx",
-                      "DegreeAskPage.greeting", "DegreeAskPage.placeholder", "cornerRadius: 24"] {
-            #expect(chat.contains(piece), "ask is missing \(piece)")
+        // 2026-12-12: the composer's drawing is the shared `DegreeComposerBar`.
+        let chat = try uiSource("DegreeConversationView.swift") + uiSource("DegreeComposerBar.swift")
+        // 2026-12-12: the owner had the star (the rainbow circle) removed; a plain
+        // arrow inside the field sends, and only while there is text.
+        #expect(!chat.contains("SmoothStarMark"))
+        #expect(chat.contains("if canSend {"))
+        #expect(chat.contains("Image(systemName: \"arrow.up\")"))
+        for piece in ["Color.v2SpinePurple", "Color.v2ToggleActiveTx",
+                      "DegreeAsk.placeholder", "cornerRadius: 24"] {
+            #expect(chat.contains(piece), "the chat is missing \(piece)")
         }
-        #expect(DegreeAskPage.greeting == "Ask about your degree")
+        // 2026-12-12: the headline went; the composer's placeholder carries its words.
+        #expect(DegreeAsk.placeholder == "talk through your degree")
+        #expect(!chat.contains("DegreeAsk.greeting"))
     }
 }

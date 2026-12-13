@@ -438,11 +438,12 @@ struct WizardPageTests {
         // New chat only once there is a chat.
         let fresh = try #require(header.range(of: "if !conversation.isFresh {"))
         #expect(fresh.lowerBound < newChat.lowerBound)
-        // The spot every tab's top-right button shares: 52pt, 18pt down, 36pt in.
+        // The wizard's top-right spot: 52pt, 18pt down, 36pt in.
         #expect(header.contains(".padding(.horizontal, Self.topRightInset)"))
         #expect(header.contains(".padding(.top, Self.cornerTop)"))
-        #expect(ask.contains("private static let topRightInset: CGFloat = ContentView.topRightInset"))
-        #expect(ContentView.topRightInset == 36)
+        // Its own 36pt since 2026-12-11: the dashboard's header no longer
+        // shares the spot (three 42pt buttons flush with the control row).
+        #expect(ask.contains("private static let topRightInset: CGFloat = 36"))
         #expect(ask.contains("private static let cornerTop: CGFloat = 18"))
         #expect(ask.contains("private static let cornerSize: CGFloat = 52"))
         // Drawn like the dashboard's header button: a squircle, an 18% wash, no outline.

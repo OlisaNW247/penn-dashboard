@@ -67,7 +67,7 @@ struct ContentView: View {
     #endif
     @State private var showAddSheet = false
     @State private var showAnnouncementFinds = false
-    /// The more tile's "new" dot leaves once the Sweeper page has been opened.
+    /// The alarm button's "new" dot leaves once the Sweeper page has been opened.
     @AppStorage(SweeperView.pageSeenKey, store: UserDefaults.lhf) private var sweeperPageSeen = false
     /// Frozen when the megaphone sheet opens, so rows can still say "new"
     /// after opening has marked everything seen. Holds both kinds of id: a
@@ -75,7 +75,7 @@ struct ContentView: View {
     @State private var announcementNewIDs: Set<String> = []
     /// `Assignment.course` key of the class the list is narrowed to, or nil.
     @State private var classFilter: String?
-    /// The pushed pages behind the more tab's tiles. A path rather than separate
+    /// The pushed pages behind the header's alarm and menu buttons. A path rather than separate
     /// booleans keeps the screenshot seams deterministic.
     @State private var path: [DashRoute] = []
     /// Which page of the bottom bar is showing (2026-12-08, see `body`). Always
@@ -106,22 +106,25 @@ struct ContentView: View {
     /// walking through the cards.
     ///
     enum DashRoute: Hashable {
-        /// The more tab's pages (2026-12-08). They replace the one `profile`
-        /// route: Marco split Profile into a "classes" tile (accounts and the
-        /// class list, `ClassesPage`), a "reminders" tile (reminders and
-        /// notifications, `RemindersPage`) and the gear's settings page
-        /// (everything else, `SettingsPage`).
+        /// The pages behind home's menu (2026-12-08; the menu since
+        /// 2026-12-11, Olisa: "classes and reminders are put into the first
+        /// page on the top right"). They replace the one `profile` route:
+        /// Marco split Profile into "classes" (accounts and the class list,
+        /// `ClassesPage`), "reminders" (reminders and notifications,
+        /// `RemindersPage`) and settings (everything else, `SettingsPage`,
+        /// which lived behind the more tab's gear and now sits in the same
+        /// menu, since the more tab is gone).
         case classes
         case reminders
         case settings
         /// The Smooth Sweeper's page (`SweeperView`), pushed like the other
-        /// more tiles since 2026-12-08. It was the one tile that opened a
+        /// pages since 2026-12-08, now from the header's alarm button. It was the one tile that opened a
         /// sheet (a card rising from the bottom with a "done" button) while
         /// its neighbours slid in from the right with a back chevron; Marco,
         /// on his phone: "the sweeper page has a different pop up than the
         /// other ones."
         ///
-        /// Every way in pushes this route: the tile appends it, and
+        /// Every way in pushes this route: the alarm button appends it, and
         /// `-LHFShowSweeper` sets it as the whole path. No notification tap
         /// opens the page (a loud buzz or an alarm opens the takeover, not
         /// the settings). A push never dismisses a sheet first: one made while
@@ -130,14 +133,10 @@ struct ContentView: View {
         /// a half-typed task (add), a sign-in (the reconnect cover) or a
         /// submission (the draft review), and none of that is worth losing for
         /// a settings page. Neither way in can fire under a sheet today: the
-        /// tile is covered by it, and the launch argument runs before one.
+        /// button is covered by it, and the launch argument runs before one.
         case sweeper
-        /// The month calendar of the dashboard's own cards (2026-12-09), from
-        /// the more tab's Calendar tile.
-        case calendar
         case grades
         case report(courseID: String, courseName: String)
-        case degree
         /// Ambassador mode (2026-11-09), opened from settings, the header's
         /// "Ambassador" title, a reminder tap or a `smooth://ambassador`
         /// link. Always the whole path (`path = [.ambassador]`, Marco
@@ -183,7 +182,7 @@ struct ContentView: View {
             // degree, ambassador) covers it without any hiding logic.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !keyboardVisible {
-                    SmoothTabBar(selection: $tab, willSelect: prepareForTab)
+                    SmoothTabBar(selection: $tab, tabs: availableTabs, willSelect: prepareForTab)
                 }
             }
             #if os(iOS)
@@ -203,6 +202,12 @@ struct ContentView: View {
                 askArrivesFrom = oldTab
                 rebuildAskPage()
             }
+            // Degree is only a tab where the install has it; if that stops
+            // being true while the tab is showing (a disconnect), go home so
+            // `tab` is never a page the bar does not draw.
+            .onChange(of: state.degreeFeatureAvailable) { _, available in
+                if !available && tab == .degree { tab = .home }
+            }
             .background(Color.smoothPaper.ignoresSafeArea())
             .navigationDestination(for: DashRoute.self) { route in
                 switch route {
@@ -218,12 +223,6 @@ struct ContentView: View {
                     SettingsPage()
                         .environmentObject(state)
                         .environmentObject(scheduler)
-                case .calendar:
-                    // Built from `vm.items` each time the path re-renders, so a
-                    // card swiped off here leaves the grid at once. Its class
-                    // filter starts from home's and never writes back.
-                    CalendarPage(items: vm.items, courses: filterableCourses,
-                                 classFilter: classFilter, actions: calendarActions)
                 case .sweeper:
                     // The Sweeper's choices reschedule themselves as they are
                     // made (`NotificationScheduler.rescheduleAfterPreferenceChange`);
@@ -234,9 +233,6 @@ struct ContentView: View {
                         .environmentObject(scheduler)
                 case .grades:
                     GradeWatcherView(store: state.gradeWatcher)
-                        .environmentObject(state)
-                case .degree:
-                    DegreeProgressView()
                         .environmentObject(state)
                 case let .report(courseID, courseName):
                     GradeReportView(store: state.gradeWatcher, courseID: courseID, courseName: courseName)
@@ -326,7 +322,7 @@ struct ContentView: View {
                 if args.contains("-LHFShowReminders") { path = [.reminders] }
                 if args.contains("-LHFShowGrades") { path = [.grades] }
                 if args.contains("-LHFShowAssistant") { tab = .ask; rebuildAskPage() }
-                if args.contains("-LHFShowDegree") { path = [.degree] }
+                if args.contains("-LHFShowDegree") { tab = .degree }
                 if args.contains("-LHFShowReport") {
                     // Deepest screenshot target: Grades → the full report for
                     // the richest fixture course.
@@ -646,7 +642,7 @@ struct ContentView: View {
     /// "not that bad"; it keeps that look exactly, with the ask page now
     /// built before the change (`prepareForTab`), and a DEBUG build can try
     /// four other styles. The layering is unchanged:
-    /// `TabPageMotion` only poses home and ask in place, and `TabPageSlot` mounts the more grid
+    /// `TabPageMotion` only poses home and ask in place, and `TabPageSlot` mounts the degree page
     /// and the first ask page with a transition, so home is never rebuilt and
     /// a chat in progress is never torn down. Each animation is scoped to the
     /// page's own opacity, scale and offset; nothing inside a page animates
@@ -660,13 +656,13 @@ struct ContentView: View {
                            onFreshChange: { askIsFresh = $0 })
                     .equatable()
             }
-            TabPageSlot(.more, selected: tab, isMounted: tab == .more) {
-                MoreGridView(
-                    tiles: MoreGridView.tiles(degreeAvailable: state.degreeFeatureAvailable,
-                                              ambassadorSignedIn: ambassador.isSignedIn),
-                    sweeperUnseen: !sweeperPageSeen,
-                    open: openMoreTile
-                )
+            TabPageSlot(.degree, selected: tab, isMounted: tab == .degree && state.degreeFeatureAvailable) {
+                // The degree page as a tab root (2026-12-11). It has no back
+                // chevron and never dismisses itself; its hub pushes pages
+                // with its own `navigationDestination(item:)`, which this
+                // stack serves, and those pages cover the bar like any push.
+                DegreeProgressView()
+                    .environmentObject(state)
             }
         }
     }
@@ -706,15 +702,10 @@ struct ContentView: View {
         askGeneration += 1
     }
 
-    private func openMoreTile(_ tile: MoreTile) {
-        switch tile {
-        case .sweeper: path.append(.sweeper)
-        case .degree: path.append(.degree)
-        case .classes: path.append(.classes)
-        case .reminders: path.append(.reminders)
-        case .calendar: path.append(.calendar)
-        case .settings: path.append(.settings)
-        }
+    /// The tabs the bar shows: degree only where the install has it
+    /// (`SmoothTab.available(degree:)`).
+    private var availableTabs: [SmoothTab] {
+        SmoothTab.available(degree: state.degreeFeatureAvailable)
     }
 
     /// Decided once per process on the first non-empty item list; the key is
@@ -851,9 +842,9 @@ struct ContentView: View {
     }
 
     /// The megaphone, in the header (it was a 38pt control in the row under
-    /// it until 2026-10-18). Same squircle as the Sweeper's and profile's
-    /// buttons were; only the action differs. Alone in the header since
-    /// 2026-12-08.
+    /// it until 2026-10-18). Same squircle as the alarm's and the menu's;
+    /// only the action differs. The middle of the header's three buttons
+    /// since 2026-12-11 (it was alone there from 2026-12-08).
     private var announcementFindsButton: some View {
         Button { openAnnouncements() } label: {
             // Marigold, the owner's pick (2026-10-18). The squircle is a fill
@@ -888,6 +879,57 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(unreadAnnouncementCount > 0 ? "announcements, \(unreadAnnouncementCount) new" : "announcements")
         .help("announcements")
+    }
+
+    /// The alarm, first of the header's three buttons (2026-12-11, Olisa:
+    /// "alarm is a seperate button on the top right"; it was the more grid's
+    /// "Alarm" tile). It opens the Sweeper's page. Drawn as it was when it
+    /// last stood in this header: an ink `alarm.fill` on a 22% tomato wash
+    /// (Marco, 2026-11-12: "it should still be red, but the icon should be
+    /// black"; a solid tomato was "far too orange"), with the small dark-red
+    /// "new" dot until the page has been opened once (`sweeperPageSeen`, set
+    /// by `SweeperView`). The dot is "new", not "on": the whole-Sweeper
+    /// switch has no control any more.
+    private var alarmButton: some View {
+        Button { path.append(.sweeper) } label: {
+            headerButton(color: .smoothTomato, fillOpacity: 0.22) {
+                Image(systemName: "alarm.fill")
+                    .font(.system(size: Self.headerGlyphSize, weight: .semibold))
+            }
+            .overlay(alignment: .topTrailing) {
+                if !sweeperPageSeen {
+                    Circle()
+                        .fill(Color.smoothTomatoInk)
+                        .frame(width: 11, height: 11)
+                        .overlay { Circle().stroke(Color.smoothPaper, lineWidth: 2) }
+                        .offset(x: 3, y: -3)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("alarm")
+        .help("alarm")
+    }
+
+    /// The menu, last of the header's three buttons (2026-12-11, Olisa:
+    /// "classes and reminders are put into the first page on the top right").
+    /// Classes and reminders were tiles on the more tab, and settings was
+    /// that tab's gear; the tab is gone, so all three live here, in the
+    /// order the tiles had them. A neutral squircle (`smoothMuted`, as the
+    /// gear's was) so it does not read as a fourth accent beside the
+    /// tomato alarm and the marigold megaphone.
+    private var menuButton: some View {
+        Menu {
+            Button("Classes") { path.append(.classes) }
+            Button("Reminders") { path.append(.reminders) }
+            Button("Settings") { path.append(.settings) }
+        } label: {
+            headerButton(icon: "line.3.horizontal", color: .smoothMuted)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("more")
+        .help("more")
     }
 
     /// Reschedule due-date reminders from the current (override-aware) items.
@@ -1078,25 +1120,28 @@ struct ContentView: View {
             }
 
             // 2, not 12, since 2026-11-11: the title may sit right beside the
-            // button (Marco: "even if the title sits a little closer"); the
-            // button never moves. With one button the title now has the row's
-            // width minus 42pt, so it reaches its 29pt ceiling.
+            // buttons (Marco: "even if the title sits a little closer"); the
+            // buttons never move.
             Spacer(minLength: 2)
 
-            // The megaphone is the header's only button since 2026-12-08 (the
-            // owner copied ChatGPT's layout): the Sweeper, ambassador and
-            // profile moved to the more tab, ask to the bar. Always here, even
-            // with nothing to list: a control that appears and disappears
-            // with the sync leaves the header a different shape on every
-            // launch, and the sheet says "no announcements" by itself. The
-            // title block is as tall as the button (`headerButtonSize`).
-            announcementFindsButton
-                .frame(height: Self.headerButtonSize)
-                // Centred over the filter and + below it (2026-12-09, Marco's
-                // own idea, option A on the options page), which puts its
-                // right edge at the shared `topRightInset`; the header itself
-                // is already 20pt in.
-                .padding(.trailing, Self.topRightInset - 20)
+            // Three buttons since 2026-12-11 (Olisa's layout request): alarm,
+            // megaphone, menu, left to right, 42pt squircles 8pt apart, the
+            // size and spacing this header had when it last held three. The
+            // megaphone was alone here from 2026-12-08 at 48 and then 52pt;
+            // three of those would leave the title about 130pt less, so the
+            // buttons give way and the title keeps shrinking through
+            // `ViewThatFits` as it always has. Always all three, even with
+            // nothing to list: a control that appears and disappears with the
+            // sync leaves the header a different shape on every launch. The
+            // title block is as tall as the buttons (`headerButtonSize`).
+            // The group's right edge is the header's own 20pt inset, level
+            // with the control row's + below it.
+            HStack(spacing: Self.headerButtonSpacing) {
+                alarmButton
+                announcementFindsButton
+                menuButton
+            }
+            .frame(height: Self.headerButtonSize)
         }
     }
 
@@ -1151,44 +1196,30 @@ struct ContentView: View {
     /// would read as a rating).
     static let ambassadorBadgeSymbol = "medal.fill"
 
-    /// The header's squircle (the megaphone's, now its only user). One
-    /// drawing, so a button added later cannot drift in size, fill or stroke.
-    /// A squircle, not a rounded square: `.continuous` corners are what make
-    /// it one, and 0.32 of the side matches the other controls. The owner
-    /// replaced the circles with these on 2026-11-06.
+    /// The header's squircle: the alarm's, the megaphone's and the menu's.
+    /// One drawing, so a button added later cannot drift in size, fill or
+    /// stroke. A squircle, not a rounded square: `.continuous` corners are
+    /// what make it one, and 0.32 of the side matches the other controls. The
+    /// owner replaced the circles with these on 2026-11-06.
     ///
-    /// **48pt again since 2026-12-08** (Marco: "make the announcements button
-    /// larger"). 48 is the height the title block reserves (`header`'s
-    /// `.frame(height: 48)`), so the lone button now spans the title row top
-    /// to bottom instead of floating 3pt inside it, and it is the size these
-    /// squircles had before the Sweeper's broom made three of them. The glyph
-    /// grows with it, 17pt to 20pt. The title gives up only 6pt of room for
-    /// it and keeps about 285pt on a 375pt phone, so "Smooth Wednesday" keeps
-    /// its 29pt ceiling (it was the three-button row's 218pt that pushed it
-    /// down to 24). Larger than 48 would stand taller than the title it sits
-    /// beside and start to read as the screen's main control.
+    /// **42pt since 2026-12-11** (Olisa's request for three buttons: alarm,
+    /// megaphone and menu). The row is 8pt-spaced (`headerButtonSpacing`) so
+    /// the three take 142pt, and the title gives way through `ViewThatFits`
+    /// (`dashboardTitlePointSizes`) rather than the buttons: the owner's old
+    /// rule for this header. Larger would crowd "Smooth Wednesday" off its
+    /// larger sizes on a 375pt phone. The glyph is 17pt, the 0.4 of the side
+    /// these squircles always had.
     ///
-    /// **52pt since the same night** (Marco, on the phone: "announcements
-    /// button should maybe be slightly larger and just stay in the top
-    /// right"; he had looked at moving it into the control row and kept it
-    /// here). The title block grows with it (`header` sizes both from this
-    /// constant), so the button never overhangs the row; the glyph is 22pt.
-    ///
-    /// From 2026-11-10 to 2026-12-08 it was 42pt: with the broom the row held
-    /// three buttons beside "Smooth Wednesday", and the owner's rule was that
-    /// the buttons give way before the title does.
-    static let headerButtonSize: CGFloat = 52
-    /// Where every tab's top-right button stands (2026-12-09): the right
-    /// edge of home's megaphone, the wizard page's history (three lines) and
-    /// the more tab's gear, all 52pt and 18pt from the top. Marco: the same
-    /// spot on every page "adds a little bit of formatting consistency that
-    /// makes the jump a little less large". 36 is not a tuned number: the
-    /// control row's filter and + are 38pt each, 8pt apart, 20pt from the
-    /// edge, so their pair's centre is 62pt in, and a 52pt button centred
-    /// over it ends 36pt in.
-    static let topRightInset: CGFloat = 20 + (38 + 8 + 38) / 2 - headerButtonSize / 2
-    /// The glyph in it: about 0.4 of the side, as 17pt was of 42.
-    static let headerGlyphSize: CGFloat = 22
+    /// History: 42pt from 2026-11-10, when the broom made three buttons; 48pt
+    /// on 2026-12-08 (Marco: "make the announcements button larger") and 52pt
+    /// the same night, when the megaphone stood alone; the wizard page's
+    /// history button kept that 52 on its own (`AssistantView.cornerSize`),
+    /// so the two pages do not share a size any more.
+    static let headerButtonSize: CGFloat = 42
+    /// The space between the header's buttons.
+    static let headerButtonSpacing: CGFloat = 8
+    /// The glyph in a header button.
+    static let headerGlyphSize: CGFloat = 17
     private static let headerShape = RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)
 
     private func headerButton(icon: String, color: Color) -> some View {
@@ -1199,7 +1230,7 @@ struct ContentView: View {
     }
 
     /// `fillOpacity` and `glyph` are 0.18 and ink for every button but the
-    /// Sweeper's, which wears the +'s old tomato (see `sweeperButton`).
+    /// Sweeper's, which wears the +'s old tomato (see `alarmButton`).
     private func headerButton<Glyph: View>(color: Color, fillOpacity: Double = 0.18,
                                            glyph glyphColor: Color = .smoothInk,
                                            @ViewBuilder glyph: () -> Glyph) -> some View {
@@ -1209,8 +1240,8 @@ struct ContentView: View {
             .background(Self.headerShape.fill(color.opacity(fillOpacity)))
             // No outline since 2026-12-08 (Marco: "remove the outline of the
             // announcements button"): the 18% wash alone draws the squircle.
-            // Touched 1pt beyond the drawing all round. When the button was
-            // 42pt that made the 44pt minimum; at 48 it is a margin for a thumb.
+            // Touched 1pt beyond the drawing all round: 42pt drawn, 44pt
+            // touched, the platform's minimum.
             .contentShape(Self.headerShape.inset(by: -1))
     }
 
@@ -1374,6 +1405,8 @@ struct ContentView: View {
         // Duo's trust, renewed before it lapses (a forced hidden sign-in,
         // at most once a week, only while everything else is healthy).
         state.renewDuoTrustIfDue()
+        // Path@Penn's session, kept warm quietly (no status, no sheet).
+        state.keepPathSessionIfDue()
         // Cheap (one cookie-jar read, no network) — refreshed on the same
         // activation/5-minute cadence as everything else here (and once at
         // launch by the `.task` above) so
@@ -1484,37 +1517,6 @@ struct ContentView: View {
             guard !item.isCompleted else { return }
             counts[item.assignment.course, default: 0] += 1
         }
-    }
-
-    /// What a card on the calendar page can do: the same closures the
-    /// timeline's cards use, so completing, editing or undoing there is the
-    /// same act as on home (the edit and draft sheets hang off this view,
-    /// outside the stack, so they open over the pushed page).
-    private var calendarActions: CalendarActions {
-        CalendarActions(
-            complete: { item in
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { vm.complete(item) }
-                rescheduleNotifications()
-            },
-            commit: { vm.commitCompletion($0) },
-            edit: { editing = $0 },
-            remove: { item in
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { vm.removeOwnTask(item) }
-                rescheduleNotifications()
-            },
-            undo: { vm.undoFacts($0); rescheduleNotifications() },
-            reviewDraft: { item in
-                if let draft = item.agentDraft { reviewingDraft = AgentDraftReview(draftID: draft.draftID) }
-            },
-            draftOpened: { item in
-                guard let draft = item.agentDraft else { return }
-                Task { await state.markAgentDraftSeen(draft.draftID) }
-            },
-            uncomplete: { item in
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { vm.uncomplete(item) }
-                rescheduleNotifications()
-            }
-        )
     }
 
     private func matchesClassFilter(_ item: DashItem) -> Bool {

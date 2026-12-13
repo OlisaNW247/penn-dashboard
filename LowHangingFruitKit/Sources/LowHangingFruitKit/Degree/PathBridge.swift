@@ -62,6 +62,55 @@ public enum PathScripts {
     }
     """
 
+    /// Copies the page's in-memory token into a cookie that outlives the app
+    /// run (2026-12-12). Penn's own `saveToken` writes `samauthtoken` as a
+    /// session cookie, which WebKit drops when the app quits, so every launch
+    /// meant a fresh PennKey sign-in and often a Duo push. The token is read
+    /// and written INSIDE the page and only the word "kept" comes back: the
+    /// wrong fix is returning the token to Swift to park it in the Keychain,
+    /// which breaks the rule that it never crosses into the app.
+    public static let keepToken: String = """
+    try {
+      if (typeof sam === "undefined" || !sam.auth || !sam.auth.token) { return "none"; }
+      document.cookie = "samauthtoken=" + encodeURIComponent(sam.auth.token) + "; max-age=82800; path=/; secure; samesite=lax";
+      return "kept";
+    } catch (e) {
+      return "none";
+    }
+    """
+
+    /// Lets Penn's own `restoreToken` read the kept cookie back into
+    /// `sam.auth.token`. Answers only "restored" or "none".
+    public static let restoreToken: String = """
+    try {
+      if (typeof sam === "undefined" || !sam.auth) { return "none"; }
+      if (!sam.auth.token && typeof sam.auth.restoreToken === "function") { sam.auth.restoreToken(); }
+      return sam.auth.token ? "restored" : "none";
+    } catch (e) {
+      return "none";
+    }
+    """
+
+    /// Clears the token and its cookie. Run before the reload that follows an
+    /// invalidation, or the dead token is restored again and again.
+    public static let forgetToken: String = """
+    try { if (typeof sam !== "undefined" && sam.auth) { sam.auth.clearToken(); } } catch (e) {}
+    try { document.cookie = "samauthtoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/"; } catch (e) {}
+    return "ok";
+    """
+
+    /// Penn's own keepalive call. Only "ok", "no-token" or "failed" comes
+    /// back, never the response.
+    public static let keepAlive: String = """
+    try {
+      if (typeof sam === "undefined" || !sam.auth || !sam.auth.token || !sam.cart || typeof sam.cart.read !== "function") { return "no-token"; }
+      await sam.cart.read({ source: 'keepAlive' });
+      return sam.auth.token ? "ok" : "no-token";
+    } catch (e) {
+      return (typeof sam !== "undefined" && sam.auth && sam.auth.token) ? "failed" : "no-token";
+    }
+    """
+
     /// The student's current curriculum entries, string fields only.
     ///
     /// `cur` is a history, not a list of current degrees. Each term's holder

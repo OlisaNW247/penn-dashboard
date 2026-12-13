@@ -50,14 +50,14 @@ struct SweeperPushTests {
     @Test("the Sweeper is a route on the dashboard's stack, distinct from every other page")
     func routeIsDistinct() {
         let routes: Set<ContentView.DashRoute> = [
-            .classes, .reminders, .settings, .sweeper, .grades, .degree, .ambassador,
+            .classes, .reminders, .settings, .sweeper, .grades, .ambassador,
         ]
-        #expect(routes.count == 7)
+        #expect(routes.count == 6)
         #expect(routes.contains(.sweeper))
         #expect(ContentView.DashRoute.sweeper != .reminders)
     }
 
-    @Test("the route enum declares the sweeper case beside the other more pages")
+    @Test("the route enum declares the sweeper case beside the other pushed pages")
     func routeDeclared() throws {
         let source = try uiSource("ContentView.swift")
         let start = try #require(source.range(of: "enum DashRoute: Hashable {"))
@@ -67,14 +67,16 @@ struct SweeperPushTests {
 
     // MARK: Ways in
 
-    @Test("the more tile pushes the Sweeper, exactly as it pushes reminders and classes")
-    func tilePushes() throws {
+    @Test("the header's alarm button pushes the Sweeper, exactly as the menu pushes reminders and classes")
+    func buttonPushes() throws {
         let source = try uiSource("ContentView.swift")
-        let open = try #require(source.range(of: "private func openMoreTile(_ tile: MoreTile)"))
-        let body = String(source[open.lowerBound...].prefix(400))
-        #expect(body.contains("case .sweeper: path.append(.sweeper)"))
-        #expect(body.contains("case .reminders: path.append(.reminders)"))
-        #expect(!body.contains("showSweeper"))
+        let alarm = try #require(source.range(of: "private var alarmButton: some View"))
+        let alarmBody = String(source[alarm.lowerBound...].prefix(300))
+        #expect(alarmBody.contains("Button { path.append(.sweeper) }"))
+        #expect(!alarmBody.contains("showSweeper"))
+        let menu = try #require(source.range(of: "private var menuButton: some View"))
+        let menuBody = String(source[menu.lowerBound...].prefix(500))
+        #expect(menuBody.contains("Button(\"Reminders\") { path.append(.reminders) }"))
     }
 
     @Test("-LHFShowSweeper lands on the pushed page, like -LHFShowSettings")

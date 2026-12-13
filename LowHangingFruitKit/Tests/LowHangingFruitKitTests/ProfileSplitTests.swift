@@ -53,7 +53,6 @@ struct ProfileSplitTests {
         ("disconnect confirmation", "Text(\"disconnect \\(target.label)?\")", "ClassesPage.swift", .classes),
         ("pennkey sheet", "PennKeyCredentialsSheet().environmentObject(state)", "ClassesPage.swift", .classes),
         ("recurring task sheet", "RecurringTaskSheet().environmentObject(state)", "ClassesPage.swift", .classes),
-        ("degree row", "Label(\"degree\", systemImage: \"graduationcap\")", "ProfileClassesSection.swift", .classes),
         ("class switch, rename, delete", "Label(\"rename class\"", "ProfileClassesSection.swift", .classes),
         ("deleted classes, restore", "Button(\"restore\")", "ProfileClassesSection.swift", .classes),
         ("add recurring task", "Label(\"add recurring task\"", "ProfileClassesSection.swift", .classes),
@@ -123,30 +122,24 @@ struct ProfileSplitTests {
 
     /// The opt-out `docs/PRIVACY.md` promises: the announcement "ai assist"
     /// switch, followed from the grid to the toggle.
-    @Test("the ai assist opt-out is reachable: grid tile, route, page, section, switch")
+    @Test("the ai assist opt-out is reachable: header menu, route, page, section, switch")
     func aiAssistReachable() throws {
-        for degree in [false, true] {
-            for signedIn in [false, true] {
-                #expect(MoreGridView.tiles(degreeAvailable: degree, ambassadorSignedIn: signedIn).contains(.reminders))
-            }
-        }
         let content = try uiSource("ContentView.swift")
-        let open = try #require(content.range(of: "private func openMoreTile(_ tile: MoreTile)"))
-        #expect(String(content[open.lowerBound...].prefix(500)).contains("case .reminders: path.append(.reminders)"))
+        let menu = try #require(content.range(of: "private var menuButton: some View"))
+        #expect(String(content[menu.lowerBound...].prefix(500)).contains("Button(\"Reminders\") { path.append(.reminders) }"))
         #expect(content.contains("case .reminders:\n                    RemindersPage()"))
         #expect(try uiSource("RemindersPage.swift").contains("ProfileNotificationsSection()"))
         #expect(try uiSource("ProfileNotificationsSection.swift").contains("Toggle(\"ai assist\", isOn: Binding("))
         #expect(try uiSource("ProfileNotificationsSection.swift").contains("set: { state.setAnnouncementAIEnabled($0) }"))
     }
 
-    @Test("classes and the gear's settings are reachable from the grid, and each page is its own route")
+    @Test("classes and settings are reachable from the header's menu, and each page is its own route")
     func pagesReachable() throws {
         let content = try uiSource("ContentView.swift")
         #expect(content.contains("case .classes:\n                    ClassesPage()"))
         #expect(content.contains("case .settings:\n                    SettingsPage()"))
-        #expect(content.contains("case .classes: path.append(.classes)"))
-        #expect(content.contains("case .settings: path.append(.settings)"))
-        #expect(try uiSource("MoreGridView.swift").contains("Button { open(.settings) }"))
+        #expect(content.contains("Button(\"Classes\") { path.append(.classes) }"))
+        #expect(content.contains("Button(\"Settings\") { path.append(.settings) }"))
         // The old route is gone everywhere it was used.
         #expect(!content.contains("path = [.profile]"))
         #expect(!content.contains("path.append(.profile)"))
@@ -183,10 +176,10 @@ struct ProfileSplitTests {
         let policy = try repoText("docs/PRIVACY.md")
         #expect(!policy.contains("Profile →"))
         #expect(!policy.contains("in Settings"))
-        #expect(policy.contains("it off under More → reminders → notifications)"))
-        #expect(policy.contains("**Disconnecting Canvas** (More → classes → accounts → canvas)"))
-        #expect(policy.contains("More → settings (the gear at the top right) → sync"))
-        #expect(policy.contains("**More → settings → ambassador**"))
-        #expect(policy.contains("More → settings has a \"send feedback\" row"))
+        #expect(policy.contains("it off under Menu → reminders → notifications)"))
+        #expect(policy.contains("**Disconnecting Canvas** (Menu → classes → accounts → canvas)"))
+        #expect(policy.contains("Menu → settings (the menu at the top right of the home page) → sync"))
+        #expect(policy.contains("**Menu → settings → ambassador**"))
+        #expect(policy.contains("Menu → settings has a \"send feedback\" row"))
     }
 }

@@ -19,7 +19,9 @@ struct DegreePlanClassesPage: View {
 
     @State private var roadSheet: DegreeRoadSheetTarget?
     @State private var showAdvisorQuestions = false
-    @State private var showAsk = false
+    /// "why" pops back to the degree tab, where the planner's answer sits in
+    /// the chat (2026-12-11: the chat has no page of its own any more).
+    @Environment(\.dismiss) private var dismiss
 
     private var running: Bool { state.degreePlannerIsRunning }
 
@@ -64,10 +66,7 @@ struct DegreePlanClassesPage: View {
                     .environmentObject(state)
             }
         }
-        .navigationDestination(isPresented: $showAsk) {
-            DegreeAskPage()
-        }
-        .pathSignInSheet(enabled: !showAdvisorQuestions && roadSheet == nil && !showAsk)
+        .pathSignInSheet(enabled: !showAdvisorQuestions && roadSheet == nil)
     }
 
     // MARK: Planner
@@ -122,7 +121,7 @@ struct DegreePlanClassesPage: View {
                 if planBefore != nil {
                     textButton("undo") { state.undoDegreePlannerRun() }
                 }
-                textButton("why") { showAsk = true }
+                textButton("why") { dismiss() }
                 Spacer(minLength: 0)
                 closeButton
             }

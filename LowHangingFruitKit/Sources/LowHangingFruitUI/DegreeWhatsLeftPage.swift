@@ -164,7 +164,7 @@ struct DegreeWhatsLeftPage: View {
             } label: {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("goal")
-                        .font(.lhfMono(10))
+                        .degreeLabel(10)
                         .foregroundStyle(Color.smoothMuted)
                     HStack(spacing: 4) {
                         Text(DegreePlanMath.termLabel(position.goalTermCode))
@@ -227,7 +227,7 @@ struct DegreeAuditSection: View {
                     Spacer(minLength: 8)
                     if let figure {
                         Text(figure)
-                            .font(.lhfMono(13, weight: .semibold))
+                            .font(.degreeValue(15))
                             .foregroundStyle(Color.smoothInk)
                     }
                 }

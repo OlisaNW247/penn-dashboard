@@ -14,6 +14,8 @@ import Foundation
 // of the stairs does.
 
 public enum DegreeConversation {
+    // MARK: Starters
+
     // MARK: Registration
 
     /// The term whose advance registration is near, as a term code, or nil.

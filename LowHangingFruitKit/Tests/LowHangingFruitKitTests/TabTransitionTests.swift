@@ -26,7 +26,7 @@ struct TabTransitionTests {
         }
 
     /// Where a page mounted on demand can come from: a known tab, or none.
-    private static let previousTabs: [SmoothTab?] = [nil, .home, .ask, .more]
+    private static let previousTabs: [SmoothTab?] = [nil, .home, .ask, .degree]
 
     // MARK: The styles
 
@@ -99,11 +99,11 @@ struct TabTransitionTests {
         }
         // A page mounted on demand rises from the same place, whichever tab it left...
         for previous in Self.previousTabs {
-            #expect(SmoothTabMotion.entryPose(of: .more, from: previous, style: .fadeThrough,
+            #expect(SmoothTabMotion.entryPose(of: .degree, from: previous, style: .fadeThrough,
                                               reduceMotion: false) == waiting)
         }
         // ...and leaves where it stands.
-        #expect(SmoothTabMotion.exitPose(of: .more, style: .fadeThrough, reduceMotion: false) == .faded)
+        #expect(SmoothTabMotion.exitPose(of: .degree, style: .fadeThrough, reduceMotion: false) == .faded)
         #expect(TabPagePose.faded == TabPagePose(opacity: 0, scale: 1, x: 0, y: 0))
         #expect(TabPagePose.shown == TabPagePose(opacity: 1, scale: 1, x: 0, y: 0))
     }
@@ -147,12 +147,12 @@ struct TabTransitionTests {
                 == TabPagePose(opacity: 0, scale: 1, x: d, y: 0))
         #expect(SmoothTabMotion.entryPose(of: .ask, from: .home, style: .shortSlide, reduceMotion: false)
                 == TabPagePose(opacity: 0, scale: 1, x: d, y: 0))
-        #expect(SmoothTabMotion.entryPose(of: .ask, from: .more, style: .shortSlide, reduceMotion: false)
+        #expect(SmoothTabMotion.entryPose(of: .ask, from: .degree, style: .shortSlide, reduceMotion: false)
                 == TabPagePose(opacity: 0, scale: 1, x: -d, y: 0))
-        // The more grid comes in from, and leaves to, the right.
-        #expect(SmoothTabMotion.entryPose(of: .more, from: .home, style: .shortSlide, reduceMotion: false)
+        // The degree page comes in from, and leaves to, the right.
+        #expect(SmoothTabMotion.entryPose(of: .degree, from: .home, style: .shortSlide, reduceMotion: false)
                 == TabPagePose(opacity: 0, scale: 1, x: d, y: 0))
-        #expect(SmoothTabMotion.exitPose(of: .more, style: .shortSlide, reduceMotion: false)
+        #expect(SmoothTabMotion.exitPose(of: .degree, style: .shortSlide, reduceMotion: false)
                 == TabPagePose(opacity: 0, scale: 1, x: d, y: 0))
         let arrive = SmoothTabMotion.settle.delay(SmoothTabMotion.handOff)
         #expect(SmoothTabMotion.fade(arriving: true, style: .shortSlide, reduceMotion: false) == arrive)
@@ -171,8 +171,8 @@ struct TabTransitionTests {
             }
         }
         for style in [TabTransitionStyle.crossFade, .instant] {
-            #expect(SmoothTabMotion.entryPose(of: .more, from: .home, style: style, reduceMotion: false) == .faded)
-            #expect(SmoothTabMotion.exitPose(of: .more, style: style, reduceMotion: false) == .faded)
+            #expect(SmoothTabMotion.entryPose(of: .degree, from: .home, style: style, reduceMotion: false) == .faded)
+            #expect(SmoothTabMotion.exitPose(of: .degree, style: style, reduceMotion: false) == .faded)
         }
         for arriving in [false, true] {
             #expect(SmoothTabMotion.fade(arriving: arriving, style: .crossFade, reduceMotion: false) == SmoothTabMotion.reducedFade)
@@ -196,10 +196,10 @@ struct TabTransitionTests {
                                                    reduceMotion: true) == .faded, "\(style)")
             }
             for previous in Self.previousTabs {
-                #expect(SmoothTabMotion.entryPose(of: .more, from: previous, style: style, reduceMotion: true) == .faded)
+                #expect(SmoothTabMotion.entryPose(of: .degree, from: previous, style: style, reduceMotion: true) == .faded)
                 #expect(SmoothTabMotion.entryPose(of: .ask, from: previous, style: style, reduceMotion: true) == .faded)
             }
-            #expect(SmoothTabMotion.exitPose(of: .more, style: style, reduceMotion: true) == .faded)
+            #expect(SmoothTabMotion.exitPose(of: .degree, style: style, reduceMotion: true) == .faded)
             if style != .instant {
                 #expect(SmoothTabMotion.bar(style: style, reduceMotion: true) == SmoothTabMotion.reducedFade)
             }
@@ -242,8 +242,8 @@ struct TabTransitionTests {
         #expect(!body.contains(".zIndex("))
         let home = try #require(body.range(of: "dashboardPage"))
         let ask = try #require(body.range(of: "TabPageSlot(.ask"))
-        let more = try #require(body.range(of: "TabPageSlot(.more"))
-        #expect(home.lowerBound < ask.lowerBound && ask.lowerBound < more.lowerBound)
+        let degree = try #require(body.range(of: "TabPageSlot(.degree"))
+        #expect(home.lowerBound < ask.lowerBound && ask.lowerBound < degree.lowerBound)
     }
 
     @Test("the ask page is built in the tap, before the tab changes, and never built twice for one tap")
@@ -256,7 +256,7 @@ struct TabTransitionTests {
         #expect(will.lowerBound < set.lowerBound)
 
         let source = try uiSource("ContentView.swift")
-        #expect(source.contains("SmoothTabBar(selection: $tab, willSelect: prepareForTab)"))
+        #expect(source.contains("SmoothTabBar(selection: $tab, tabs: availableTabs, willSelect: prepareForTab)"))
         let prepare = try #require(source.range(of: "private func prepareForTab(_ next: SmoothTab)"))
         let prepareBody = String(source[prepare.lowerBound...].prefix(900))
         #expect(prepareBody.contains("guard next == .ask else { return }"))

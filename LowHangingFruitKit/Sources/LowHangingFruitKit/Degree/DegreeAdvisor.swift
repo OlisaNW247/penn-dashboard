@@ -314,11 +314,15 @@ public struct DegreeAdvisorOutcome: Sendable, Equatable {
     public let plan: DegreePlan
     public let applied: [DegreeAdvisorChange]
     public let skipped: Int
+    /// Classes the taken gate left out (2026-12-11, `DegreeTaken`): not counted
+    /// in `skipped`, because the reply says why in its own line.
+    public let leftOut: [DegreeTakenDrop]
 
-    public init(plan: DegreePlan, applied: [DegreeAdvisorChange], skipped: Int) {
+    public init(plan: DegreePlan, applied: [DegreeAdvisorChange], skipped: Int, leftOut: [DegreeTakenDrop] = []) {
         self.plan = plan
         self.applied = applied
         self.skipped = skipped
+        self.leftOut = leftOut
     }
 }
 
@@ -804,12 +808,21 @@ public enum DegreeAdvisor {
     /// came back well-formed: a course the audit does not offer, or a semester
     /// outside the ones listed, would then reach the student's plan.
     public static func apply(
-        _ actions: [DegreeAdvisorAction], to plan: DegreePlan, brief: DegreeAdvisorBrief
+        _ actions: [DegreeAdvisorAction], to plan: DegreePlan, brief: DegreeAdvisorBrief,
+        taken: DegreeTaken = .empty
     ) -> DegreeAdvisorOutcome {
         var working = plan
         var applied: [DegreeAdvisorChange] = []
         var skipped = 0
+        var leftOut: [DegreeTakenDrop] = []
         for action in actions {
+            // The taken gate (2026-12-11): an add of a course the record shows,
+            // under that code or an alias, is left out and reported. The brief's
+            // own `taken` set is exact codes only and is what the server saw.
+            if action.op == .add, let drop = taken.drop(action.code) {
+                leftOut.append(drop)
+                continue
+            }
             if let result = applyOne(action, to: working, brief: brief) {
                 working = result.plan
                 applied.append(result.change)
@@ -817,7 +830,7 @@ public enum DegreeAdvisor {
                 skipped += 1
             }
         }
-        return DegreeAdvisorOutcome(plan: working, applied: applied, skipped: skipped)
+        return DegreeAdvisorOutcome(plan: working, applied: applied, skipped: skipped, leftOut: leftOut)
     }
 
     private static func applyOne(

@@ -94,8 +94,8 @@ struct DegreeStartPage: View {
     }
 }
 
-/// The press feel of the more grid's tiles, for the degree pages' large
-/// buttons (`MoreGridView`'s own style is private to its file).
+/// The press feel the more grid's tiles had (the grid is gone since
+/// 2026-12-11), for the degree pages' large buttons.
 struct DegreePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

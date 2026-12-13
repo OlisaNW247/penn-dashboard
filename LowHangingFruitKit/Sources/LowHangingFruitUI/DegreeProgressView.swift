@@ -216,8 +216,9 @@ enum DegreeRoadSheetTarget: Identifiable, Equatable {
 
 /// The degree tile's page (`ContentView.DashRoute.degree`), redesigned on
 /// 2026-12-09 to Marco's spec. Before any audit it is the start page, one
-/// button ("Audit my degree"); after, the hub (`DegreeHubPage`): the term, a
-/// compact "what's left", and four large buttons that each push a page.
+/// button ("Audit my degree"); after, the hub (`DegreeHubPage`): the schedule
+/// with the chat under it (2026-12-11), and quiet links that push the other
+/// pages.
 ///
 /// What this view owns, because only it is on screen in both states:
 ///
@@ -245,6 +246,16 @@ struct DegreeProgressView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var route: DegreeHubRoute?
+    /// A full-schedule block's page (2026-12-11), pushed beside `route` so
+    /// the four tiles keep their `CaseIterable` enum.
+    @State private var termRoute: DegreeTermRoute?
+    /// The chat's proposal page, pushed from a proposal card (2026-12-11).
+    @State private var proposalRoute: DegreeProposalRoute?
+    /// The pencil's edit sheet, for one term. Presented here, with the advisor
+    /// questions sheet, because the chat is on the hub and a sheet cannot
+    /// present over another presenter's sheet.
+    @State private var editTerm: PlanSheetTarget?
+    @State private var showAdvisorQuestions = false
     /// Set by the start page's button: the next audit to land is the first.
     @State private var introRequested = false
     @State private var intro: StairMomentVariant?
@@ -264,7 +275,10 @@ struct DegreeProgressView: View {
     var body: some View {
         Group {
             if hasAudit {
-                DegreeHubPage(open: { route = $0 })
+                DegreeHubPage(open: { route = $0 }, openTerm: { termRoute = DegreeTermRoute(termCode: $0) },
+                              openEdit: { editTerm = PlanSheetTarget(termCode: $0) },
+                              openAdvisorQuestions: { showAdvisorQuestions = true },
+                              openProposal: { proposalRoute = DegreeProposalRoute(messageID: $0) })
             } else {
                 DegreeStartPage(onAudit: startFirstAudit)
             }
@@ -273,11 +287,21 @@ struct DegreeProgressView: View {
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
-        .onAppear { state.loadDegreePlanIfNeeded() }
+        .onAppear {
+            state.loadDegreePlanIfNeeded()
+#if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-LHFSandboxDemo") { state.installDegreeSandboxDemo() }
+#endif
+        }
         // Keyed on `hasAudit`, so the reads start the moment the first audit
         // lands as well as on every open after it.
         .task(id: hasAudit) {
             guard hasAudit else { return }
+#if DEBUG
+            // `-LHFShowSandbox`: open the Sandbox once the degree tab is up.
+            if ProcessInfo.processInfo.arguments.contains("-LHFShowSandbox"), route == nil { route = .sandbox }
+#endif
             await state.refreshDegreeAudit(force: false)
             await state.ensureAllDegreeAudits()
         }
@@ -304,12 +328,40 @@ struct DegreeProgressView: View {
             switch route {
             case .plan: DegreePlanClassesPage()
             case .whatsLeft: DegreeWhatsLeftPage()
-            case .tryMajor: DegreeTryMajorPage()
-            case .ask: DegreeAskPage()
+            case .sandbox: DegreeSandboxPage()
             }
         }
-        // The sign-in page, unless a page is pushed: each page presents its own.
-        .pathSignInSheet(enabled: route == nil)
+        .navigationDestination(item: $termRoute) { term in
+            DegreeTermPage(termCode: term.termCode, openEdit: { editTerm = PlanSheetTarget(termCode: $0) })
+        }
+        .navigationDestination(item: $proposalRoute) { proposal in
+            DegreeProposalPage(messageID: proposal.messageID)
+        }
+        .sheet(item: $editTerm) { target in
+            DegreeSemesterSheet(termCode: target.termCode, editing: true, onPlanTheRest: {
+                editTerm = nil
+                // A push cannot start while the sheet is still leaving.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    route = .plan
+                }
+            })
+            .environmentObject(state)
+        }
+        .sheet(isPresented: $showAdvisorQuestions, onDismiss: {
+            // The sheet re-runs the planner itself when an answer changed.
+            state.degreeAdvisorQuestionsClosed()
+        }) {
+            // The planner's answer lands in the chat: it shares the history
+            // (`degreeAdvisorMessages`).
+            DegreeAdvisorQuestionsSheet(onUpdate: {
+                state.runDegreePlanner(question: DegreeAdvisorQuestionsSheet.updatePrompt)
+            })
+            .environmentObject(state)
+        }
+        // The sign-in page, unless a page or a sheet is up: each presents its own.
+        .pathSignInSheet(enabled: route == nil && termRoute == nil && proposalRoute == nil
+                         && editTerm == nil && !showAdvisorQuestions)
     }
 
     /// The start page's button: the student's own ask, so the portal may type

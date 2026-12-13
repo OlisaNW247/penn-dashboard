@@ -155,8 +155,13 @@ extension AppState {
     // MARK: Which codes
 
     /// The columns the road draws, built the way `degreeRoad` builds them.
-    private func courseReviewColumns() -> [TimelineColumn] {
-        let audits = degreeAudits
+    func courseReviewColumns() -> [TimelineColumn] {
+        courseReviewColumns(plan: degreePlan, audits: degreeAudits)
+    }
+
+    /// The same columns for a plan that is not the live one (a proposal the
+    /// chat made), against the audits that plan was made from.
+    func courseReviewColumns(plan: DegreePlan, audits: [DegreeLabeledAudit]) -> [TimelineColumn] {
         var lookup: DegreeAudit?
         if let first = audits.first?.audit {
             if audits.count == 1 {
@@ -170,7 +175,7 @@ extension AppState {
             }
         }
         return DegreeTimeline.columns(
-            history: degree.history, plan: degreePlan, audit: lookup, now: Date())
+            history: degree.history, plan: plan, audit: lookup, now: Date())
     }
 
     /// Every course the road knows: the semesters ahead first, then the

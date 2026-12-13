@@ -29,6 +29,10 @@ struct DegreeAdvisorMessage: Identifiable, Equatable {
     /// The rows of a card restored from the phone's kept conversation, where
     /// the edits themselves (and so "undo") are no longer known.
     var restoredLines: [String] = []
+    /// A plan made against a program the student has not declared, held in
+    /// memory only (2026-12-11). Never restored from the kept conversation.
+    var proposal: DegreeProposal? = nil
+    var proposalStatus: DegreeProposalStatus = .open
 }
 
 /// The display lines of an engine plan's card. Pure, so a test can read them
@@ -50,7 +54,7 @@ struct DegreeAdvisorPlanLines: Equatable {
 }
 
 /// The helpers of the degree chat that outlived its sheet. The conversation is
-/// "Ask" on the degree hub (`DegreeAskPage`, `DegreeConversationView`), where the machinery
+/// The degree tab's chat (`DegreeHubPage`, `DegreeConversationView`), where the machinery
 /// of the old "plan with ai" sheet moved: the send, the what-if round trip
 /// (`activeAudits`), undo and the plan card. What stays here is the pure text
 /// the page and the planner's run still use: the plan card's lines and the

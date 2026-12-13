@@ -18,7 +18,7 @@ name: tests
 
 on:
   push:
-    branches: [v11, v12, degree-progress, v10, v8, main]
+    branches: [v11, v12, degree-progress, olisa/degree-tab, v10, v8, main]
     paths:
       - "LowHangingFruitKit/**"
       - "backend/**"
@@ -121,6 +121,15 @@ jobs:
       - name: Test
         working-directory: backend
         run: deno test --no-check --allow-env --allow-net --allow-read=test/fixtures test/
+      # The degree planner's types (2026-12-13): the sample-plan work was
+      # written on a Mac with no Deno, so this is its only type check. It
+      # does not fail the job: Deno 2.9 reports three old `Timeout` errors in
+      # files this function imports (CLAUDE.md), and the log is read by hand.
+      - name: Type-check degree-advisor (report only)
+        if: always()
+        continue-on-error: true
+        working-directory: backend
+        run: deno check --no-lock supabase/functions/degree-advisor/index.ts test/degree_sample_plan.test.ts
 
   extension:
     name: chrome-extension npm test

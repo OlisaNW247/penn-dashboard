@@ -31,6 +31,7 @@ import type {
   Unfilled,
 } from "./types.ts";
 import { pennPolicy, type Policy } from "./policy.ts";
+import { buildSampleHints, type GridSpot } from "./samplePlan.ts";
 
 const EPS = 1e-9;
 const HORIZON = 12;
@@ -789,6 +790,27 @@ interface Run {
   placed: Map<number, number>;
   unplaced: number[];
   finishIdx: number;
+  /** Pinned courses (by course index) the schedule could not put where the
+   *  student asked, with the reason in words. */
+  pinMisses: Map<number, string>;
+}
+
+/** What a schedule may know beyond the scenario's own loads. The first two are
+ *  HARD (the student's words); the rest are the plan-of-study preference and
+ *  are offered only to the variants that may be thrown away. */
+interface SchedExtras {
+  /** course index -> term index it must be placed in */
+  pins?: Map<number, number>;
+  /** term index -> most credit units, registered ones included */
+  termMax?: Map<number, number>;
+  /** course index -> where the grid first names it (orders the courses) */
+  grid?: Map<number, GridSpot>;
+  /** also steer a course toward the season the grid takes it in */
+  seasons?: boolean;
+  /** term index -> the grid's load for that term (fall/spring only) */
+  softCap?: (number | null)[];
+  /** course index -> earliest term index the grid suggests */
+  floor?: Map<number, number>;
 }
 
 function runSchedule(
@@ -802,6 +824,7 @@ function runSchedule(
    *  term's load is registered plus planned, so these seed the load; a term
    *  already at or over its cap simply has no room (never negative). */
   seed: number[],
+  extras: SchedExtras = {},
 ): Run {
   const byCi = new Map(items.map((i) => [i.ci, i]));
   const load = terms.map((_, i) => seed[i] ?? 0);
@@ -809,13 +832,19 @@ function runSchedule(
   const failed = new Set<number>();
 
   const offeredIn = (it: Item, t: number) => noOfferingData(it.course) || it.course.offered[seasonOf(terms[t])];
-  const room = (t: number, credits: number): boolean => {
+  const room = (t: number, credits: number, soft = true): boolean => {
+    const hard = extras.termMax?.get(t);
     if (seasonOf(terms[t]) === "summer") {
       // One summer's limit only: Engineering's handbook (Enrollment page,
       // read 2026-11-26) sets no cap across summers, so no running total.
-      return params.summer && load[t] + credits <= params.summerLoad + EPS;
+      return params.summer && load[t] + credits <= Math.min(params.summerLoad, hard ?? Infinity) + EPS;
     }
-    return load[t] + credits <= params.maxLoad + EPS;
+    let limit = Math.min(params.maxLoad, hard ?? Infinity);
+    // The grid's load for the term is only a preference: never below one
+    // course's worth, and only for the variants that may be discarded.
+    const shaped = soft ? extras.softCap?.[t] : null;
+    if (shaped !== null && shaped !== undefined) limit = Math.min(limit, Math.max(shaped, 1));
+    return load[t] + credits <= limit + EPS;
   };
   const put = (it: Item, t: number) => {
     placed.set(it.ci, t);
@@ -842,6 +871,16 @@ function runSchedule(
       const ua = cons.urgent.has(a.ci), ub = cons.urgent.has(b.ci);
       if (ua !== ub) return ua ? -1 : 1;
     }
+    // With a plan of study, the course Penn's grid puts first goes first;
+    // courses the grid does not name wait behind the ones it does.
+    if (extras.grid) {
+      const ga = extras.grid.get(a.ci)?.g, gb = extras.grid.get(b.ci)?.g;
+      if (ga !== gb) {
+        if (ga === undefined) return 1;
+        if (gb === undefined) return -1;
+        return ga - gb;
+      }
+    }
     const ha = cons.height.get(a.ci)!, hb = cons.height.get(b.ci)!;
     if (ha !== hb) return hb - ha;
     const sa = noOfferingData(a.course) ? 3 : Object.values(a.course.offered).filter(Boolean).length;
@@ -849,7 +888,31 @@ function runSchedule(
     if (sa !== sb) return sa - sb;
     return a.course.code < b.course.code ? -1 : 1;
   };
+  // A pinned course holds its credits in its term from the start, or a
+  // higher-priority course would fill the term first. Pairs (a senior project)
+  // are not pinned: their season rule is the rule.
+  const reserved = new Map<number, number>();
+  const pinMisses = new Map<number, string>();
+  for (const [ci, t] of extras.pins ?? []) {
+    const it = byCi.get(ci);
+    if (!it) continue;
+    if (cons.next.has(ci) || cons.linkedFrom.has(ci)) {
+      pinMisses.set(ci, "it is tied to the senior project's fall and spring pair");
+      continue;
+    }
+    if (room(t, it.course.credits, false)) {
+      load[t] += it.course.credits;
+      reserved.set(ci, t);
+    }
+  }
+  const release = (ci: number) => {
+    const t = reserved.get(ci);
+    if (t === undefined) return;
+    load[t] -= byCi.get(ci)!.course.credits;
+    reserved.delete(ci);
+  };
   const fail = (it: Item) => {
+    release(it.ci);
     failed.add(it.ci);
     const link = cons.next.get(it.ci);
     if (link !== undefined) failed.add(link);
@@ -876,7 +939,37 @@ function runSchedule(
     const link = cons.next.get(it.ci);
     const second = link !== undefined ? byCi.get(link)! : undefined;
     let done = false;
-    for (let t = 0; t < terms.length && !done; t++) {
+    const pinAt = extras.pins?.get(it.ci);
+    if (pinAt !== undefined && !pinMisses.has(it.ci)) {
+      release(it.ci);
+      const why = !offeredIn(it, pinAt) ? "it is not offered then"
+        : !predsOk(it.ci, pinAt, undefined) ? "its prerequisites would not be done by then"
+        : !room(pinAt, it.course.credits, false) ? "that semester has no room for it"
+        : null;
+      if (why === null) {
+        put(it, pinAt);
+        done = true;
+      } else pinMisses.set(it.ci, why);
+    }
+    const low = extras.floor?.get(it.ci) ?? 0;
+    const wantSeason = !second && !done && extras.seasons ? extras.grid?.get(it.ci)?.season : undefined;
+    if (wantSeason) {
+      // The first term that fits, unless the grid's season for this course
+      // comes up within the next two terms and fits too.
+      const fits = (t: number) => offeredIn(it, t) && predsOk(it.ci, t, undefined) && room(t, it.course.credits);
+      let at = -1;
+      for (let t = low; t < terms.length; t++) if (fits(t)) { at = t; break; }
+      if (at >= 0 && seasonOf(terms[at]) !== wantSeason && seasonOf(terms[at]) !== "summer") {
+        for (let t = at + 1; t <= at + 2 && t < terms.length; t++) {
+          if (seasonOf(terms[t]) === wantSeason && fits(t)) { at = t; break; }
+        }
+      }
+      if (at >= 0) {
+        put(it, at);
+        done = true;
+      }
+    }
+    for (let t = low; t < terms.length && !done; t++) {
       if (!offeredIn(it, t) || !predsOk(it.ci, t, undefined) || !room(t, it.course.credits)) continue;
       if (second) {
         if (seasonOf(terms[t]) !== "fall") continue;
@@ -900,7 +993,7 @@ function runSchedule(
   for (const t of placed.values()) finishIdx = Math.max(finishIdx, t);
   seed.forEach((cu, i) => { if (cu > EPS) finishIdx = Math.max(finishIdx, i); });
   const unplaced = items.filter((i) => !placed.has(i.ci)).map((i) => i.ci);
-  return { placed, unplaced, finishIdx };
+  return { placed, unplaced, finishIdx, pinMisses };
 }
 
 // ---------------------------------------------------------------------------
@@ -971,7 +1064,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
 
   const taken = new Set(req.taken.map((c) => canon(normalizeCode(c))));
   const avoid = new Set((req.avoid ?? []).map((c) => canon(normalizeCode(c))));
-  const prefer = new Set((req.prefer ?? []).map((c) => canon(normalizeCode(c))));
+  const prefer = new Set([...(req.prefer ?? []), ...(req.pins ?? []).map((p) => p.code)].map((c) => canon(normalizeCode(c))));
   const waive = new Set(req.waive ?? []);
 
   // ---- the student's recorded advisor answers ---------------------------
@@ -1186,6 +1279,58 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
 
   const seed = terms.map((t) => Math.max(0, req.registered?.[t] ?? 0));
 
+  // ---- the student's pins and per-term limits (hard) -----------------------
+  // "Put CIS 3200 in fall 2027" and "keep spring 2027 to 4 cu" are the
+  // student's words, not preferences: they reach every scenario's schedule as
+  // constraints. A pin only moves a course the plan already needs (a pinned
+  // course no open requirement wants is not added, and the plan says so), and
+  // one that cannot be honoured is reported, never silently dropped.
+  const termIndex = new Map(terms.map((t, i) => [t, i] as const));
+  const pinInfo: { code: string; term: string; ci?: number; idx?: number; why?: string }[] = [];
+  const hardExtras: SchedExtras = {};
+  for (const p of (req.pins ?? []).slice(0, 20)) {
+    const key = canon(normalizeCode(p.code));
+    const ci = byKey.get(key);
+    const idx = termIndex.get(p.term);
+    const info: (typeof pinInfo)[number] = { code: normalizeCode(p.code), term: p.term, ci, idx };
+    if (taken.has(key)) info.why = "you have already taken or registered for it";
+    else if (avoid.has(key)) info.why = "you also asked to leave it out";
+    else if (idx === undefined) info.why = "that semester is outside the terms planned";
+    else if (ci === undefined) info.why = "it is not in Penn's course catalogue data";
+    pinInfo.push(info);
+    if (!info.why && ci !== undefined && idx !== undefined) {
+      (hardExtras.pins ??= new Map()).set(ci, idx);
+    }
+  }
+  for (const m of (req.termMax ?? []).slice(0, 12)) {
+    const idx = termIndex.get(m.term);
+    if (idx !== undefined && m.maxCu > 0) (hardExtras.termMax ??= new Map()).set(idx, m.maxCu);
+  }
+
+  // ---- Penn's plan of study, as an ordering preference ---------------------
+  const hints = req.samplePlans && req.samplePlans.length > 0
+    ? buildSampleHints(req.samplePlans, (c) => canon(normalizeCode(c)), req.history, req.currentTerm, req.degrees.length)
+    : null;
+  const gridSpots = new Map<number, GridSpot>();
+  const gridFloor = new Map<number, number>();
+  let gridShape: (number | null)[] | undefined;
+  if (hints) {
+    const fallSpring = terms.map((t, i) => (seasonOf(t) === "summer" ? -1 : i)).filter((i) => i >= 0);
+    for (const [key, spot] of hints.spots) {
+      const ci = byKey.get(key);
+      if (ci === undefined) continue;
+      gridSpots.set(ci, spot);
+      const n = Math.floor(spot.g) - hints.shift;
+      if (n > 0 && n < fallSpring.length) gridFloor.set(ci, fallSpring[n]);
+    }
+    // The grid's load is a shape only when the student named none.
+    if (hints.units && req.maxLoad === undefined) {
+      let k = 0;
+      gridShape = terms.map((t) => (seasonOf(t) === "summer" ? null : (hints.units![hints.shift + k++] ?? null)));
+      if (gridShape.every((u) => u === null)) gridShape = undefined;
+    }
+  }
+
   // A load the student reports they are already approved for is a fact: no
   // note, label or approval may call it something still to be granted. The
   // figure is the load they named, else Penn's approved load; the wrong fix is
@@ -1241,12 +1386,59 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   const runs = defs.map((d) => {
     // "best" schedules its own course set; the others share the main one.
     const A = d.id === "best" ? bestA : mainA;
-    // Two list orders; keep the one that finishes sooner (ties: the first).
-    const first = runSchedule(A.items, A.cons, terms, d, policy, 0, seed);
-    const second = A.cons.urgent.size ? runSchedule(A.items, A.cons, terms, d, policy, 1, seed) : first;
+    // How far a schedule is from Penn's grid: pairs of grid courses taken in
+    // the reverse of the grid's order weigh a thousand times a course in a
+    // season the grid does not take it in.
+    const gridMetric = (r: Run): number => {
+      const at = [...r.placed].filter(([ci]) => gridSpots.has(ci)).map(([ci, t]) => ({ g: gridSpots.get(ci)!.g, t, season: gridSpots.get(ci)!.season }));
+      let inversions = 0, offSeason = 0;
+      for (const a of at) {
+        if (seasonOf(terms[a.t]) !== a.season) offSeason++;
+        for (const b of at) if (a.g < b.g && a.t > b.t) inversions++;
+      }
+      return inversions * 1000 + offSeason;
+    };
     const score = (r: Run) => [r.unplaced.length, r.finishIdx] as const;
-    const [fa, fb] = [score(first), score(second)];
-    const run = fb[0] < fa[0] || (fb[0] === fa[0] && fb[1] < fa[1]) ? second : first;
+    const better = (x: Run, y: Run) => {
+      const [xa, xb] = score(x), [ya, yb] = score(y);
+      return xa < ya || (xa === ya && xb < yb);
+    };
+    // Two list orders; keep the one that finishes sooner (ties: the first).
+    const first = runSchedule(A.items, A.cons, terms, d, policy, 0, seed, hardExtras);
+    const second = A.cons.urgent.size ? runSchedule(A.items, A.cons, terms, d, policy, 1, seed, hardExtras) : first;
+    let run = better(second, first) ? second : first;
+    if (gridSpots.size > 0 || gridShape) {
+      // The grid-shaped schedules, in the order they are preferred, then the
+      // plain one. One is kept only if it places everything the plain one does
+      // and finishes no later: the grid never costs the student a semester.
+      const shaped: Run[] = [];
+      const variants: SchedExtras[] = [];
+      if (gridShape || gridFloor.size > 0) {
+        variants.push({ ...hardExtras, grid: gridSpots, seasons: true, softCap: gridShape, floor: gridFloor });
+      }
+      variants.push({ ...hardExtras, grid: gridSpots, seasons: true });
+      variants.push({ ...hardExtras, grid: gridSpots });
+      for (const x of variants) {
+        shaped.push(runSchedule(A.items, A.cons, terms, d, policy, 0, seed, x));
+        if (A.cons.urgent.size) shaped.push(runSchedule(A.items, A.cons, terms, d, policy, 1, seed, x));
+      }
+      // Among the schedules that place everything the plain one does and
+      // finish no later, take the one that follows the grid best: fewest pairs
+      // of grid courses taken in the reverse of the grid's order, then fewest
+      // courses in a season other than the grid's. Ties go to the earlier
+      // variant in the list, and the plain schedule is the last resort.
+      let best = run;
+      let bestMetric = Infinity;
+      for (const r of [...shaped, run]) {
+        if (better(run, r)) continue;
+        const m = gridMetric(r);
+        if (m < bestMetric) {
+          best = r;
+          bestMetric = m;
+        }
+      }
+      run = best;
+    }
     const finishTerm = run.unplaced.length ? null : (run.finishIdx >= 0 ? terms[run.finishIdx] : req.currentTerm);
     const meetsTarget = finishTerm !== null && (req.targetTerm === undefined || finishTerm <= req.targetTerm);
     const scenario: Scenario = { id: d.id, label: d.label, maxLoad: d.maxLoad, summer: d.summer, finishTerm, meetsTarget };
@@ -1406,6 +1598,24 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   if (chosenRun.run.unplaced.length) {
     const names = chosenRun.run.unplaced.map((c) => courses[c].code).join(", ");
     notes.push(`${names} could not be placed in the next ${HORIZON} terms`);
+  }
+  for (const p of pinInfo) {
+    const where = termLabel(p.term);
+    const placedAt = p.ci === undefined ? undefined : chosenRun.run.placed.get(p.ci);
+    if (p.why) notes.push(`could not put ${p.code} in ${where}: ${p.why}`);
+    else if (p.ci !== undefined && placedAt === p.idx) notes.push(`${p.code} is in ${where}, as you asked`);
+    else if (p.ci !== undefined && placedAt === undefined && !chosenRun.run.unplaced.includes(p.ci) && !items.some((i) => i.ci === p.ci)) {
+      notes.push(`${p.code} is not needed for any open requirement, so it was not scheduled in ${where}`);
+    } else if (p.ci !== undefined) {
+      const reason = chosenRun.run.pinMisses.get(p.ci) ?? "it did not fit";
+      notes.push(`could not put ${p.code} in ${where} (${reason})${placedAt !== undefined ? `; it is in ${termLabel(terms[placedAt])}` : ""}`);
+    }
+  }
+  for (const [idx, cu] of hardExtras.termMax ?? []) {
+    const have = seed[idx];
+    notes.push(have > cu + EPS
+      ? `${termLabel(terms[idx])} already has ${fmt(have)} cu registered, above your ${fmt(cu)} cu limit, so nothing was added there`
+      : `${termLabel(terms[idx])} is held to ${fmt(cu)} cu, as you asked`);
   }
   if (req.targetTerm !== undefined) {
     if (chosen.meetsTarget) {

@@ -30,10 +30,10 @@ enum StairTileArt {
     static let grout: CGFloat = 1.2
 
     /// Draws one yellow tile in `rect`, leaving half the grout on each side.
-    static func draw(in rect: CGRect, into ctx: inout GraphicsContext) {
+    static func draw(in rect: CGRect, tint: Color = .smoothLemon, into ctx: inout GraphicsContext) {
         let r = rect.insetBy(dx: grout / 2, dy: grout / 2)
         guard r.width > 0.3, r.height > 0.3 else { return }
-        ctx.fill(Path(roundedRect: r, cornerRadius: min(1, min(r.width, r.height) / 2)), with: .color(.smoothLemon))
+        ctx.fill(Path(roundedRect: r, cornerRadius: min(1, min(r.width, r.height) / 2)), with: .color(tint))
     }
 
     /// The outline of a step still ahead: the same lemon as the filled tiles,
@@ -44,11 +44,11 @@ enum StairTileArt {
 
     /// One tile of a step still ahead: the same rectangle as a filled tile,
     /// outlined.
-    static func strokeTile(_ rect: CGRect, dark: Bool, into ctx: inout GraphicsContext) {
+    static func strokeTile(_ rect: CGRect, dark: Bool, tint: Color? = nil, into ctx: inout GraphicsContext) {
         let r = rect.insetBy(dx: 1, dy: 1)
         guard r.width > 1, r.height > 1 else { return }
         ctx.stroke(Path(roundedRect: r, cornerRadius: min(1, min(r.width, r.height) / 2)),
-                   with: .color(outlineColor(dark: dark)), lineWidth: 1)
+                   with: .color(tint ?? outlineColor(dark: dark)), lineWidth: 1)
     }
 
     static func drawBall(center: CGPoint, diameter: CGFloat, into ctx: inout GraphicsContext) {
@@ -68,6 +68,10 @@ struct StairTilesView: View {
     }
 
     let layout: Layout
+    /// The tiles' colour. Lemon everywhere but the degree page's foot, which
+    /// takes the page's own sand (2026-12-13, Olisa: "set the color of the
+    /// steps to match the rest of the page").
+    var tint: Color = .smoothLemon
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -101,9 +105,9 @@ struct StairTilesView: View {
                                 x: CGFloat(step) * stepW + CGFloat(col) * colW,
                                 y: size.height - CGFloat(row + 1) * rowH, width: colW, height: rowH)
                             if step < solid {
-                                StairTileArt.draw(in: rect, into: &ctx)
+                                StairTileArt.draw(in: rect, tint: tint, into: &ctx)
                             } else {
-                                StairTileArt.strokeTile(rect, dark: dark, into: &ctx)
+                                StairTileArt.strokeTile(rect, dark: dark, tint: tint, into: &ctx)
                             }
                         }
                     }

@@ -253,6 +253,38 @@ struct DegreeProgramSearchTests {
 
     // MARK: sections
 
+    @Test("groups: one heading says what its rows are; the student's own program is left out")
+    func groupList() {
+        #expect(DegreeProgramSearch.groupHeading(for: Self.row(.concentration, sibling: true, label: "wharton", college: "wharton"))
+            == "wharton concentrations")
+        #expect(DegreeProgramSearch.groupHeading(for: Self.row(.concentration)) == "concentrations")
+        #expect(DegreeProgramSearch.groupHeading(for: Self.row(.major, sibling: true, label: "computer science"))
+            == "majors · instead of computer science")
+        #expect(DegreeProgramSearch.groupHeading(for: Self.row(.major, degreeCode: "ba")) == "ba majors")
+        #expect(DegreeProgramSearch.groupHeading(for: Self.row(.minor, degreeCode: "minor")) == "minors")
+
+        let rows = Self.built()
+        let groups = DegreeProgramSearch.groups(rows)
+        // Nothing lost, nothing doubled, ids unique.
+        #expect(groups.reduce(0) { $0 + $1.entries.count } == rows.count)
+        #expect(Set(groups.map(\.id)).count == groups.count)
+        for group in groups {
+            #expect(group.entries.allSatisfy { DegreeProgramSearch.groupHeading(for: $0) == group.heading })
+        }
+        #expect(DegreeProgramSearch.groups([]).isEmpty)
+
+        // Before a search: only options inside the student's own degrees.
+        let first = DegreeProgramSearch.browseDefault(rows)
+        #expect(!first.isEmpty && first.allSatisfy { $0.degreeID != nil })
+        let none = rows.filter { $0.degreeID == nil }
+        #expect(DegreeProgramSearch.browseDefault(none) == none)
+
+        // The student's own major is not something to try; another degree's twin is.
+        let own = rows.filter { DegreeProgramSearch.isOwnProgram($0, degrees: [Self.cs, Self.wharton]) }
+        #expect(own.allSatisfy { $0.kind == .major })
+        #expect(!own.contains { $0.degreeID != nil })
+    }
+
     @Test("sections group by kind in order and omit empty kinds")
     func sectionList() {
         let sections = DegreeProgramSearch.sections(Self.built())

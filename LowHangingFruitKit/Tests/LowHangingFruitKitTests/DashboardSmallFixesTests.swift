@@ -43,10 +43,11 @@ struct DashboardSmallFixesTests {
         #expect(megaphone.contains("headerButton(icon: \"megaphone.fill\""))
         // 42pt from 2026-11-10 while three buttons shared the header; 48pt
         // on 2026-12-08, when the megaphone was left alone there and Marco
-        // asked for it larger, then 52pt the same night ("slightly larger").
+        // asked for it larger, then 52pt the same night ("slightly larger");
+        // 42pt again from 2026-12-11, when Olisa's layout made it three.
         // Touched 1pt beyond the drawing.
         let squircle = try declarationBody("private func headerButton<Glyph: View>(", in: source)
-        #expect(source.contains("static let headerButtonSize: CGFloat = 52"))
+        #expect(source.contains("static let headerButtonSize: CGFloat = 42"))
         #expect(squircle.contains(".frame(width: Self.headerButtonSize, height: Self.headerButtonSize)"))
         #expect(squircle.contains(".contentShape(Self.headerShape.inset(by: -1))"))
         #expect(source.contains("RoundedRectangle(cornerRadius: headerButtonSize * 0.32, style: .continuous)"))
@@ -55,27 +56,26 @@ struct DashboardSmallFixesTests {
         #expect(controls.contains(".contentShape(Circle().inset(by: -3))"))
     }
 
-    @Test("the Sweeper's tile is a tomato alarm that pushes its page, and its dot leaves once the page has been seen")
+    @Test("the header's alarm button is a tomato alarm that pushes the Sweeper's page, and its dot leaves once the page has been seen")
     func sweeperTile() throws {
         // Marco, 2026-11-11: "the shovel or sweep emoji sucks, and the color's
         // too similar", and the dot "should go away after the first time".
         // On 2026-12-08 the header button became a tile in the more tab; the
-        // owner insisted the Sweeper stays red.
+        // owner insisted the Sweeper stays red. On 2026-12-11 the tile went
+        // back to the header as the alarm button (Olisa's layout request).
         let source = try uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
         #expect(!source.contains("private var sweeperButton"))
-        let open = try declarationBody("private func openMoreTile(_ tile: MoreTile)", in: source)
-        // Pushed like the other tiles since 2026-12-08, no longer a sheet
+        let alarm = try declarationBody("private var alarmButton: some View", in: source)
+        // Pushed like the other pages since 2026-12-08, no longer a sheet
         // (Marco: "the sweeper page has a different pop up than the other
         // ones"; SweeperPushTests).
-        #expect(open.contains("case .sweeper: path.append(.sweeper)"))
+        #expect(alarm.contains("Button { path.append(.sweeper) }"))
         #expect(!source.contains(".sheet(isPresented: $showSweeper)"))
-        let more = try uiSource("MoreGridView.swift")
-        #expect(more.contains("case .sweeper: \"alarm.fill\""))
-        #expect(more.contains("case .sweeper: .smoothTomato"))
-        #expect(more.contains("if tile == .sweeper && sweeperUnseen {"))
-        #expect(more.contains(".fill(Color.smoothTomatoInk)"))  // the dot stays dark red
-        #expect(source.contains("sweeperUnseen: !sweeperPageSeen"))
+        #expect(alarm.contains("Image(systemName: \"alarm.fill\")"))
+        #expect(alarm.contains("headerButton(color: .smoothTomato, fillOpacity: 0.22)"))
+        #expect(alarm.contains("if !sweeperPageSeen {"))
+        #expect(alarm.contains(".fill(Color.smoothTomatoInk)"))  // the dot stays dark red
         #expect(source.contains("@AppStorage(SweeperView.pageSeenKey, store: UserDefaults.lhf) private var sweeperPageSeen = false"))
         #expect(SweeperView.pageSeenKey == "sweeperPageSeenV1")
         let page = try uiSource("SweeperView.swift")

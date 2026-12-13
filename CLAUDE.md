@@ -472,6 +472,428 @@ Keep this current. It is the fastest way for a new session to know what exists.
   a "Canvas connected" page ("Disconnect at any time in Settings") with
   Continue, and the vault is only the repair tool Profile → accounts
   opens through "update password" once Penn has rejected a saved password.
+- **Path@Penn stays signed in** (2026-12-12, `olisa/degree-tab`, Olisa:
+  "only focus on building out the infrastructure to make sure Path of Penn
+  stays signed in"; compiled, 5151 / 542 with only the known announcement
+  red, on his phone, **no real sign-in watched: Penn's sign-in service was
+  answering 502 that afternoon**, Known gaps). Four pieces:
+  1. *The token is kept across launches, inside the web view only.* After a
+     sign-in `PathScripts.keepToken` writes Penn's own `samauthtoken` cookie
+     with `max-age=82800`; at the next launch `restoreToken` calls Penn's own
+     `sam.auth.restoreToken()` before any popup is opened ("token restored"
+     in the degree log). The token still never crosses into Swift: the app
+     keeps only a date (`pathTokenObtainedAtV1`). `invalidateSession()` runs
+     `forgetToken` before the reload, or a dead token would be restored for
+     ever; `reset()` deletes the cookie by name. The wrong fix is the
+     Keychain: it needs the token in the app.
+  2. *Keepalive and warm sign-in at the foreground.*
+     `AppState.keepPathSessionIfDue` (from `settleAfterFetch`, after the Duo
+     trust check; never from a background wake) follows
+     `PathSessionKeeping.action`: Penn's own `sam.cart.read({source:
+     'keepAlive'})` at most every 30 minutes; an automatic sign-in when there
+     is no token, and a fresh one when the token is 20 hours old, both only
+     while Duo's trust is live (the existing automatic rule, so no unasked
+     push) and at most every 30 minutes. It never sets `degreeStatus`.
+  3. *An outage is seen at once.* The popup's navigation response with a
+     5xx ends the attempt as `.serviceDown` with no failure clock: status
+     "penn's sign-in is down · try later", and the chat says the saved audit
+     still works. Automatic attempts pause ten minutes.
+  4. *Retry.* The existing one retry after `invalidateSession()` now also
+     drops a restored token and signs in fresh.
+  **How it was found:** his screenshot read "couldn't read path@penn's audit
+  for computer engineering"; `debugDegreeLogV1` off the phone showed every
+  attempt ending at "popup at <the auth host> / sign-in timed out", and a
+  plain `curl` of `sam.config.authURL` answered 502 three times. Nothing of
+  ours was wrong. Read the auth URL with curl before debugging a sign-in.
+- **The degree pages, decluttered** (2026-12-12, `olisa/degree-tab`, Olisa:
+  "less cluttered and a lot more minimalist ... instead of 'registered'
+  versus 'planned' written out, I want a more discreet visual way", then
+  "Build all of your suggestions ... I like option B the best"; seen in the
+  simulator, on his phone, uncommitted). **Where the Schedule, Sandbox and
+  type bullets below disagree with this one, this one is current.**
+  - *Planned by weight.* No state word in a row. A planned class's code and
+    difficulty number are regular weight at 0.6 opacity, keeping the
+    difficulty colour; registered and taken stay semibold
+    (`DegreeRowWeight`, `Font.degreeCode(_:planned:)`). VoiceOver still says
+    the word. A full-schedule block holding only planned classes has a
+    regular-weight term name (`DegreeTermSummary.isPlannedOnly`).
+  - *Rows.* Code only; a tap opens one quiet line with the title and the
+    state word, one row at a time. The cu column and its head show only when
+    some class is not 1 cu (`showsCreditColumn`), and then only on those rows.
+  - *Header.* One line: term name, then "3 cu · 3.3" with the average in its
+    band ink; no "avg difficulty", no "≈". Over-limit cu stays tomato.
+  - *Top right.* "what's left" is a 40pt neutral squircle with a `checklist`
+    glyph, left of the Sandbox flask; the text link row is gone. One 30pt
+    pencil sits right-aligned under the table.
+  - *Empty chat.* No steps mark, no headline, and since later the same day
+    nothing above the composer either: the "sends your audit and plan…" line
+    and the starter chips (`hubStarters`) are deleted at Olisa's word ("I
+    want to remove all of that"). `docs/PRIVACY.md` never promised a line in
+    the chat, only that nothing is sent until a message is, so it is
+    unchanged. The placeholder is "talk through your degree". The star send button beside the field (`SmoothStarMark`, "that rainbow circle thing") is gone too: a 30pt ink circle with `arrow.up` sits inside the field only while there is text to send, since a dictated message has no return key. A pixel mascot
+    for this space, in the family of wiz, prof and sage, was offered as ideas
+    (fox with a map, beaver with a blueprint, penguin with a clipboard,
+    squirrel sorting acorns, goat on the stairs); not built, his pick pending.
+  - *Full schedule.* A block is the term name and "4 cu · 2.5". Finished
+    terms fold into one muted "done" block with their summed cu that unfolds
+    in place (`DegreeScheduleFold`, also on the proposal page).
+  - *Sandbox card.* Name left, finish term right ("out of date" or "locked
+    in" in its place), a strip of muted bars for the future terms
+    (`termBars`, cap 8). "saved 3 days ago" moved into the opened plan.
+  - *Tried majors are in the Sandbox's saved tab* (later the same day,
+    Olisa: "the tried section ... seems to be what the sandbox should be.
+    Move everything from the tried section ... into the sandbox"). The
+    "tried" list left browse; each tried major (Penn's kept what-if audit)
+    is a card under the saved plans, its Penn figure where a finish term
+    sits, opening the audit (`triedCard`). Browse is only the search, and a
+    major run there switches to saved. The page opens on saved, and the
+    flask shows its dot, when either list has something.
+  - *One solid card, in the Sandbox and in the chat* (evening, Olisa:
+    "declutter each of the cards and make them solid colors additionally
+    when the AI presents a plan I want you to have an identical card as well
+    in the chat that you click on"). `DegreeSandboxCard`: a pastel fill
+    picked by the name (`DegreeSandbox.cardColorIndex`, stable across
+    launches), the cleaned name (`cardName`: "switch to computer
+    engineering, bse" reads "computer engineering") and one figure (finish
+    term, or Penn's percent for a tried major). No border, bars or open
+    count. The chat's proposal is that card, tapped to open the proposal
+    page; "see the schedule ›" is gone, "undo" stays under a locked-in one.
+  - *Every Sandbox card opens a schedule* (evening, Olisa: "what should
+    come up is a schedule of classes ... instead of a 'what's left' type
+    screen"). A tried major's first tap runs `AppState.planTriedMajor`: one
+    ordinary `askDegreeAdvisor` call (no turns, the fixed question
+    `DegreeSandbox.triedQuestion`, the kept what-if audit swapped in, so no
+    Penn read), whose proposal is saved as a Sandbox entry with a
+    `sourceKey` and opened as `DegreeProposalPage`; later taps open the
+    saved entry with no call. The card reads "planning…" meanwhile; a
+    failure is one line under it. Nothing is appended to the chat and the
+    plan is not committed. Penn's audit is behind "see requirements" on the
+    schedule page. This is a new moment degree data is sent (a tap, not a
+    message): `docs/PRIVACY.md` says so. Never run against the real server.
+  - *A proposed plan can be edited, by hand and by chat* (evening, Olisa:
+    "edit proposed plans both manually (with the edit button ...) and
+    through the chat ... with the plan open"). On `DegreeProposalPage` for an
+    open entry: the Schedule page's pencil and an editable term sheet
+    (`DegreeSemesterSheet` / `DegreePlanAddSheet` take an optional
+    `proposalEdit: DegreePlanEditing`; nil is the real plan, as before), and
+    a pinned composer "change this plan" (`DegreeComposerBar`, now shared
+    with the chat) over a per-visit transcript with a change line and undo.
+    Edits go to the Sandbox entry (`updateDegreeSandboxPlan`,
+    `DegreeSandbox.replacingPlan`: plan and finish only, baseline kept),
+    never to `degreePlan`; a chat proposal is saved to the Sandbox at its
+    first edit. The planner call is `askDegreeAdvisor(... editing:)`: the
+    brief is built from the proposed plan, no programs are offered, nothing
+    is committed or appended to the chat. Pencil and sheet seen in the
+    simulator; a real "change this plan" reply has never run.
+  - *Delete, and plans built by hand* (evening, Olisa: "an option to
+    delete plans in the sandbox ... options to add plans in the sandbox and
+    manually cook them up"). The saved tab's foot is "+ new" (a menu: "blank
+    plan", which asks a name and opens a copy of the student's own plan as a
+    Sandbox entry, `createDegreeSandboxPlan`; or "browse majors") and "edit",
+  - **Swipe a Sandbox card away** (2026-12-13, Olisa: "you should be able to
+    delete hypothetical plans in the sandbox by swiping, similar to mechanism
+    for manually getting rid of assignments"; 5171 / 547 with only the known
+    announcement red; on his phone, not looked at). `DegreeSwipeToDelete`
+    (`DegreeSandboxPage.swift`) wraps every saved and tried card: either
+    direction, the dashboard's thresholds and axis rule (`CompletionSwipe`),
+    `.simultaneousGesture` so the list scrolls. **Revised the same day** (his
+    phone: "the swipe mechanism in the sandbox sometimes opens the
+    hypothetical plan, which should never happen. after you swipe you should
+    see a little pop up saying 'you just deleted this plan' and give you the
+    option to undo for 3 seconds"): no card is a `Button` any more, the tap
+    is the wrapper's own `onTapGesture` and is ignored while a drag is
+    sideways (a button under a simultaneous drag fires when the finger
+    lifts); a swipe or edit mode's remove button deletes at once
+    (`deleteForUndo`), and a dark "you just deleted <name> · undo" bar sits at
+    the bottom for 3 seconds (`undoDegreeSandboxDelete` puts the entry or the
+    kept audit back where it was). No confirmation dialog. 5172 / 547, only
+    the known announcement red; on his phone, not looked at. The cards lost
+    their press-down style with the buttons.
+  - **Browse opens a program's page** (2026-12-13, Olisa: "when you click on
+    a concentration or major it should show you percentage of requirements
+    completed ... a cool loading screen ... a circle with the percentage done
+    ... two 'make a plan' buttons. one replaces it with current major and one
+    adds it to current major"; checked in the simulator on demo data, on his
+    phone, never run against Penn, whose sign-in was down). A row in browse
+    no longer runs anything in the list (`DegreeWhatIfSearch.onOpen`); it
+    pushes `DegreeProgramCheckPage`: `DegreeProgramLoading` (three arcs and
+    the hovering shapes, words that change every two seconds; still under
+    Reduce Motion) while `AppState.checkDegreeProgram` signs in, reads the
+    row's allowed changes and runs Penn's "new program" what-if (a what-if for
+    the same goals kept inside the staleness window is reused); then
+    `DegreePercentCircle` at Penn's own percent, which opens `DegreeAuditPage`;
+    then "make a plan · instead of <major>" (`planTriedMajor` on that audit)
+    and "make a plan · added to <major>" (`runDegreeProgramAdd`, a second Penn
+    read for the first add change Penn's rules allow, then the same planner
+    call). Where Penn allows no addition the second button is shown off with
+    "penn doesn't allow adding this". The two are squares side by side since
+    the same afternoon (his word), a swap-arrows symbol on replace and a plus
+    on add. Each plan is saved to the
+    Sandbox and opened. The demo waits 2.5 s so the loading screen is seen.
+    Unknown until Penn answers: how often a real major offers an add change,
+    and how long the wait really is. `docs/PRIVACY.md` names the button. **A look is not a
+    try** (the same day, his phone: opening a program and going back had put
+    a card in the Sandbox, because every what-if was filed in
+    `degree.whatIfs`, which is what the saved tab lists): `peekWhatIf` runs
+    the what-if, puts the kept list back as it was and holds the audit in
+    `degreePeekAudits` (memory, this run of the app). Only "make a plan"
+    adds to the Sandbox. A major already tried stays tried.
+  - **Browse, decluttered** (2026-12-13, Olisa: "making that as minimalist as
+    possible", then "Yes, build it" to the suggestions; checked in the
+    simulator, on his phone). A row is the program's name and an arrow (or
+    its percent once checked): the Penn code, the coloured dot and the line
+    under each row are gone. What a row is moved into its heading, once
+    (`DegreeProgramSearch.groupHeading`, `groups`: "wharton concentrations",
+    "majors · instead of computer science", "ba majors", "minors"). Before
+    anything is typed or filtered the list is only the options inside the
+    student's own degrees (`browseDefault`); the rest of Penn appears on a
+    search or a chip. The "all" chip is gone (none lit is all; a lit chip
+    clears on a second tap) and the student's own major is left out
+    (`isOwnProgram`). `actionLine` stays in the Kit with its tests, unused by
+    the screen. 5175 / 548, the known announcement red and the known
+    `LedgerSchemaRehearsalTests` flake.
+  - **Stairs at the foot of the degree page** (2026-12-13, Olisa: "put the
+    steps on top of the chat at the bottom of the page in degree mode to fill
+    up that empty space. set the color of the steps to match the rest of the
+    page"; seen in the simulator, on his phone). `DegreeHubStairs` (96 pt,
+    `StairTilesView` with the new `tint:`, sand `smoothRule` where "What's
+    Left" keeps lemon) sits in the conversation's bottom inset directly above
+    the chat field, shown while there is no message, no answer coming and the
+    keyboard is down. Decoration: no tap, hidden from VoiceOver. Two wrong
+    versions first: as the last item of the scroll with a minimum height, a
+    `GeometryReader` and then `containerRelativeFrame` both reported 57
+    points more than the scroll view shows on this tab, so the steps' feet
+    sat behind the field. In the inset the page scrolls clear of them.
+  - **Penn's Plan of Study grids in the planner, written and NOT compiled**
+    (2026-12-13, Olisa: "improve the AI's ability to make coherent schedules
+    and adjust to the user's feedback. Every penn degree major/program has a
+    sample schedule"; his "Yes, build it"; server side only, uncommitted, not
+    deployed, nothing published). There is no Deno on Olisa's Mac, so
+    `deno test` and `deno check` have never run on it: the logic was run
+    type-stripped (esbuild into `jsc`), where the 20 new tests in
+    `backend/test/degree_sample_plan.test.ts` pass and the existing degree
+    tests give the same results as before. Treat it as unverified until a
+    runner or a Mac with Deno has type-checked it. What exists:
+    `planGrid.ts` (grid parser, catalog-title to program-code mapper),
+    `samplePlan.ts`, `packData.loadSamplePlans` (reads `plans/<CODE>.json`
+    under `PENN_DATA_REF`, never throws; the current pin has no `plans/`, so
+    today's behaviour is unchanged), grid ordering in `planner.ts` (extra
+    schedule variants in grid order and season, chosen only when they place
+    everything the plain schedule does and finish no later; hard rules
+    untouched; identical output with no plan), and `pins` / `termLoads` in
+    the intent schema, honoured by the engine as hard constraints with a note
+    when one cannot be. `scripts/penn-catalog/build-plans.ts` builds the plan
+    files. A live read of the catalog: 204 degree pages, 190 grids, 41 with
+    real course codes, 124 pages mapped to program codes (148 plan files);
+    66 unmapped, 16 of them with real codes (Penn abbreviates titles:
+    "Mech Engr & Appl Mechanics BSE"), left out rather than guessed. Limits:
+    not every program has a real schedule (College BA pages give credits per
+    term only); a "move X" instruction is still an `edit` that never reaches
+    the engine; pins last only while the chat's history carries them, because
+    the phone sends no pins (a request-shape change, not made). To go live:
+    type-check, publish `plans/` to `penn-data`, move `PENN_DATA_REF`, deploy
+    `degree-advisor`, each at Olisa's go.
+    `docs/research/degree-data/SAMPLE-PLAN-USE.md` is the design note.
+    which puts a remove button on every card behind a confirmation. Removing
+    a tried major drops Penn's kept what-if (`forgetTriedMajor`).
+  - *"your plan changed since" on a plan made a second ago* (his phone, the
+    first real `planTriedMajor`: computer engineering, finishing spring
+    2029, so the planner call works end to end). `canLockIn` compared whole
+    `DegreePlan`s, and making a proposal writes advisor questions onto the
+    student's plan, so every new proposal was stale at once and showed no
+    pencil or composer. It now compares semesters and course codes only
+    (`DegreeProposal.schedule(of:)`). Traps: equality on a struct that
+    carries notes beside the thing being compared.
+  - *Proposal page.* "lock this in" is the only solid button; under it one
+    row, "save to sandbox" and "not now"; the Penn sentence is a footnote.
+  Seen and left: the full-schedule blocks keep their old height with empty
+  space under two lines; the demo's terms total 3 cu over five classes
+  because the sample audit lacks credits for two.
+- **The Sandbox replaces Try Another Major** (2026-12-12, `olisa/degree-tab`,
+  Olisa chose option B of three layouts: "I want this to be called Sandbox.
+  And the sandbox button should be on the top right of the degree page";
+  compiled, tested, seen in the simulator with the demo, not on a phone,
+  uncommitted). A 40pt grape squircle with a `flask` glyph sits at the top
+  right of the Schedule header in place of the shape cluster (a dot when
+  anything is saved) and pushes `DegreeSandboxPage` (`DegreeHubRoute.sandbox`);
+  the "try another major ›" link and `DegreeTryMajorPage` are gone. The page
+  has a `SmoothSegmentPicker`, **saved · browse**, opening on saved when
+  anything is saved. **saved**: one neutral card per plan (name, "saved 3
+  days ago", a pill per future term with its cu, "finishes fall 2027", or
+  "out of date · ask again"), then "+ new"; a card opens `DegreeProposalPage`
+  for that entry, with delete behind "delete this plan?". **browse** is the
+  old page's search, tried list and Penn progress, unchanged in what it
+  reads. A plan is saved with "save to sandbox" on the proposal page, between
+  "lock this in" and "not now". `DegreeSandbox` (Kit, pure) holds the rules:
+  12 plans at most and the 13th refused ("sandbox is full · delete one
+  first"), out of date when the live plan no longer equals the baseline it
+  was proposed against, lock-in through the same guard and
+  `commitDegreePlan` as a chat proposal, the entry kept and marked locked in.
+  `DegreeSandboxStore` writes `degree-sandbox.json` (versioned, decoded entry
+  by entry, the proposed plan, its baseline and the audits its page draws
+  from), never under fixture data, cleared by `clearDegreeData`;
+  `docs/PRIVACY.md` and `docs/site/privacy.html` say so. DEBUG:
+  `-LHFSandboxDemo`, `-LHFShowSandbox`. Not built: a save action on the
+  chat's card, swipe to delete, undo after locking in a saved plan, a
+  schedule from a browsed program (browse still ends at Penn's progress
+  bars; a saveable schedule comes only from the chat, which on this branch
+  still reaches only programs inside the student's own schools).
+- **Degree mode's type follows the Alarm page, and a class's colour is its
+  difficulty** (2026-12-11, `olisa/degree-tab`, Olisa with a screenshot of
+  the Alarm page: "the more like softer font is like bigger ... the fonts in
+  the red on the alarm page are like more like robotic. Have that be the
+  smaller fonts ... colors should have meaning ... based off difficulty";
+  seen in the simulator, not on a phone, uncommitted). `DegreeTypeStyle.swift`
+  holds the shared styles, copied from `SweeperView`'s own calls so the two
+  cannot drift: `Font.degreeCode(15)` (`lhfSans` semibold, the Alarm class
+  row) for class codes, `degreeValue` for figures, `degreeLabel(10)` (mono
+  semibold, 0.8 tracking, the Alarm section label) and `degreeCaption(11)`
+  for small words ("difficulty", "avg difficulty", "cu", "now", tags). Class
+  codes and cu figures were large mono before. `DegreeDifficultyBand` (Kit,
+  pure) cuts Penn Course Review's 0 to 4 figure at 2.0, 2.75 and 3.25, this
+  app's own cut points: easy `smoothTealInk`, moderate `smoothLemonInk`, hard
+  `smoothMarigoldInk`, very hard `smoothTomatoInk`, unrated `smoothMuted`;
+  plain ink when ratings are not shown. It colours the code, its difficulty
+  number and a term's average, in the term list, the full-schedule blocks,
+  the proposal sheet, the semester sheet and the add sheet; VoiceOver reads the band
+  word. (A one-line key, "easy · moderate · hard · very hard", sat under the
+  term header for a day; Olisa had it removed on 2026-12-12, "remove the easy
+  moderate hard color labelling", and the colours stayed. The same day "cu"
+  and "difficulty" became the term table's column heads, `columnHeads` in
+  `DegreeTermBlock`, in place of a caption on every row: "CU and difficulty
+  should be headers of the table instead of represented on every line".) Class accents left the
+  degree schedule; What's Left's requirement chips keep their state colours.
+  The mapping lives outside the three schedule files so their `noLemon` test
+  stands. To check on a phone: moderate (olive) against hard (amber) is the
+  closest pair, closer still in dark mode.
+- **A class already taken is never offered or written into a plan**
+  (2026-12-11, `olisa/degree-tab`, phone only; Marco saw degree mode
+  suggest classes he had taken, Olisa: "Yes, build it"; 5108 / 533 green,
+  not on a real audit yet, uncommitted). The exclusion existed in three
+  places as exact-code sets, and `applyEnginePlan` had none: the server
+  planner's schedule was written trusting the server. Now one rule,
+  `DegreeTaken` (Kit, pure, `Degree/DegreeTaken.swift`), built from every
+  audit in play plus the declared ones, the term history and the cached
+  Penn Course Review aliases: a code is taken when it equals a record code,
+  shares a PCR alias group with one (cross-listings, "CIS-1200" form
+  folded), or differs only by Penn's 2022 renumbering (`SUBJ NNN` against
+  `SUBJ NNN0`, that pair and nothing looser; a convention, not a table, and
+  it can only widen "taken"). Used by the add sheet's list
+  (`DegreeContribution.suggestions`), by `DegreeAdvisor.apply` and by
+  `applyEnginePlan`, which proposals share; `AppState.degreeTaken(audits:)`
+  builds it once per send. A dropped class adds one line to the reply,
+  "left out CIS 1200 · you've taken it" (`leftOutNote`; "you're registered",
+  "already on your record" for a mix). A schedule the gate would empty
+  leaves the plan untouched. Typing a taken class in the add sheet shows
+  "you've taken this · add anyway" and the button arms on the first tap
+  (retakes are real). **The request to `degree-advisor` is unchanged**, and
+  a wiring test counts the two places server output becomes plan terms, so
+  a third must be listed. Known: coverage and slot ids stay as the server
+  sent them after a drop, so a ring can read a little high; AP or transfer
+  credit with no course code on the audit is not recognised; the audit is
+  still reused for seven days (a refresh before planning was not built: it
+  cannot be bounded without editing `PathPortal` or risking a sign-in);
+  which case Marco hit is not known. Server half not done (ROADMAP → Next):
+  fold cross-listings for every taken class and forbid naming taken classes
+  in the answer text, which the phone cannot check.
+- **The degree tab is "Schedule": a flat schedule with the chat under it**
+  (2026-12-11, later the same day, `olisa/degree-tab`, Olisa: "remove all of
+  those [four buttons] and have, instead, under the schedule, be the chatbot
+  feature ... instead of Fall 2026 just say Schedule ... a sleek edit button
+  at the bottom right ... The dashboard shouldn't be yellow ... no longer
+  going to be in a bubble ... when it proposes a new major ... look at the
+  new full schedule in a new screen ... Lock this in"; 5091 / 532 green
+  apart from the known `LedgerSchemaRehearsalTests` flake, looked at in the
+  simulator with the demo, not on a phone, uncommitted). **This supersedes
+  the "three block views" paragraph of the next bullet where they differ.**
+  `DegreeHubPage` is built inside `DegreeConversationView<Header>`: one
+  scroll view holds the header "Schedule", the status line, the switch, the
+  schedule, then the chat; the composer is pinned on paper. The schedule is
+  flat: plain type and hairline rules, no card, no lemon (`DegreeTermBlock`);
+  full schedule's small blocks are neutral with an ink outline and "now" on
+  the current term. Under it one row: "what's left ›" and "try another
+  major ›" (the pages survive; the four tiles, the "what's left" card and
+  `DegreeAskPage` are deleted) and a 38pt pencil (`DegreeEditButton`) that
+  opens `DegreeSemesterSheet` in editing mode for the term shown: taken and
+  registered classes fixed, planned ones with "move to" and "remove", "type
+  a class to add" (opens the existing add sheet; for the current term adds
+  go to the next fall or spring, with one line saying so) and "plan the
+  rest ›" (the only way to `DegreePlanClassesPage` now). Empty chat: a grape
+  steps mark (`DegreeStepsMark`), "talk through your degree", four starter
+  chips, the privacy line. `loadDegreePrograms` moved from the chat's
+  `.task` into `send`, so opening the tab starts no Penn sign-in.
+  **A proposal is not applied** (`DegreeProposal`, Kit, pure): when a reply
+  was planned against a what-if audit (`DegreePlanStandIn.standIns` not
+  empty), every round works on a copy, nothing is committed, and the answer
+  carries a card, "see the schedule ›", which pushes `DegreeProposalPage`
+  (program name, "proposed · not your plan", finish term, the full-schedule
+  grid of the proposed plan, a grape dot on classes new to the plan, "this
+  changes your plan in smooth, not your major at penn", **"lock this in"**
+  and "not now"). Lock-in is the only path to `commitDegreePlan` for a
+  proposal (`lockInDegreeProposal`), and only while the live plan equals the
+  one the proposal started from, else "your plan changed since · ask again";
+  the card then reads "locked in · your plan now" with undo. Nothing of a
+  proposal is persisted but one line. The request to `degree-advisor` is
+  unchanged. DEBUG: `-LHFDemoData -LHFShowDegree -LHFProposalDemo`. Known:
+  the server's answer text is unchanged, so it can say "I've added…" over a
+  proposal that added nothing; the first message scrolls the schedule off
+  screen; the edit sheet's add row opens the add sheet (codes and known
+  titles only, no all-Penn search: that needs a new network call and his
+  yes); this branch still has the sibling-only what-if (the open what-if is
+  uncommitted on `degree-progress`), so "switch to philosophy" from a real
+  chat is still refused here. Research the same day:
+  `docs/research/degree-data/SAMPLE-PLANS.md` (198 of 205 degree pages on
+  catalog.upenn.edu carry a plan-of-study table; real course codes only for
+  the 10 BSEs, 2 Nursing programs and Neuroscience BA; the catalog's course
+  pages have terms offered and free-text prerequisites, which Penn Labs
+  lacks). Nothing reads it yet.
+- **Degree is the third tab; classes, reminders and the alarm sit on home's
+  top right; no calendar** (2026-12-11, branch `olisa/degree-tab` off
+  `design/tab-bar-2026-12-08`, Olisa: "I really like Marcos new layout,
+  keeping everythng the same. I want degree mode to be the third main page
+  ... classes and reminders are put into the first page on the top right.
+  and alarm is a seperate button on the top right. get rid of the calendar
+  feature in general"; 5069 / 528 green, looked at in the iOS simulator,
+  not yet on a phone, uncommitted). **Where this bullet and the one below
+  disagree, this one is current.** The bar is home · wizard · degree
+  (`SmoothTab.degree`, a drawn graduation cap; `SmoothTab.available(degree:)`
+  drops it where `degreeFeatureAvailable` is false, so a non-Penn install
+  has two buttons). The more tab, `MoreGridView`, `MoreTileIcon`,
+  `CalendarPage`, the Kit's `CalendarDays` and `DashRoute.calendar` /
+  `.degree` are deleted (`-LHFShowDegree` selects the tab). Home's header
+  holds three 42pt squircles, 8pt apart, right edge level with the +:
+  **alarm** (`alarm.fill` on the tomato wash, the "new" dot, pushes the
+  Sweeper), the **megaphone**, and a **menu** (`line.3.horizontal`:
+  Classes, Reminders, Settings; settings is there because its gear lived on
+  the more tab). 42 because three at 52 do not fit beside the title; the
+  wizard page keeps its own 52pt button. The Classes page lost its "degree"
+  row. `docs/PRIVACY.md` says "Menu → …" where it said "More → …";
+  `docs/appstore/REVIEW_NOTES.md` and `docs/site/privacy.html` still name
+  old paths.
+  **The degree tab opens on three block views** (the same day, Olisa:
+  "three base views ... current sem, next sem and full scedule"):
+  `DegreeHubPage` has a `SmoothSegmentPicker`, current sem · next sem ·
+  full schedule, opening on current each time. Current and next are one
+  `DegreeTermBlock` each: the term, its cu, "avg difficulty ≈ 3.3", then a
+  row per class with its cu, "planned" where it is, and Penn Course
+  Review's difficulty ("–" when unknown); a future term has "+ add" (the
+  existing add sheet). Full schedule is a two-column grid of small blocks
+  from the first term to the last planned one (cu and average difficulty,
+  "now" on the current one); a tap pushes `DegreeTermPage`, the same block
+  for that term (`DegreeTermRoute`). The four hub tiles (84pt now) and the
+  "what's left" card follow below. Arithmetic in `DegreeTermSummary` (Kit,
+  pure; a term's figure is the mean over its rated classes, this app's
+  number, hence "≈"), built in `.task`, never in `body`. **The difficulty
+  is the course's, not the section's**: he asked for "that specific
+  section", and the app holds only course-level ratings (`average.difficulty`,
+  the figure the "pcr ·" lines print; instructor data never leaves PCR's
+  page). Section-level would need instructor ratings read, the server table
+  and `docs/PRIVACY.md` changed: his decision, not made. Ratings load by the
+  existing automatic run; `CourseReviewSignInLine` shows when sign-in is
+  needed; the demo reads invented `SampleData.courseReviews()`
+  (`degreeShowsDifficulty`). Unseen: any of it on a phone, real ratings in
+  the blocks, a term whose courses have no credits on the audit (the cu
+  total then undercounts, as the demo's "3 cu" over five classes shows).
 - **The bottom bar** (2026-12-08, `design/tab-bar-2026-12-08`, not merged
   or pushed; Marco asked for ChatGPT's new iPhone layout, and on 2026-12-09
   said "we're probably going to end up taking it"). Three buttons
@@ -3243,6 +3665,12 @@ account signed into Xcode. Submitting for review is a separate, manual
 step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
+
+**Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
+
+**Current on `olisa/degree-tab` (2026-12-11, evening, the Alarm-page type and difficulty colours): 5116 tests / 535 suites; every run that evening had reds, all wall-clock budgets (`FuzzTests`, a deadline test) plus the known `LedgerSchemaRehearsalTests` flake, and no other test failed. The same fuzz tests failed the same way in the untouched main checkout the same hour, with the Mac on battery at 13% and a load average of 7 to 17, so it reads as the machine; no clean idle run was had. Run it again plugged in before trusting it as green. The simulator build succeeded and the screen was looked at there.**
+
+**Current on `olisa/degree-tab` (2026-12-11, the taken-class gate): 5108 tests / 533 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (40.6 s); the simulator build succeeded. Before it the same day (the Schedule page with the chat and proposals): 5091 tests / 532 suites, green apart from one run's `LedgerSchemaRehearsalTests` flake (passes alone). Before it the same day: 5069 tests / 528 suites, all green, `swift test --no-parallel` alone on Olisa's Mac (39.5 s); the iOS simulator build succeeded and the tab, the three views, a term page and home's header were looked at there. Marco's line was 5079 / 527; the calendar's 18 tests and the more grid's 9 went with them, the new layout and `DegreeTermSummaryTests` added the rest.**
 
 **Current on `claude/degree-hub-61d0de` (2026-12-09, the degree hub): 5019 tests
 / 524 suites, `swift test --no-parallel` on Marco's Mac, exactly the predicted
@@ -6855,6 +7283,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `olisa/degree-tab` | **2026-12-11, off Marco's `design/tab-bar-2026-12-08` `fe2b3b91`, local in the worktree `.claude/worktrees/marco-tab-bar`, uncommitted, not pushed.** Degree as the bar's third tab, alarm / megaphone / menu on home, the calendar and more tab removed, and the degree tab's three block views (What the app does, the first bottom-bar bullet). 5069 / 528 green. **It does not contain Olisa's uncommitted `degree-progress` work** (the plan board, grape what-ifs, the open what-if, which sit in the main checkout and edit degree files Marco's hub rewrote or deleted); bringing those across is a port, not a merge. |
 | `design/tab-bar-2026-12-08` | **The new-UI line, pushed to origin 2026-12-11 for Olisa (Marco: "push this somewhere, so olisa can access").** Olisa's `origin/degree-progress` plus his finals work (merged at `519c21f`), then the bottom bar (home · wizard · more), the Profile split into Classes / Reminders / Settings, the wizard mascots, the more tab on ChatGPT's grid (Alarm, Degree, Classes, Reminders, Calendar), the Calendar page, the Sweeper pushed like the other tiles, and degree mode rebuilt as a hub (the stair miscount fix included). 5079 tests / 527 suites green at `4f19820`; on Marco's phone. Not merged into `v10`/`v11`; Marco intends to adopt it. Install with `scripts/build-to-phone.sh`. |
 | `claude/degree-hub-61d0de` | **2026-12-09, merged into `design/tab-bar-2026-12-08`.** Degree mode redesigned to Marco's spec (What the app does → Degree → "The hub"), with the stair miscount fix ported from the `olisa-degree` worktree. |
 | `design/selaron-entry` | **2026-11-28, off `degree-progress` `aa897af`, pushed, no PR; `degree-progress` (Penn Course Review) merged into it the same day and the result fast-forwarded onto `degree-progress`.** Design first, then built the same day at Olisa's word (option c, the foot of the stairs; What the app does → Degree). Merge into `degree-progress` only after he has tried it on his phone. The Selarón stairs way into degree mode: research, mockups and the proposal (What the app does → Degree → "The way in, proposed").  |

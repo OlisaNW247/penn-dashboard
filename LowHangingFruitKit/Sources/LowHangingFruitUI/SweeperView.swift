@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 import LowHangingFruitKit
 
-// The Smooth Sweeper page: the more tab's sweeper tile pushes it onto the
+// The Smooth Sweeper page: home's alarm button pushes it onto the
 // dashboard's stack (until 2026-12-08 the header's button opened it as a
 // sheet), and it is the only home of the Sweeper's settings (they left
 // Profile on 2026-11-10). Three
@@ -175,8 +175,8 @@ private struct SweeperMinutePicker: View {
 // MARK: - The page
 
 struct SweeperView: View {
-    /// Set the first time this page appears; the more tile's "new" dot reads
-    /// it (`MoreGridView`, `sweeperUnseen`). A preference, so `UserDefaults.lhf`.
+    /// Set the first time this page appears; the header alarm button's "new" dot reads
+    /// it (`ContentView.alarmButton`, `sweeperPageSeen`). A preference, so `UserDefaults.lhf`.
     static let pageSeenKey = "sweeperPageSeenV1"
 
     /// The dashboard's items; the card reads them, the planner reads its own.
@@ -200,7 +200,7 @@ struct SweeperView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // "Alarm", the name on the more tab's tile that opens this
+                // "Alarm", the name the header's alarm button had as a tile, which opens this
                 // page (Marco, 2026-12-09: "change the title of Sweeper to
                 // Alarm"), so the tap lands where it said. The type, the
                 // route and the rest of the app's copy keep "Sweeper".

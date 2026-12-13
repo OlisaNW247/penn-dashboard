@@ -16,6 +16,8 @@ enum DegreeAdvisorReadFailure: Equatable, Sendable {
     case needsPennKey
     /// The student closed the sign-in page before it finished.
     case signInNotFinished
+    /// Penn's sign-in service answered with a server error (2026-12-12).
+    case serviceDown
     case other
 
     /// Words only, for the DEBUG degree log.
@@ -26,6 +28,7 @@ enum DegreeAdvisorReadFailure: Equatable, Sendable {
         case .withinBudget: return "within budget"
         case .needsPennKey: return "needs pennkey"
         case .signInNotFinished: return "sign-in not finished"
+        case .serviceDown: return "penn sign-in down"
         case .other: return "other"
         }
     }
@@ -34,7 +37,7 @@ enum DegreeAdvisorReadFailure: Equatable, Sendable {
     /// happen first, and not for a wait of more than two minutes.
     func canRetry(now: Date) -> Bool {
         switch self {
-        case .duoNotApproved, .other, .signInNotFinished: return true
+        case .duoNotApproved, .other, .signInNotFinished, .serviceDown: return true
         case .noCanvasSession, .needsPennKey: return false
         case let .withinBudget(until): return until.timeIntervalSince(now) <= 120
         }
@@ -66,10 +69,20 @@ struct DegreeAdvisorReply: Sendable, Equatable {
     /// A failed reply the student can fix by asking again (the view offers
     /// "try again").
     let canRetry: Bool
+    /// Set instead of `changes` when the reply was planned against a what-if
+    /// audit: the plan is held in memory for the proposal page and nothing is
+    /// written to the student's plan until "lock this in" (2026-12-11).
+    let proposal: DegreeProposal?
+    /// Set only for a question asked about a proposed plan (`editing:`): the
+    /// plan as the reply leaves it. Nothing was committed anywhere.
+    let editedPlan: DegreePlan?
 
     init(answer: String, changes: [DegreeAdvisorChange], planBefore: DegreePlan?, failed: Bool,
          audits: [DegreeLabeledAudit]? = nil, notice: String? = nil,
-         plan: DegreeEnginePlan? = nil, email: String? = nil, canRetry: Bool = false) {
+         plan: DegreeEnginePlan? = nil, email: String? = nil, canRetry: Bool = false,
+         proposal: DegreeProposal? = nil, editedPlan: DegreePlan? = nil) {
+        self.proposal = proposal
+        self.editedPlan = editedPlan
         self.canRetry = canRetry
         self.plan = plan
         self.email = email
@@ -102,11 +115,28 @@ extension AppState {
     /// loop guard, and a send costs at most one Penn read and two requests.
     /// Edits are applied at once to the plan as it is after the network round
     /// trip (the student may have dragged a course meanwhile), through the same
-    /// commit the other plan edits use.
+    /// commit the other plan edits use. **Except** when the answer was planned
+    /// against a what-if audit (a program the student has not declared): then
+    /// nothing is committed and the plan comes back as a `DegreeProposal`
+    /// (2026-12-11, Olisa: a proposed major gets its own screen and a "lock
+    /// this in"). Applying it at once would rewrite the student's whole future
+    /// on the strength of a question that began "what if".
+    ///
+    /// `editing` (2026-12-12, Olisa: a proposed plan can be changed "through the
+    /// chat, with the plan open"): the plan the question is about, instead of
+    /// the student's own. The brief, the follow-up rounds and the answers are
+    /// built from it, every edit lands on a copy, and the reply carries it as
+    /// `editedPlan`; `degreePlan` is never read for content or written, no
+    /// what-if is offered (`programs` is empty, so the model cannot ask Penn
+    /// for another audit) and the goal is not touched. The wrong fix is
+    /// swapping `degreePlan` for the proposal and diffing back afterwards: a
+    /// failure half-way would leave the student's real plan replaced.
     func askDegreeAdvisor(question: String, turns: [DegreeAdvisorTurn],
                           audits: [DegreeLabeledAudit],
+                          editing editedBase: DegreePlan? = nil,
                           onStage: @escaping @MainActor (String) -> Void = { _ in }) async -> DegreeAdvisorReply {
         loadDegreePlanIfNeeded()
+        let basePlan = editedBase ?? degreePlan
         if isUsingFixtureData {
             return DegreeAdvisorReply(
                 answer: "this is the demo. connect canvas at penn to ask about your own audit.",
@@ -117,7 +147,7 @@ extension AppState {
                                       changes: [], planBefore: nil, failed: true, audits: nil, notice: nil)
         }
         let now = Date()
-        let brief = DegreeAdvisor.brief(audits: audits, plan: degreePlan,
+        let brief = DegreeAdvisor.brief(audits: audits, plan: basePlan,
                                         history: degree.history,
                                         catalogTermCode: degreeCatalogTermCode, now: now)
         #if DEBUG
@@ -127,11 +157,11 @@ extension AppState {
         // would start a Penn sign-in before the student has asked for anything
         // that needs one. An empty catalogue means no what-if can be offered.
         let catalogue = degree.programs
-        let entries = catalogue.isEmpty ? [] : degreeProgramEntries(catalogue)
+        let entries = (catalogue.isEmpty || editedBase != nil) ? [] : degreeProgramEntries(catalogue)
         let programs = DegreeAdvisor.programs(from: entries)
         let request = DegreeAdvisor.request(question: question, turns: turns, brief: brief,
                                             programs: programs, now: now,
-                                            advisorAnswers: degreePlan.advisor?.requestAnswers ?? [])
+                                            advisorAnswers: basePlan.advisor?.requestAnswers ?? [])
         let first: DegreeAdvisorResponse
         do {
             first = try await sendDegreeAdvisor(client, request, onStage: onStage)
@@ -146,7 +176,8 @@ extension AppState {
         else {
             return await finishDegreeAdvisor(
                 first, brief: brief, auditsUsed: audits, replyAudits: nil, notice: nil,
-                question: question, turns: turns, client: client, now: now, onStage: onStage)
+                question: question, turns: turns, client: client, now: now, editedBase: editedBase,
+                onStage: onStage)
         }
 
         onStage("reading path@penn for \(entry.name)…")
@@ -182,7 +213,7 @@ extension AppState {
         let swapped = Self.degreeAdvisorAudits(audits, replacing: degreeID, with: whatIf, name: entry.name)
 
         onStage("planning…")
-        let secondBrief = DegreeAdvisor.brief(audits: swapped, plan: degreePlan,
+        let secondBrief = DegreeAdvisor.brief(audits: swapped, plan: basePlan,
                                               history: degree.history,
                                         catalogTermCode: degreeCatalogTermCode, now: now)
         #if DEBUG
@@ -190,13 +221,14 @@ extension AppState {
         #endif
         let second = DegreeAdvisor.request(question: question, turns: turns, brief: secondBrief,
                                            programs: [], now: now,
-                                           advisorAnswers: degreePlan.advisor?.requestAnswers ?? [])
+                                           advisorAnswers: basePlan.advisor?.requestAnswers ?? [])
         do {
             let response = try await sendDegreeAdvisor(client, second, onStage: onStage)
             Self.noteDegreeAdvisorModel(response.model)
             return await finishDegreeAdvisor(
                 response, brief: secondBrief, auditsUsed: swapped, replyAudits: swapped, notice: notice,
-                question: question, turns: turns, client: client, now: now, onStage: onStage)
+                question: question, turns: turns, client: client, now: now, editedBase: editedBase,
+                onStage: onStage)
         } catch {
             return DegreeAdvisorReply(answer: Self.degreeAdvisorFailureLine(error),
                                       changes: [], planBefore: nil, failed: true,
@@ -251,9 +283,15 @@ extension AppState {
         _ response: DegreeAdvisorResponse, brief: DegreeAdvisorBrief,
         auditsUsed: [DegreeLabeledAudit], replyAudits: [DegreeLabeledAudit]?, notice: String?,
         question: String, turns: [DegreeAdvisorTurn], client: BackendClient, now: Date,
+        editedBase: DegreePlan? = nil,
         onStage: @MainActor (String) -> Void
     ) async -> DegreeAdvisorReply {
-        let planBefore = degreePlan
+        let planBefore = editedBase ?? degreePlan
+        // A reply planned against a what-if is a proposal: every round works on
+        // `working`, a copy, and nothing reaches `degreePlan` until the student
+        // locks it in. An ordinary reply commits as it always did.
+        let proposing = editedBase != nil || DegreeProposal.isProposal(auditsUsed: auditsUsed)
+        var working = planBefore
         var current = response
         var currentBrief = brief
         var currentQuestion = question
@@ -261,10 +299,15 @@ extension AppState {
         var changes: [DegreeAdvisorChange] = []
         var skippedEdits = 0
         var appliedEdits = 0
+        var leftOut: [DegreeTakenDrop] = []
+        // Built once per send: the audits in play, the declared ones, the
+        // history and the cached review aliases. Every write of server output
+        // into the plan below goes through it.
+        let takenRecord = degreeTaken(audits: auditsUsed)
         var answer = response.answer
         var round = 1
         while true {
-            let before = degreePlan
+            let before = proposing ? working : degreePlan
             // The engine's plan is complete and replaces the future; without
             // one, the model's edits are applied as before.
             let outcome: DegreeAdvisorOutcome
@@ -272,22 +315,23 @@ extension AppState {
                 outcome = DegreeAdvisor.applyEnginePlan(
                     enginePlan, to: before,
                     currentTerm: currentBrief.structured?.currentTerm ?? Term(date: now).code, now: now,
-                    standIns: DegreePlanStandIn.standIns(from: auditsUsed))
+                    standIns: DegreePlanStandIn.standIns(from: auditsUsed), taken: takenRecord)
             } else {
-                outcome = DegreeAdvisor.apply(current.actions, to: before, brief: currentBrief)
+                outcome = DegreeAdvisor.apply(current.actions, to: before, brief: currentBrief, taken: takenRecord)
                 skippedEdits += outcome.skipped
                 appliedEdits += outcome.applied.count
             }
+            leftOut.append(contentsOf: outcome.leftOut)
             let changed = outcome.plan != before
             if changed {
-                commitDegreePlan(outcome.plan)
+                if proposing { working = outcome.plan } else { commitDegreePlan(outcome.plan) }
                 changes.append(contentsOf: outcome.applied)
             }
             if !current.answer.isEmpty || answer.isEmpty { answer = current.answer }
             // A complete engine plan needs no follow-up rounds.
             guard current.plan == nil else { break }
             guard current.planning, changed, round < Self.degreeAdvisorMaxRounds else { break }
-            let nextBrief = DegreeAdvisor.brief(audits: auditsUsed, plan: degreePlan,
+            let nextBrief = DegreeAdvisor.brief(audits: auditsUsed, plan: proposing ? working : degreePlan,
                                                 history: degree.history,
                                         catalogTermCode: degreeCatalogTermCode, now: now)
             guard nextBrief.fillableNeeds > 0 else { break }
@@ -301,7 +345,7 @@ extension AppState {
             let request = DegreeAdvisor.request(
                 question: nextQuestion, turns: history, brief: nextBrief,
                 programs: [], now: now, round: round + 1,
-                advisorAnswers: degreePlan.advisor?.requestAnswers ?? [])
+                advisorAnswers: planBefore.advisor?.requestAnswers ?? [])
             do {
                 let next = try await sendDegreeAdvisor(client, request, onStage: onStage)
                 Self.noteDegreeAdvisorModel(next.model)
@@ -315,18 +359,29 @@ extension AppState {
         }
         // A term the student named in words becomes their goal, so the stairs
         // move with the conversation (the planner only reads a fall or spring).
-        if let named = current.plan?.targetTerm, DegreeGoalStore.isValid(named) {
+        // Not for a proposal: the goal belongs to the plan the student keeps.
+        if !proposing, let named = current.plan?.targetTerm, DegreeGoalStore.isValid(named) {
             setDegreeGoalTerm(named)
         }
-        let changedOverall = degreePlan != planBefore
+        let proposal = (proposing && editedBase == nil)
+            ? DegreeProposal.make(auditsUsed: auditsUsed, baseline: planBefore, proposed: working)
+            : nil
+        let changedOverall = !proposing && degreePlan != planBefore
         if let note = DegreeAdvisor.skippedNote(applied: appliedEdits, skipped: skippedEdits) {
             answer = answer.isEmpty ? note : answer + "\n\n" + note
+        }
+        if let note = DegreeAdvisor.leftOutNote(leftOut) {
+            answer = answer.isEmpty ? note : answer + "\n\n" + note
+            #if DEBUG
+            DebugDegreeLog.record("taken gate: dropped \(leftOut.count)")
+            #endif
         }
         return DegreeAdvisorReply(answer: answer,
                                   changes: changedOverall ? changes : [],
                                   planBefore: changedOverall ? planBefore : nil,
                                   failed: false, audits: replyAudits, notice: notice,
-                                  plan: current.plan, email: current.email)
+                                  plan: current.plan, email: current.email, proposal: proposal,
+                                  editedPlan: editedBase == nil ? nil : working)
     }
 
     /// Fetches the what-if audit for one catalogue entry from Penn and returns
@@ -416,6 +471,7 @@ extension AppState {
         switch signIn {
         case .needsDuo?: return .duoNotApproved
         case .noCanvasSession?: return .noCanvasSession
+        case .serviceDown?: return .serviceDown
         default: break
         }
         switch skip {
@@ -447,6 +503,8 @@ extension AppState {
             return "penn needs your pennkey. update it in profile, then ask again."
         case .signInNotFinished:
             return "sign-in wasn't finished. ask again."
+        case .serviceDown:
+            return "penn's sign-in is down right now. your saved audit still works. try again later."
         case .other:
             return "couldn't read path@penn's audit for \(name). ask again."
         }

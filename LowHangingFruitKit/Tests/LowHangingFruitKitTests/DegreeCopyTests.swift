@@ -10,7 +10,7 @@ import LowHangingFruitKit
 struct DegreeCopyTests {
     private static let files = ["DegreeProgressView.swift", "DegreeWhatIfSheet.swift", "DegreePlanView.swift", "DegreeSemesterTable.swift", "DegreeAdvisorView.swift", "DegreeConversationView.swift", "DegreeRoadView.swift", "DegreeSemesterSheet.swift",
         "DegreeStartPage.swift", "DegreeHubPage.swift", "DegreeWhatsLeftPage.swift", "DegreePlanClassesPage.swift",
-        "DegreeTryMajorPage.swift", "DegreeAskPage.swift"]
+        "DegreeSandboxPage.swift", "DegreeProposalPage.swift"]
 
     private func uiSource(_ filename: String) throws -> String {
         let sources = URL(fileURLWithPath: #filePath)
@@ -49,7 +49,7 @@ struct DegreeCopyTests {
 
     // Marco's capitalised names (the hub's buttons and pages, "Audit my
     // degree", the Ask greeting) live in constants (`DegreeHubRoute.title`,
-    // `DegreeStartPage`, `DegreeAskPage`), pinned in DegreeHubTests, so no
+    // `DegreeStartPage`, `DegreeAsk`), pinned in DegreeHubTests, so no
     // literal in a view is capitalised.
     @Test("no capitalised literal in a visible string")
     func lowercaseLiterals() throws {
@@ -74,7 +74,12 @@ struct DegreeCopyTests {
     func sheetIsASearchableList() throws {
         let source = try uiSource("DegreeWhatIfSheet.swift")
         #expect(source.contains("search concentrations, majors, minors"))
-        for piece in ["DegreeProgramSearch.sections(", "DegreeProgramSearch.actionLine(", "runDegreeEntry(",
+        // 2026-12-13: a row is a name; its heading says what it is.
+        #expect(!source.contains("DegreeProgramSearch.actionLine("))
+        #expect(!source.contains("Text(entry.listing.code)"))
+        #expect(!source.contains("scopeChip(\"all\""))
+        for piece in ["DegreeProgramSearch.groups(", "DegreeProgramSearch.browseDefault(",
+                      "DegreeProgramSearch.isOwnProgram(", "runDegreeEntry(",
                       "DegreeSearchAssist.shouldAsk(", "OnDeviceLanguageModel.reply(", ".task(id:",
                       "Text(\"related\")"] {
             #expect(source.contains(piece), "the sheet is missing \(piece)")
@@ -103,12 +108,11 @@ struct DegreeCopyTests {
         let progress = try uiSource("DegreeProgressView.swift")
         let hub = try uiSource("DegreeHubPage.swift")
         let left = try uiSource("DegreeWhatsLeftPage.swift")
-        // The bars moved off the road to the hub's summary and "What's Left".
-        #expect(hub.contains("DegreeLeftSummary(audits: state.degreeAudits"))
+        // The bars moved off the road to "What's Left"; the hub's compact
+        // summary of them was taken off the hub on 2026-12-11.
         #expect(left.contains("let entries = state.degreeAudits"))
-        #expect(hub.contains("DegreeBar("))
+        #expect(!hub.contains("DegreeBar("))
         #expect(left.contains("DegreeBar("))
-        #expect(hub.contains("DegreeProgressMath.ring(for:"))
         #expect(!(progress + hub + left).contains("counts in both"))
         #expect(progress.contains("ensureAllDegreeAudits()"))
         #expect(!(progress + hub + left).lowercased().contains("average"))
@@ -136,8 +140,8 @@ struct DegreeCopyTests {
         // The conversation lives on the page now and reads the shared messages.
         #expect(try uiSource("DegreeConversationView.swift").contains("state.degreeAdvisorMessages"))
         #expect(progress.contains("DegreePlanClassesPage()"))
-        #expect(progress.contains("DegreeTryMajorPage()"))
-        #expect(try uiSource("DegreeTryMajorPage.swift").contains("DegreeWhatIfSearch("))
+        #expect(progress.contains("DegreeSandboxPage()"))
+        #expect(try uiSource("DegreeSandboxPage.swift").contains("DegreeWhatIfSearch("))
         #expect(sheet.contains("Menu(\"move to\")"))
         #expect(sheet.contains("Button(\"remove\""))
         #expect(sheet.contains("DegreePlanAddSheet("))
@@ -145,8 +149,8 @@ struct DegreeCopyTests {
 
     @Test("the advisor questions sheet tells the planner when it goes away")
     func advisorSheetClosed() throws {
-        // Presented by "Plan Classes" and by "Ask" since 2026-12-09.
-        for file in ["DegreePlanClassesPage.swift", "DegreeAskPage.swift"] {
+        // Presented by "Plan Classes" and, since 2026-12-11, by the degree tab.
+        for file in ["DegreePlanClassesPage.swift", "DegreeProgressView.swift"] {
             let page = try uiSource(file)
             let start = try #require(page.range(of: "isPresented: $showAdvisorQuestions"))
             let window = String(page[start.lowerBound...].prefix(600))
@@ -263,7 +267,8 @@ struct DegreeCopyTests {
     func advisorSheet() throws {
         // The sheet's words and machinery moved into the page's conversation.
         let source = try uiSource("DegreeConversationView.swift")
-        #expect(source.contains("sends your audit and plan to smooth's server to answer. nothing is stored."))
+        // 2026-12-12: the owner removed the line above the composer.
+        #expect(!source.contains("sends your audit and plan"))
         #expect(source.contains("askDegreeAdvisor("))
         #expect(source.contains("undoDegreeAdvisor("))
         #expect(source.contains("activeAudits"))

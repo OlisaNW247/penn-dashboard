@@ -1,7 +1,8 @@
 import SwiftUI
 import LowHangingFruitKit
 
-/// The more tab's "classes" page (2026-12-08): the Canvas and Gradescope
+/// The "classes" page (2026-12-08; the more tab's tile, home's header menu
+/// item since 2026-12-11): the Canvas and Gradescope
 /// accounts, then the class list. Marco, copying ChatGPT's grid page, split
 /// the one Profile page into tiles and asked for this one to hold "canvas,
 /// gradescope and the classes you have selected from settings".
@@ -19,8 +20,8 @@ import LowHangingFruitKit
 /// unchanged, and so are the pure helpers the tests call
 /// (`healthLines`, `showsSignInToCanvas`, `showsSavePennKey`); only their
 /// owner's name changed. It owns no `NavigationStack`: it is pushed onto the
-/// dashboard's (`ContentView.DashRoute.classes`), which is also what lets
-/// the class list's degree row push `.degree`.
+/// dashboard's (`ContentView.DashRoute.classes`). Its class list had a degree
+/// row until 2026-12-11, when degree mode became the bar's third tab.
 struct ClassesPage: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss

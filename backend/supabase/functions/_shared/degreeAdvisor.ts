@@ -331,12 +331,17 @@ export interface DegreeIntentParams {
   waive: string[];
   avoid: string[];
   prefer: string[];
+  /** Courses the student pinned to a term. Present only when there is one. */
+  pins?: { code: string; term: string }[];
+  /** Per-term unit limits the student asked for. Present only when there is one. */
+  termLoads?: { term: string; maxCu: number }[];
 }
 
 /** Added to the base instructions when the phone sent `structured`. */
 export const DEGREE_ADVISOR_INTENT_INSTRUCTIONS = [
   "INTENT: a deterministic planner builds whole plans from Penn's audits; you only read the request. Set `intent` to one of: \"plan\" when the student asks to build, fill, complete or check whether a plan or a finish date works; \"email\" when they ask for an email to their advisor (the plan is run for it too); \"edit\" when they ask to add, move or remove a few specific courses; \"question\" for everything else. For \"plan\" and \"email\" `actions` must be empty and your `answer` is only shown if the plan cannot be built, so write one short, neutral sentence that is true either way (for example \"I'll build that plan from your audits.\"), never a claim about the result.",
   "PLAN PARAMETERS (only for \"plan\" and \"email\"; otherwise null or empty): `targetTerm` is the last semester the student wants to finish in, as a six-digit Penn term code (spring YYYY10, summer YYYY20, fall YYYY30): \"by spring 2028\" is \"202810\". For \"on time\" or \"graduate on time\", use the semester named on the FINISH line of the DOCUMENT converted to a term code, or null when there is no FINISH line. `maxLoad` is the credit units per semester the student says they can take (\"I can do 7\" is 7), else null. `loadApproved` is true when the student says they are already approved, cleared or have permission for the load they name (or for 6.5 credit units a semester), else null; it is a fact they report, never something to infer from a large `maxLoad`. `assumeApprovals` is true only when the student asks to see the best case or tells you to assume their advisor approves (\"assume the petitions go through\", \"show me the best case\", \"if my advisor approves\"), else null. `allowSummer` is false if they rule out summer, true if they ask for it, else null. `waive` lists short labels of requirements the student says are already handled (for example \"Foreign Language Proficiency\" when they say they passed a placement exam). `avoid` and `prefer` are course codes (\"CIS 4710\") they want left out or favoured.",
+  "PINS AND TERM LIMITS (only for \"plan\" and \"email\"; empty otherwise): when the student gives an instruction about a specific course or semester, put it in `pins` or `termLoads` and the planner treats it as fixed. `pins` is a list of {code, term}: \"put CIS 3200 in fall 2027\" or \"I want CIS 3200 next fall\" is {\"CIS 3200\", the term code}; for a course they want left out use `avoid`, not a pin. `termLoads` is a list of {term, maxCu}: \"keep spring 2027 light\" with no number is 4, \"no more than 4 courses in spring 2027\" is 4; a number they give is used as given. Instructions are cumulative: carry forward every pin, term limit, `avoid` and `prefer` the student gave earlier in this conversation unless they have withdrawn or replaced it, because the planner starts from the audits each time and remembers nothing. Term codes follow the same rule as `targetTerm` (spring YYYY10, fall YYYY30); a relative word like \"next fall\" is resolved against the date in the request. Leave both lists empty when the student gave no such instruction.",
 ].join("\n\n");
 
 export const DEGREE_ADVISOR_STRUCTURED_INSTRUCTIONS = `${DEGREE_ADVISOR_INSTRUCTIONS}\n\n${DEGREE_ADVISOR_INTENT_INSTRUCTIONS}`;
@@ -360,13 +365,31 @@ export const DEGREE_ADVISOR_STRUCTURED_SCHEMA = {
       waive: { type: "array", items: { type: "string" } },
       avoid: { type: "array", items: { type: "string" } },
       prefer: { type: "array", items: { type: "string" } },
+      pins: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { code: { type: "string" }, term: { type: "string" } },
+          required: ["code", "term"],
+          additionalProperties: false,
+        },
+      },
+      termLoads: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { term: { type: "string" }, maxCu: { type: "number" } },
+          required: ["term", "maxCu"],
+          additionalProperties: false,
+        },
+      },
       actions: ACTION_SCHEMA_ITEM,
       planning: { type: "boolean" },
       answer: { type: "string" },
     },
     required: [
       "intent", "whatIf", "targetTerm", "maxLoad", "loadApproved", "assumeApprovals", "allowSummer", "waive", "avoid", "prefer",
-      "actions", "planning", "answer",
+      "pins", "termLoads", "actions", "planning", "answer",
     ],
     additionalProperties: false,
   } as Record<string, unknown>,
@@ -434,6 +457,8 @@ export function compactPlanForExplain(plan: PlanResult, params: DegreeIntentPara
     coverage: plan.coverage,
     planTargetTerm: plan.targetTerm ? termLabel(plan.targetTerm) : null,
     assumeApprovals: params.assumeApprovals === true,
+    ...(params.pins?.length ? { pinnedCourses: params.pins.map((p) => ({ code: p.code, term: label(p.term) })) } : {}),
+    ...(params.termLoads?.length ? { termLimits: params.termLoads.map((l) => ({ term: label(l.term), maxCu: l.maxCu })) } : {}),
     // An earlier finish that exists only if these are granted; the schedule
     // shown does not assume them.
     bestCase: plan.bestCase ?? null,
@@ -515,6 +540,28 @@ export function readDegreeIntent(text: string, body: DegreeAdvisorBody): DegreeI
     ? obj.maxLoad
     : null;
   const whatIfRaw = typeof obj.whatIf === "string" ? obj.whatIf.trim() : "";
+  // Pins and term limits are read as strictly as the codes above: a shape the
+  // planner cannot use is dropped, never guessed at.
+  const pinList: { code: string; term: string }[] = [];
+  if (Array.isArray(obj.pins)) {
+    for (const p of obj.pins.slice(0, 20)) {
+      if (typeof p !== "object" || p === null) continue;
+      const { code, term } = p as Record<string, unknown>;
+      if (typeof code !== "string" || code.length > 20 || typeof term !== "string" || !PENN_TERM.test(term)) continue;
+      const c = normalizeCourseCode(code);
+      if (COURSE_SHAPE.test(c) && !pinList.some((x) => x.code === c)) pinList.push({ code: c, term });
+    }
+  }
+  const limitList: { term: string; maxCu: number }[] = [];
+  if (Array.isArray(obj.termLoads)) {
+    for (const l of obj.termLoads.slice(0, 12)) {
+      if (typeof l !== "object" || l === null) continue;
+      const { term, maxCu } = l as Record<string, unknown>;
+      if (typeof term !== "string" || !PENN_TERM.test(term)) continue;
+      if (typeof maxCu !== "number" || !Number.isFinite(maxCu) || maxCu <= 0 || maxCu > 12) continue;
+      if (!limitList.some((x) => x.term === term)) limitList.push({ term, maxCu });
+    }
+  }
   return {
     intent,
     params: {
@@ -526,6 +573,8 @@ export function readDegreeIntent(text: string, body: DegreeAdvisorBody): DegreeI
       waive: strings(obj.waive, 20, 120),
       avoid: codes(obj.avoid),
       prefer: codes(obj.prefer),
+      ...(pinList.length > 0 ? { pins: pinList } : {}),
+      ...(limitList.length > 0 ? { termLoads: limitList } : {}),
     },
     whatIf: body.programs.some((p) => p.code === whatIfRaw) ? whatIfRaw : null,
   };

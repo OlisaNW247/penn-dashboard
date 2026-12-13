@@ -585,7 +585,7 @@ Deno.test("degree-advisor: structured is optional and parsed with its caps", () 
 Deno.test("degree-advisor: structured schema order and the legacy schema untouched", () => {
   const props = Object.keys((DEGREE_ADVISOR_STRUCTURED_SCHEMA.schema as any).properties);
   assert.deepEqual(props, [
-    "intent", "whatIf", "targetTerm", "maxLoad", "loadApproved", "assumeApprovals", "allowSummer", "waive", "avoid", "prefer", "actions", "planning", "answer",
+    "intent", "whatIf", "targetTerm", "maxLoad", "loadApproved", "assumeApprovals", "allowSummer", "waive", "avoid", "prefer", "pins", "termLoads", "actions", "planning", "answer",
   ]);
   assert.deepEqual((DEGREE_ADVISOR_STRUCTURED_SCHEMA.schema as any).required, props);
   assert.deepEqual((DEGREE_ADVISOR_STRUCTURED_SCHEMA.schema as any).properties.intent.enum, ["question", "edit", "plan", "email"]);

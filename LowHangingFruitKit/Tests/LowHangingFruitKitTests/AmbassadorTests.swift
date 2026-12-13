@@ -1376,7 +1376,6 @@ struct AmbassadorHeaderTests {
         // behind the gear, into settings: the header has no ambassador
         // button, the grid no ambassador tile, and settings the one row.
         #expect(!source.contains("headerButton(icon: Self.ambassadorBadgeSymbol"))
-        #expect(!(try uiSource("MoreGridView.swift")).contains("ambassador:"))
         #expect(try uiSource("SettingsPage.swift").contains("Text(\"ambassador mode\")"))
         let titleStart = try #require(source.range(of: "private func ambassadorTitle"))
         let titleBody = String(source[titleStart.lowerBound...].prefix(1400))

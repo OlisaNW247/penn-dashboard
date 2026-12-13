@@ -412,6 +412,21 @@ public enum DegreePlanMath {
         return out
     }
 
+    /// The plan with a column for `termCode`, inserted in order. Nothing else
+    /// changes, the engine's summary included: an empty column describes no
+    /// course. A no-op for a malformed code, a column that exists, or a plan
+    /// already at `maxTerms`. The edit sheet calls it before an add to a
+    /// semester the plan has no column for (2026-12-11).
+    public static func ensuringTerm(_ termCode: String, in plan: DegreePlan) -> DegreePlan {
+        guard Term(code: termCode) != nil,
+              !plan.terms.contains(where: { $0.termCode == termCode }),
+              plan.terms.count < maxTerms else { return plan }
+        var out = plan
+        out.terms.append(PlannedTerm(termCode: termCode))
+        out.terms.sort { $0.termCode < $1.termCode }
+        return out
+    }
+
     /// An empty plan gets its first semester so the tab never shows nothing to
     /// add to. A plan that already has terms is returned as it is, even if its
     /// first term is now in the past: those courses are the student's own work,

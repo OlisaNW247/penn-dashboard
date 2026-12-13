@@ -16,22 +16,16 @@ struct DegreeStructureTests {
         return try String(contentsOf: sources.appendingPathComponent(filename), encoding: .utf8)
     }
 
-    @Test("the profile row comes before the classes and is gated")
-    func profileRowFirst() throws {
-        let source = try uiSource("ProfileClassesSection.swift")
-        let row = try #require(source.range(of: "degreeRow\n"))
-        let loop = try #require(source.range(of: "ForEach(courses, id: \\.self)"))
-        #expect(row.lowerBound < loop.lowerBound)
-        #expect(source.contains("state.degreeFeatureAvailable"))
-        #expect(source.contains("ContentView.DashRoute.degree"))
-    }
-
-    @Test("the route, its destination and the debug argument exist")
-    func route() throws {
+    @Test("degree is the bar's third tab, not a row on the classes page, and the debug argument selects it")
+    func tab() throws {
+        let classes = try uiSource("ProfileClassesSection.swift")
+        #expect(!classes.contains("degreeRow"))
+        #expect(!classes.contains("DashRoute.degree"))
         let source = try uiSource("ContentView.swift")
-        #expect(source.contains("case degree"))
+        #expect(!source.contains("case degree\n"))
         #expect(source.contains("DegreeProgressView()"))
-        #expect(source.contains("-LHFShowDegree"))
+        #expect(source.contains("-LHFShowDegree\") { tab = .degree }"))
+        #expect(source.contains("state.degreeFeatureAvailable"))
     }
 
     @Test("the sample snapshot has a current audit and one what-if")

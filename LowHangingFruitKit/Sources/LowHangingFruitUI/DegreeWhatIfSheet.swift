@@ -22,7 +22,7 @@ import LowHangingFruitKit
 ///
 /// Until 2026-12-09 this was a sheet of its own (`DegreeWhatIfSheet`, "what
 /// if", with a close button). It is now the lower half of "Try Another Major"
-/// (`DegreeTryMajorPage`), which owns the scroll, the title and the sign-in
+/// (`DegreeSandboxPage`'s browse tab), which owns the scroll, the title and the sign-in
 /// sheet; a finished run calls `onRan` instead of closing anything, and the
 /// page lists the result above the search. The field is not focused on open:
 /// on a page, a keyboard over the tried majors hid them.
@@ -30,6 +30,9 @@ struct DegreeWhatIfSearch: View {
     @EnvironmentObject var state: AppState
     /// Called after a what-if (or a sibling's run) has landed.
     let onRan: () -> Void
+    /// When set, a tap on a row opens that program's page (the percent, then
+    /// the two ways to plan it) and nothing is run from the list itself.
+    var onOpen: ((DegreeProgramEntry) -> Void)?
 
     /// What the results depend on; a change cancels and restarts the task.
     private struct SearchKey: Hashable {
@@ -40,7 +43,7 @@ struct DegreeWhatIfSearch: View {
     }
 
     @State private var entries: [DegreeProgramEntry] = []
-    @State private var results: [DegreeSearchSection] = []
+    @State private var results: [DegreeProgramSearch.Group] = []
     @State private var related: [DegreeProgramEntry] = []
     @State private var relatedFromModel = false
     @State private var isAssisting = false
@@ -125,13 +128,10 @@ struct DegreeWhatIfSearch: View {
         let kinds: [DegreeProgramKind] = [.concentration, .major, .minor].filter { present.contains($0) }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                scopeChip("all", isOn: effectiveScope == nil) {
-                    scope = nil
-                    scopeTouched = true
-                }
+                // No "all" chip: none lit is all. A lit chip clears on a second tap.
                 ForEach(kinds, id: \.self) { kind in
                     scopeChip(kind.heading, isOn: effectiveScope == kind) {
-                        scope = kind
+                        scope = effectiveScope == kind ? nil : kind
                         scopeTouched = true
                     }
                 }
@@ -158,7 +158,7 @@ struct DegreeWhatIfSearch: View {
     private var list: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(results) { section in
-                Text(section.kind.heading)
+                Text(section.heading)
                     .font(.lhfSans(13, weight: .semibold))
                     .foregroundStyle(Color.smoothMuted)
                     .padding(.top, 14)
@@ -197,38 +197,21 @@ struct DegreeWhatIfSearch: View {
         }
     }
 
-    private func dotColor(_ kind: DegreeProgramKind) -> Color {
-        switch kind {
-        case .concentration: return Color.smoothGrape
-        case .major: return Color.smoothCobalt
-        case .minor: return Color.smoothTeal
-        case .other: return Color.smoothRule
-        }
-    }
-
+    /// A row is the program's name and one thing at its trailing edge: the
+    /// percent when Penn has already been asked, else an arrow. What kind of
+    /// program it is, and where, is the heading's job (`groupHeading`).
     private func row(_ entry: DegreeProgramEntry) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { Task { await tap(entry) } } label: {
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.name)
-                            .font(.lhfSans(15, weight: selected?.id == entry.id ? .semibold : .regular))
-                            .foregroundStyle(Color.smoothInk)
-                            .multilineTextAlignment(.leading)
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(dotColor(entry.kind))
-                                .frame(width: 6, height: 6)
-                            Text(DegreeProgramSearch.actionLine(for: entry))
-                                .font(.lhfSans(12))
-                                .foregroundStyle(Color.smoothMuted)
-                                .multilineTextAlignment(.leading)
-                        }
-                    }
+                    Text(entry.name)
+                        .font(.lhfSans(16, weight: selected?.id == entry.id ? .semibold : .regular))
+                        .foregroundStyle(Color.smoothInk)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     trailing(entry)
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -250,9 +233,10 @@ struct DegreeWhatIfSearch: View {
                 .font(.lhfMono(11))
                 .foregroundStyle(Color.smoothGrapeInk)
         } else {
-            Text(entry.listing.code)
-                .font(.lhfMono(11))
-                .foregroundStyle(Color.smoothMuted)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.smoothMuted.opacity(0.6))
+                .accessibilityHidden(true)
         }
     }
 
@@ -342,7 +326,9 @@ struct DegreeWhatIfSearch: View {
     private func loadList() async {
         isLoadingList = true
         let programs = await state.loadDegreePrograms()
+        let degrees = state.degree.degrees
         entries = state.degreeProgramEntries(programs)
+            .filter { !DegreeProgramSearch.isOwnProgram($0, degrees: degrees) }
         isLoadingList = false
     }
 
@@ -360,8 +346,10 @@ struct DegreeWhatIfSearch: View {
         let query = scopeTouched
             ? DegreeSearchQuery(tokens: typed.tokens, kind: nil, change: typed.change)
             : typed
-        let direct = DegreeProgramSearch.search(query, in: entries, scope: effective)
-        results = DegreeProgramSearch.sections(direct)
+        var direct = DegreeProgramSearch.search(query, in: entries, scope: effective)
+        // Nothing typed, no chip: only what applies to this student.
+        if query.isEmpty && effective == nil { direct = DegreeProgramSearch.browseDefault(direct) }
+        results = DegreeProgramSearch.groups(direct)
         related = []
         relatedFromModel = false
         isAssisting = false
@@ -392,6 +380,11 @@ struct DegreeWhatIfSearch: View {
     private func tap(_ entry: DegreeProgramEntry) async {
         guard runningID == nil else { return }
         runFailed = false
+        if let onOpen {
+            searchFocused = false
+            onOpen(entry)
+            return
+        }
         if entry.isSibling {
             runningID = entry.id
             let ok = await state.runDegreeEntry(entry)

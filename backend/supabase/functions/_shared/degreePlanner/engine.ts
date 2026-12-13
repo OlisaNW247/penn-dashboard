@@ -7,7 +7,8 @@
 // missing catalogue leaves the plan to explicit options and says so in a note.
 import type { DegreeAdvisorStructured } from "../degreeAdvisor.ts";
 import { buildCatalogSnapshot } from "./catalog.ts";
-import { PENN_DATA_BASE, loadPacks } from "./packData.ts";
+import { PENN_DATA_BASE, loadPacks, loadSamplePlans } from "./packData.ts";
+import type { SamplePlan } from "./planGrid.ts";
 import { attachPack } from "./packJoin.ts";
 import { plan } from "./planner.ts";
 import { pennPolicy } from "./policy.ts";
@@ -40,6 +41,11 @@ export interface EngineIntent {
   waive: string[];
   avoid: string[];
   prefer: string[];
+  /** Courses the student pinned to a term this turn or earlier in the chat
+   *  ("move CIS 3200 to fall 2027"): hard constraints on the schedule. */
+  pins?: { code: string; term: string }[];
+  /** Per-term unit limits the student asked for ("spring 2027 at 4 cu"). */
+  termLoads?: { term: string; maxCu: number }[];
 }
 
 export interface EngineInput {
@@ -79,6 +85,8 @@ export interface EngineOutput {
   /** Which of Penn's program templates joined each degree, and how well. */
   packs: EnginePackReport[];
   packError?: string;
+  /** Codes of the published plans of study that shaped the order, if any. */
+  samplePlans?: string[];
 }
 
 function normCode(raw: string): string {
@@ -257,6 +265,21 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
     });
   }
 
+  // Penn's plan of study for each degree whose program was matched exactly
+  // (a school-and-degree fallback names some other major's grid). Silent on
+  // every failure: a plan of study is only an ordering preference.
+  const samplePlans: SamplePlan[] = [];
+  if (pennData && loadedPacks) {
+    const exact: Record<string, { code: string }> = {};
+    for (const [id, p] of Object.entries(loadedPacks.programs)) if (p.exactMajor) exact[id] = p;
+    if (Object.keys(exact).length > 0) {
+      const byDegree = await loadSamplePlans({
+        baseUrl: pennData.baseUrl, programs: exact, fetchImpl: input.fetchImpl, deadline, signal: input.signal, clock,
+      });
+      for (const plan of Object.values(byDegree)) if (!samplePlans.some((p) => p.code === plan.code)) samplePlans.push(plan);
+    }
+  }
+
   const catalogEmpty = Object.keys(catalog.courses).length === 0;
   if (catalogEmpty) {
     extraNotes.push(
@@ -308,6 +331,9 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
     ...(waive.ids.length > 0 ? { waive: waive.ids } : {}),
     ...(intent.avoid.length > 0 ? { avoid: intent.avoid } : {}),
     ...(intent.prefer.length > 0 ? { prefer: intent.prefer } : {}),
+    ...(intent.pins && intent.pins.length > 0 ? { pins: intent.pins } : {}),
+    ...(intent.termLoads && intent.termLoads.length > 0 ? { termMax: intent.termLoads } : {}),
+    ...(samplePlans.length > 0 ? { samplePlans } : {}),
   };
 
   let result = plan(request, catalog);
@@ -363,5 +389,6 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   return {
     plan: result, unfilled, slots: req.degrees.reduce((n, d) => n + d.slots.length, 0), packs: packReports,
     ...(packError ? { packError } : {}),
+    ...(samplePlans.length > 0 ? { samplePlans: samplePlans.map((p) => p.code) } : {}),
   };
 }

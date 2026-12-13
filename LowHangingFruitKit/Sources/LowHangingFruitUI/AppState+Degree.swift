@@ -85,6 +85,11 @@ enum DegreeStatus: Equatable, Sendable {
 
 extension AppState {
     nonisolated static let degreeFailedLine = "couldn't read path@penn · retry"
+    nonisolated static let degreeServiceDownLine = "penn's sign-in is down · try later"
+    /// Only a DATE is kept (never the token, which stays in the web view's own
+    /// cookie store): when the kept session was obtained.
+    nonisolated static let pathTokenObtainedAtKey = "pathTokenObtainedAtV1"
+    nonisolated static let pathServiceDownPause: TimeInterval = 10 * 60
     /// A read is stale after seven days. The audit changes at registration and
     /// when grades post, and a read costs a hidden sign-in to Penn (the page's
     /// token lasts a day, so every automatic read is a sign-in and can be a
@@ -158,6 +163,15 @@ extension AppState {
                 degreeID: entry.degreeID, ownLabel: entry.label, ownAudit: entry.audit,
                 standIns: standIns, lookup: { goals in kept.first { $0.goals == goals } })
         }
+    }
+
+    /// What the student has taken or is registered for, across `audits`, their
+    /// own declared audits and the history (2026-12-11, `DegreeTaken`): a class
+    /// counts whichever audit shows it, so a what-if standing in for a degree
+    /// never hides what the declared audit it replaced says. Built here, once
+    /// per use, never inside a view `body`.
+    func degreeTaken(audits: [DegreeLabeledAudit]) -> DegreeTaken {
+        DegreeTaken(audits: audits + degreeOwnAudits, history: degree.history, reviews: courseReviews)
     }
 
     /// The student's declared audits, never a stand-in.
@@ -237,6 +251,8 @@ extension AppState {
             return previous == .reading ? .idle : previous
         case .needsStudentSignIn:
             return .needsPathSignIn
+        case .serviceDown:
+            return .failed(degreeServiceDownLine)
         }
     }
 
@@ -281,20 +297,10 @@ extension AppState {
     ///
     /// `userInitiated` is true only for a student's own tap or ask; an
     /// automatic attempt never types the PennKey (`PathPortal.mayFillCredential`).
-    private func signInToPath(force: Bool, userInitiated: Bool) async -> PathPortal.SignIn {
-        // Once one sign-in in the chat's ask ended without a session, no
-        // second one starts in the same ask (one Duo push per ask at most).
-        if degreeAskActive && degreeAskSignInFailed { return .throttled }
-        // Hard rule: once the PennKey has been typed in this ask, a later
-        // sign-in in the same ask runs as an AUTOMATIC attempt. Its own spacing
-        // (ten minutes since the last typing) keeps it from typing again, and
-        // with no trust it ends at the form instead of waiting. An attempt that
-        // finds a live token (the common case after an approved push) still
-        // succeeds, because the token check comes before any fill.
-        let userInitiated = userInitiated && !(degreeAskActive && degreeAskSubmitted)
-        // Whether Duo remembers this phone decides if an automatic attempt may
-        // type the PennKey; read the jar now so a fresh launch is not "no trust".
-        if !userInitiated { await refreshDuoRememberSummary() }
+    /// Binds the portal's hooks (budget, credential stamps, token date). Safe
+    /// to call again and from a background pass: every hook holds `self` weakly
+    /// and the Duo and sheet hooks only act while a foreground sign-in awaits.
+    private func bindDegreePortal() {
         let portal = degreePortal
         portal.credentialBudget = { [weak self] in
             self?.pathCredentialBudget() ?? PathPortal.CredentialBudget(
@@ -312,6 +318,31 @@ extension AppState {
         portal.onDuoReached = { [weak self] in self?.noteDegreeDuoReached() }
         portal.onDuoLeft = { [weak self] in self?.noteDegreeDuoLeft() }
         portal.onInteractiveChanged = { [weak self] shown in self?.noteDegreeInteractive(shown) }
+        portal.onTokenObtained = { [weak self] date in
+            UserDefaults.lhf.set(date.timeIntervalSince1970, forKey: Self.pathTokenObtainedAtKey)
+        }
+        portal.onTokenLost = { [weak self] in
+            self?.pathLastKeepAlive = nil
+            UserDefaults.lhf.removeObject(forKey: Self.pathTokenObtainedAtKey)
+        }
+    }
+
+    private func signInToPath(force: Bool, userInitiated: Bool) async -> PathPortal.SignIn {
+        // Once one sign-in in the chat's ask ended without a session, no
+        // second one starts in the same ask (one Duo push per ask at most).
+        if degreeAskActive && degreeAskSignInFailed { return .throttled }
+        // Hard rule: once the PennKey has been typed in this ask, a later
+        // sign-in in the same ask runs as an AUTOMATIC attempt. Its own spacing
+        // (ten minutes since the last typing) keeps it from typing again, and
+        // with no trust it ends at the form instead of waiting. An attempt that
+        // finds a live token (the common case after an approved push) still
+        // succeeds, because the token check comes before any fill.
+        let userInitiated = userInitiated && !(degreeAskActive && degreeAskSubmitted)
+        // Whether Duo remembers this phone decides if an automatic attempt may
+        // type the PennKey; read the jar now so a fresh launch is not "no trust".
+        if !userInitiated { await refreshDuoRememberSummary() }
+        bindDegreePortal()
+        let portal = degreePortal
         degreeSignInsAwaiting += 1
         let result = await portal.ensureSignedIn(force: force, userInitiated: userInitiated)
         degreeSignInsAwaiting -= 1
@@ -322,6 +353,9 @@ extension AppState {
         }
         lastPathEndedByStudent = portal.lastEndedByStudent
         lastPathSignIn = result
+        if result == .serviceDown {
+            pathServiceDownUntil = Date().addingTimeInterval(Self.pathServiceDownPause)
+        }
         lastPathFillSkip = portal.lastFillSkip
         if degreeAskActive, result != .ready, result != .throttled { degreeAskSignInFailed = true }
         // A sheet the student closed is not a push nobody approved.
@@ -395,6 +429,68 @@ extension AppState {
         degreeStatus = from
     }
 
+    /// Keeps Path@Penn's session warm without showing anything (2026-12-12):
+    /// a keepalive ping, a warm sign-in when there is no kept token, or a
+    /// renewal before the token's day is up (`PathSessionKeeping`). Called from
+    /// the foreground pass only; never from a background wake. It talks to the
+    /// portal directly and never through `signInToPath`, so it cannot set
+    /// `degreeStatus`, the Duo line or the sheet. A sign-in here is always
+    /// AUTOMATIC: the portal types the PennKey only under live Duo trust.
+    func keepPathSessionIfDue(now: Date = Date()) {
+        guard FeatureFlags.degreeProgress, !isUsingFixtureData,
+              canvasInstallation.id == CanvasInstallation.penn.id,
+              isCanvasConnected, degreeIsForeground,
+              pathKeepTask == nil, degreeRefreshTask == nil,
+              degreeSignInsAwaiting == 0, !degreePortal.isAttemptInFlight
+        else { return }
+        pathKeepTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.pathKeepTask = nil }
+            if !self.hasRefreshedDuoSummary { await self.refreshDuoRememberSummary() }
+            guard !Task.isCancelled else { return }
+            let budget = self.pathCredentialBudget()
+            let obtained = (UserDefaults.lhf.object(forKey: Self.pathTokenObtainedAtKey) as? Double)
+                .map { Date(timeIntervalSince1970: $0) }
+            let action = PathSessionKeeping.action(
+                now: now,
+                tokenObtainedAt: obtained,
+                lastKeepAlive: self.pathLastKeepAlive,
+                lastWarmAttempt: self.pathLastWarmAttempt,
+                duoTrustLive: budget.duoTrustLive,
+                autoLoginUsable: budget.autoLoginEnabled && !budget.passwordRejected,
+                serviceDownUntil: self.pathServiceDownUntil)
+            guard action != .none else { return }
+            self.bindDegreePortal()
+            let portal = self.degreePortal
+            switch action {
+            case .none:
+                return
+            case .keepAlive:
+                self.pathLastKeepAlive = now
+                if await portal.keepAlive() == "no-token" {
+                    portal.invalidateSession()
+                    self.pathLastWarmAttempt = now
+                    await self.warmSignIn()
+                }
+            case .signIn:
+                self.pathLastWarmAttempt = now
+                await self.warmSignIn()
+            case .renew:
+                self.pathLastWarmAttempt = now
+                portal.invalidateSession()
+                await self.warmSignIn()
+            }
+        }
+    }
+
+    private func warmSignIn() async {
+        let result = await degreePortal.ensureSignedIn(force: false, userInitiated: false)
+        if result == .serviceDown {
+            pathServiceDownUntil = Date().addingTimeInterval(Self.pathServiceDownPause)
+        }
+        if result == .ready { pathLastKeepAlive = Date() }
+    }
+
     private var degreeIsForeground: Bool {
         #if os(iOS)
         if SharedDefaults.isTestRunner { return true }
@@ -443,6 +539,10 @@ extension AppState {
         // loaded flag resets so the next sign-in starts from an empty plan.
         degreePlanStore.clear()
         degreeConversationStore.clear()
+        degreeSandboxStore.clear()
+        degreeSandboxPlans = []
+        degreeSandboxLoaded = false
+        degreePeekAudits = [:]
         degreeAdvisorMessages = []
         DegreeGoalStore.clear(UserDefaults.lhf)
         degreeGoalTerm = nil
@@ -452,6 +552,12 @@ extension AppState {
         clearCourseReviews()
         degree = .empty
         degreeStatus = .idle
+        UserDefaults.lhf.removeObject(forKey: Self.pathTokenObtainedAtKey)
+        pathLastKeepAlive = nil
+        pathLastWarmAttempt = nil
+        pathServiceDownUntil = nil
+        pathKeepTask?.cancel()
+        pathKeepTask = nil
         UserDefaults.lhf.removeObject(forKey: "degreeRecentWhatIfsV1")
         UserDefaults.lhf.removeObject(forKey: Self.degreeSelectedKey)
         degreeShowsOverall = false
@@ -903,6 +1009,12 @@ extension AppState {
         commitDegreePlan(DegreePlanMath.adding(course, to: termCode, in: degreePlan))
     }
 
+    /// Makes sure the plan has a column for `termCode`, so an add to it can
+    /// land (`DegreePlanMath.adding` refuses a semester the plan lacks).
+    func ensureDegreePlanTerm(_ termCode: String) {
+        commitDegreePlan(DegreePlanMath.ensuringTerm(termCode, in: degreePlan))
+    }
+
     func removePlannedCourse(code: String, from termCode: String) {
         commitDegreePlan(DegreePlanMath.removing(courseCode: code, from: termCode, in: degreePlan))
     }
@@ -967,6 +1079,49 @@ extension AppState {
     }
 
     // MARK: Plumbing
+
+    /// Drops a tried major from the Sandbox: Penn's kept what-if audit for
+    /// those goals, wherever it is filed. Only the kept copy goes; asking for
+    /// that major again reads Penn again.
+    func forgetTriedMajor(goals: DegreeGoals) {
+        degree.whatIfs.removeAll { $0.goals == goals }
+        for key in degree.shelved.keys {
+            degree.shelved[key]?.whatIfs.removeAll { $0.goals == goals }
+        }
+        persistDegree()
+    }
+
+    /// Puts back what `forgetTriedMajor` removed, each audit near where it
+    /// sat. An audit for the same goals that arrived meanwhile wins.
+    func restoreTriedMajor(_ slots: [DegreeSandboxUndo.TriedSlot]) {
+        for slot in slots.sorted(by: { $0.index < $1.index }) {
+            if let key = slot.shelf {
+                guard var shelf = degree.shelved[key],
+                      !shelf.whatIfs.contains(where: { $0.goals == slot.audit.goals }) else { continue }
+                shelf.whatIfs.insert(slot.audit, at: min(slot.index, shelf.whatIfs.count))
+                degree.shelved[key] = shelf
+            } else if !degree.whatIfs.contains(where: { $0.goals == slot.audit.goals }) {
+                degree.whatIfs.insert(slot.audit, at: min(slot.index, degree.whatIfs.count))
+            }
+        }
+        persistDegree()
+    }
+
+    /// Runs a what-if for a look and hands back its audit without filing it:
+    /// the kept list is put back as it was, so nothing new shows in the
+    /// Sandbox and no older tried major is pushed off the end of the list.
+    /// A major the student had already tried stays tried, refreshed.
+    func peekWhatIf(_ plan: PathWhatIfPlan) async -> DegreeAudit? {
+        let before = degree.whatIfs
+        await runWhatIf(plan)
+        guard let audit = degree.whatIfs.first(where: { $0.goals == plan.goals }) else { return nil }
+        if !before.contains(where: { $0.goals == plan.goals }) {
+            degree.whatIfs = before
+            persistDegree()
+        }
+        degreePeekAudits[plan.goals] = audit
+        return audit
+    }
 
     private func persistDegree() {
         // A failed save costs only the next launch's cache; the in-memory

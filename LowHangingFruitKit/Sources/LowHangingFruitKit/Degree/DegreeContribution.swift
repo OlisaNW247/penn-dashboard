@@ -204,12 +204,12 @@ public enum DegreeContribution {
     /// by points descending, then by number of gains descending, then by first
     /// appearance (audits in order, Penn's order inside each).
     public static func suggestions(
-        plan: DegreePlan, audits: [DegreeLabeledAudit], history: [String: [String]]
+        plan: DegreePlan, audits: [DegreeLabeledAudit], history: [String: [String]],
+        reviews: [String: CourseReview] = [:]
     ) -> [DegreeSuggestion] {
-        var takenAnywhere = Set<String>()
-        for entry in audits {
-            for course in entry.audit.courses { takenAnywhere.insert(DegreePlanMath.normalizedCode(course.code)) }
-        }
+        // One rule for "already on the record" (`DegreeTaken`): exact codes,
+        // cross-listed aliases and Penn's 2022 renumbering.
+        let takenAnywhere = DegreeTaken(audits: audits, history: history, reviews: reviews)
         var seen = Set<String>()
         var candidates: [AdviceCourse] = []
         for entry in audits {
@@ -219,7 +219,7 @@ public enum DegreeContribution {
             for requirement in open {
                 for option in requirement.options {
                     let code = DegreePlanMath.normalizedCode(option.code)
-                    if code.isEmpty || option.code.contains("@") || takenAnywhere.contains(code) { continue }
+                    if code.isEmpty || option.code.contains("@") || takenAnywhere.contains(option.code) { continue }
                     if seen.insert(code).inserted { candidates.append(option) }
                 }
             }

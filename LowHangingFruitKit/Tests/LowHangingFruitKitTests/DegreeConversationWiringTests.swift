@@ -33,11 +33,13 @@ struct DegreeConversationSourceTests {
         for gone in ["DegreeRingView(", "\"sparkles\"", "plan with ai", "would finish", "Menu {"] {
             #expect(!screen.contains(gone), "the first screen still has \(gone)")
         }
-        let ask = try uiSource("DegreeAskPage.swift")
-        #expect(ask.contains("DegreeConversationView(audits: state.degreeOwnAudits"))
+        let ask = try uiSource("DegreeHubPage.swift")
+        #expect(ask.contains("DegreeConversationView(\n            audits: state.degreeOwnAudits"))
         let conversation = try uiSource("DegreeConversationView.swift")
         #expect(!conversation.contains("DegreeStairHeader"))
-        #expect(conversation.contains("TextField(DegreeAskPage.placeholder"))
+        // 2026-12-12: the field itself moved to the shared `DegreeComposerBar`.
+        #expect(conversation.contains("DegreeComposerBar(placeholder: DegreeAsk.placeholder"))
+        #expect(try uiSource("DegreeComposerBar.swift").contains("TextField(placeholder"))
         for gone in ["would finish", "DegreeBar(", "\"sparkles\"", "StairTilesView("] {
             #expect(!conversation.contains(gone))
         }
@@ -92,10 +94,13 @@ struct DegreeConversationSourceTests {
     func dictation() throws {
         let conversation = try uiSource("DegreeConversationView.swift")
         #expect(conversation.contains("VoiceDictationController()"))
-        #expect(conversation.contains("VoiceDictationRules.merged("))
-        #expect(conversation.contains("dictation.availability != .hidden"))
-        let start = try #require(conversation.range(of: "VoiceDictationRules.merged("))
-        let window = String(conversation[start.lowerBound...].prefix(160))
+        // 2026-12-12: the merge and the mic button moved to the shared composer;
+        // the chat still owns the controller.
+        let bar = try uiSource("DegreeComposerBar.swift")
+        #expect(bar.contains("VoiceDictationRules.merged("))
+        #expect(bar.contains("dictation.availability != .hidden"))
+        let start = try #require(bar.range(of: "VoiceDictationRules.merged("))
+        let window = String(bar[start.lowerBound...].prefix(160))
         #expect(!window.contains("send("))
     }
 
@@ -116,6 +121,7 @@ struct DegreeConversationSourceTests {
         let start = try #require(degree.range(of: "func clearDegreeData()"))
         let body = String(degree[start.lowerBound...].prefix(2200))
         #expect(body.contains("degreeConversationStore.clear()"))
+        #expect(body.contains("degreeSandboxStore.clear()"))
         #expect(body.contains("DegreeGoalStore.clear("))
         #expect(body.contains("degreeAdvisorMessages = []"))
         #expect(try uiSource("AppState.swift").contains("        clearDegreeData()"))

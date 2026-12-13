@@ -154,9 +154,9 @@ struct DegreeRoadView: View {
                     .foregroundStyle(Color.smoothMuted)
                 Spacer(minLength: 8)
                 if showCredits {
-                    Text(creditsText)
-                        .font(.lhfMono(12, weight: overLimit ? .semibold : .regular))
-                        .foregroundStyle(overLimit ? Color.smoothTomatoInk : Color.smoothMuted)
+                    DegreeCuFigure(text: DegreePlanSummary.creditsText(credits), size: 14,
+                                   tint: overLimit ? Color.smoothTomatoInk : Color.smoothMuted,
+                                   weight: overLimit ? .semibold : .medium)
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))

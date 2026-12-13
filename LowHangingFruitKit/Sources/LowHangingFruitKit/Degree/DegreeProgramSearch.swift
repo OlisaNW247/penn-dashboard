@@ -540,6 +540,73 @@ public enum DegreeProgramSearch {
 
     /// Catalogue rows for each of `terms` in turn (the subject names the
     /// on-device model suggested), skipping what is excluded or already taken.
+    /// Rows under one heading that says, once, what every row beneath it is
+    /// (2026-12-13, Olisa asked for browse "as minimalist as possible"): the
+    /// line each row used to carry ("concentration · wharton", "major ·
+    /// instead of computer science") moved up here, so a row is only a name.
+    public struct Group: Sendable, Equatable, Identifiable {
+        public let heading: String
+        public let entries: [DegreeProgramEntry]
+        public var id: String { heading }
+    }
+
+    /// The heading a row sits under. The school or the degree it would
+    /// replace is kept in it: with the per-row line gone, this is the only
+    /// place a result from another school says where it belongs.
+    public static func groupHeading(for entry: DegreeProgramEntry) -> String {
+        switch entry.kind {
+        case .concentration:
+            if !entry.collegeName.isEmpty { return "\(entry.collegeName) concentrations" }
+            if !entry.degreeLabel.isEmpty { return "concentrations · \(entry.degreeLabel)" }
+            return "concentrations"
+        case .major:
+            if !entry.degreeLabel.isEmpty { return "majors · instead of \(entry.degreeLabel)" }
+            if !entry.degreeCode.isEmpty { return "\(entry.degreeCode) majors" }
+            return "majors"
+        case .minor: return "minors"
+        case .other: return DegreeProgramKind.other.heading
+        }
+    }
+
+    /// `sections` split further by heading, kinds in their usual order and
+    /// headings in the order their first row appears.
+    public static func groups(_ entries: [DegreeProgramEntry]) -> [Group] {
+        var out: [Group] = []
+        for section in sections(entries) {
+            var order: [String] = []
+            var rows: [String: [DegreeProgramEntry]] = [:]
+            for entry in section.entries {
+                let heading = groupHeading(for: entry)
+                if rows[heading] == nil { order.append(heading) }
+                rows[heading, default: []].append(entry)
+            }
+            // Two kinds can never share a heading, so ids stay unique.
+            out.append(contentsOf: order.map { Group(heading: $0, entries: rows[$0] ?? []) })
+        }
+        return out
+    }
+
+    /// The student's own program under either spelling ("CSCI-BSE",
+    /// "CSCI-BSE-NCON"): nothing to try, so browse leaves it out.
+    public static func isOwnProgram(_ entry: DegreeProgramEntry, degrees: [StudentDegree]) -> Bool {
+        guard entry.kind == .major else { return false }
+        let parts = entry.listing.code.uppercased()
+            .split(separator: "-", omittingEmptySubsequences: false).map { String($0) }
+        guard parts.count == 2 || (parts.count == 3 && parts[2] == "NCON") else { return false }
+        return degrees.contains { degree in
+            degree.degree.trimmingCharacters(in: .whitespaces).uppercased() == parts[1]
+                && degree.majors.contains { $0.uppercased() == parts[0] }
+        }
+    }
+
+    /// What browse lists before anything is typed or filtered: only the
+    /// options inside the student's own degrees. Everything else at Penn
+    /// appears on a search or a chip. With no such option, the whole list.
+    public static func browseDefault(_ entries: [DegreeProgramEntry]) -> [DegreeProgramEntry] {
+        let own = entries.filter { $0.degreeID != nil }
+        return own.isEmpty ? entries : own
+    }
+
     public static func related(
         terms: [String],
         in entries: [DegreeProgramEntry],

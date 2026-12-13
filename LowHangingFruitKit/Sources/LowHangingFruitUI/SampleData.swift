@@ -526,3 +526,24 @@ enum SampleData {
         ])
     }
 }
+
+extension SampleData {
+    /// Invented Penn Course Review difficulty figures for the sample courses,
+    /// so the demo and preview draw the degree hub's difficulty column
+    /// (Olisa, 2026-12-11). Made up, never a real course's number, and never
+    /// stored or uploaded: `AppState.degreeReviewIndex` reads this directly
+    /// while fixture data is on.
+    static func courseReviews() -> [String: CourseReview] {
+        let figures: [(String, Double)] = [
+            ("MATH-1400", 3.0), ("MATH-1410", 3.3), ("MATH-2400", 3.4), ("MATH-2410", 3.1),
+            ("CIS-1200", 2.4), ("CIS-1210", 3.2), ("CIS-1600", 3.0), ("CIS-2400", 3.3),
+            ("CIS-2620", 3.5), ("CIS-3200", 3.6), ("CIS-4500", 2.9), ("CIS-5200", 3.4),
+            ("STAT-4300", 3.2), ("ENGL-1010", 1.8), ("PHIL-1010", 2.1), ("ARTH-1000", 1.6),
+            ("OIDD-1010", 2.2), ("MKTG-1010", 2.0), ("ECON-0100", 2.5), ("MGMT-1010", 2.3),
+        ]
+        let rows = figures.map { code, difficulty in
+            CourseReview(code: code, average: CourseReviewRatings(difficulty: difficulty))
+        }
+        return CourseReviewIndex.build(rows)
+    }
+}

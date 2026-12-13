@@ -16,6 +16,7 @@
 // the student's request and explains the result.
 //
 import type { PackShare } from "./pack.ts";
+import type { SamplePlan } from "./planGrid.ts";
 
 // Term codes are Penn's: YYYY10 spring, YYYY20 summer, YYYY30 fall.
 // Penn Labs' semester ids are YYYYA (spring), YYYYB (summer), YYYYC (fall).
@@ -214,6 +215,18 @@ export interface PlanRequest {
   avoid?: string[];
   /** Codes to prefer when choosing between equals. */
   prefer?: string[];
+  /** Penn's published plans of study for the student's programs. An ordering
+   *  preference only: they never add a course or override a rule, and the
+   *  schedule that uses them is kept only when it is no worse than the plain
+   *  one. Omitted: the planner is exactly as it was without them. */
+  samplePlans?: SamplePlan[];
+  /** Courses the student pinned to a term ("put CIS 3200 in fall 2027"). A hard
+   *  constraint on the schedule: the course goes there or the plan says why it
+   *  could not. A pinned course the plan does not need is not added. */
+  pins?: { code: string; term: string }[];
+  /** The most credit units a student wants in one term ("keep spring 2027 to
+   *  4 cu"). A hard cap on what the plan adds to that term. */
+  termMax?: { term: string; maxCu: number }[];
 }
 
 export type Approval =

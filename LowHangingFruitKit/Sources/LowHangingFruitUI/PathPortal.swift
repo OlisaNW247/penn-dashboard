@@ -60,6 +60,10 @@ final class PathPortal: NSObject, WKUIDelegate {
         /// An automatic attempt reached Penn's form and stopped there: only
         /// the student's own tap types the PennKey.
         case needsStudentSignIn
+        /// Penn's sign-in popup answered with a server error (HTTP 5xx,
+        /// 2026-12-12: it answered 502 to everyone and the app sat 60 s on it).
+        /// Nothing was typed and nothing about the student failed.
+        case serviceDown
     }
 
     /// How long one page script may take before the call is abandoned. The
@@ -167,6 +171,17 @@ final class PathPortal: NSObject, WKUIDelegate {
     /// The page must be loaded again before the next sign-in: its in-memory
     /// token died with the session, or its content process was killed.
     private var needsReload = false
+    /// The kept `samauthtoken` cookie is dead too and must be cleared before
+    /// the reload, or `restoreToken` would hand the dead token back at every
+    /// sign-in: that loop is the bug this flag exists to avoid.
+    private var needsForget = false
+    /// The popup's main frame answered 5xx during this attempt.
+    private var popupServerFailed = false
+    /// A token was obtained by a sign-in (not merely restored); the app keeps
+    /// only this DATE, never the token, which stays inside the web view.
+    var onTokenObtained: ((Date) -> Void)?
+    /// The kept session is known dead.
+    var onTokenLost: (() -> Void)?
 
     // MARK: Pure rules
 
@@ -334,6 +349,8 @@ final class PathPortal: NSObject, WKUIDelegate {
     /// in-memory token. Cookies and the WebView stay.
     func invalidateSession() {
         needsReload = true
+        needsForget = true
+        onTokenLost?()
         log("session invalidated")
     }
 
@@ -351,6 +368,7 @@ final class PathPortal: NSObject, WKUIDelegate {
         formBlocked = false
         duoReachedAt = nil
         stopByStudent = false
+        popupServerFailed = false
         lastEndedByStudent = false
         interactiveShownAt = nil
         loggedDuoPush = false
@@ -379,6 +397,12 @@ final class PathPortal: NSObject, WKUIDelegate {
         let reloading = needsReload
         if reloading || view.url?.host?.lowercased() != PathPage.host {
             needsReload = false
+            if needsForget {
+                needsForget = false
+                _ = await run(PathScripts.forgetToken, name: "forgetToken", timeout: 5)
+                await Self.deleteTokenCookies()
+                log("token forgotten")
+            }
             if reloading {
                 awaitingFreshPage = (await run(Self.markStaleScript, name: "mark", timeout: 5)) == "ok"
             }
@@ -420,6 +444,12 @@ final class PathPortal: NSObject, WKUIDelegate {
             log("token present")
             return .ready
         }
+        // A token kept from an earlier launch: Penn's own `restoreToken` reads
+        // the cookie back, inside the page, with no sign-in and no Duo.
+        if await run(PathScripts.restoreToken, name: "restoreToken", timeout: 5) == "restored" {
+            log("token restored")
+            return .ready
+        }
 
         // A sign-in attempt costs the student a possible Duo push, so a new
         // one is spaced from the END of the last failed one, even when the
@@ -448,6 +478,9 @@ final class PathPortal: NSObject, WKUIDelegate {
 
         while true {
             if Task.isCancelled || webView == nil { return concludeAttempt(.timedOut) }
+            if popupServerFailed {
+                return concludeAttempt(.serviceDown)
+            }
             if stopForStudent {
                 log("automatic attempt stopped at the form")
                 return concludeAttempt(.needsStudentSignIn)
@@ -491,6 +524,10 @@ final class PathPortal: NSObject, WKUIDelegate {
             try? await Task.sleep(nanoseconds: Self.pollNanoseconds)
             if let state = await readiness(), state.token {
                 log("token arrived")
+                if await run(PathScripts.keepToken, name: "keepToken", timeout: 5) == "kept" {
+                    log("token kept")
+                }
+                onTokenObtained?(Date())
                 if duoReached { log("duo: approved") }
                 if isInteractive { log("interactive: finished") }
                 if hasSubmittedCredentials { onCredentialSucceeded?() }
@@ -548,6 +585,9 @@ final class PathPortal: NSObject, WKUIDelegate {
         // Nothing was typed and nothing failed: no failure clock, and no
         // attempt spacing against the student's own tap that follows.
         if result == .needsStudentSignIn { return result }
+        // Penn's own service is down: not the student's failure, no failure
+        // clock and no spacing against their next tap.
+        if result == .serviceDown { return result }
         let now = Date()
         lastAttemptEndedAt = now
         if hasSubmittedCredentials { onCredentialFailed?(now) }
@@ -636,10 +676,43 @@ final class PathPortal: NSObject, WKUIDelegate {
         hasSubmittedCredentials = false
         bounceHandled = false
         needsReload = false
+        needsForget = false
+        popupServerFailed = false
+        Task { @MainActor in await Self.deleteTokenCookies() }
         lastFillSkip = nil
         attemptUserInitiated = false
         formBlocked = false
         endInteractiveIfShown()
+    }
+
+    /// Deletes the kept token cookie by name from the shared store. It never
+    /// reads or logs the value.
+    private static func deleteTokenCookies() async {
+        let store = LoginDataStores.canvas.httpCookieStore
+        let cookies = await store.allCookies()
+        for cookie in cookies where cookie.name == "samauthtoken"
+            && cookie.domain.lowercased().contains(PathPage.host) {
+            await store.deleteCookie(cookie)
+        }
+    }
+
+    // MARK: Keepalive
+
+    var isAttemptInFlight: Bool { inFlight != nil }
+
+    /// Penn's own keepalive call, run in the page. Nil when nothing could be
+    /// asked (an attempt is running, or no sign-in could be had). Only "ok",
+    /// "no-token" or "failed" ever comes back.
+    func keepAlive() async -> String? {
+        if webView?.url?.host?.lowercased() != PathPage.host || webView == nil {
+            guard inFlight == nil else { return nil }
+            guard await ensureSignedIn() == .ready else { return nil }
+        } else if inFlight != nil {
+            return nil
+        }
+        let word = await run(PathScripts.keepAlive, name: "keepAlive", timeout: 20)
+        log("keepalive: \(word ?? "no answer")")
+        return word
     }
 
     // MARK: WKUIDelegate
@@ -707,6 +780,11 @@ final class PathPortal: NSObject, WKUIDelegate {
 
     /// A navigation in the popup failed. Words only: the error's domain and
     /// code, never its URL.
+    fileprivate func popupServerError(status: Int) {
+        log("popup http \(status)")
+        popupServerFailed = true
+    }
+
     fileprivate func popupDidFail(_ child: WKWebView, error: Error) {
         guard child === popup else { return }
         let failure = error as NSError
@@ -988,6 +1066,19 @@ private final class PathPopupDelegate: NSObject, WKNavigationDelegate {
 
     init(portal: PathPortal) {
         self.portal = portal
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
+    ) {
+        if navigationResponse.isForMainFrame,
+           let http = navigationResponse.response as? HTTPURLResponse,
+           http.statusCode >= 500 {
+            portal?.popupServerError(status: http.statusCode)
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

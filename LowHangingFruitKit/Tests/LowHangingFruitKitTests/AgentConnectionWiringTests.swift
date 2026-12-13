@@ -153,7 +153,7 @@ struct AgentConnectionWiringTests {
             #expect(section.contains(phrase), "\(phrase)")
         }
         // Profile was split on 2026-12-08; the rows are behind the gear.
-        #expect(section.contains("More → settings → connected agent"))
+        #expect(section.contains("Menu → settings → connected agent"))
         #expect(!section.contains("Profile →"))
     }
 

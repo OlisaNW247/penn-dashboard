@@ -25,7 +25,7 @@ struct HeaderMegaphoneTests {
         #expect(line.split(separator: " ").count <= 3)
     }
 
-    @Test("the megaphone is the header's only button, and not in the control row")
+    @Test("the megaphone is one of the header's three buttons (alarm, megaphone, menu), and not in the control row")
     func placement() throws {
         let source = try GradeWatcherRemovalTests.uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
@@ -35,8 +35,13 @@ struct HeaderMegaphoneTests {
         let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
         let megaphone = try #require(header.range(of: "announcementFindsButton"))
         _ = megaphone
-        // Owner, 2026-12-08: every other header button moved (Sweeper,
-        // ambassador and profile to the more tab), ask to the bottom bar.
+        // Owner, 2026-12-11: the header holds exactly three buttons, alarm,
+        // megaphone and menu, in that order (the ambassador and profile
+        // buttons went to settings on 2026-12-08, ask to the bottom bar).
+        let alarm = try #require(header.range(of: "alarmButton\n"))
+        #expect(alarm.lowerBound < megaphone.lowerBound)
+        let menu = try #require(header.range(of: "menuButton\n"))
+        #expect(megaphone.lowerBound < menu.lowerBound)
         #expect(!header.contains("navButton"))
         #expect(!header.contains("sweeperButton"))
         #expect(!header.contains("ambassadorBadgeSymbol"))
@@ -57,27 +62,27 @@ struct HeaderMegaphoneTests {
         #expect(!source.contains("if state.showsAnnouncementsButton"))
     }
 
-    @Test("the lone megaphone is 52pt, top right, the title block as tall as it, with a 22pt glyph")
+    @Test("the header's buttons are 42pt with a 17pt glyph, the title block as tall as they are")
     func size() throws {
-        // Marco, 2026-12-08: "make the announcements button larger". It was
-        // 42pt while it shared the header with two other buttons, 48pt for
-        // an evening, then 52 ("slightly larger and just stay in the top
-        // right").
-        #expect(ContentView.headerButtonSize == 52)
-        #expect(ContentView.headerGlyphSize == 22)
+        // Olisa, 2026-12-11: three buttons (alarm, megaphone, menu) beside
+        // the title, so the 52pt of the lone megaphone (Marco, 2026-12-08)
+        // gives way to the 42pt this header had when it last held three.
+        #expect(ContentView.headerButtonSize == 42)
+        #expect(ContentView.headerGlyphSize == 17)
+        #expect(ContentView.headerButtonSpacing == 8)
         let source = try GradeWatcherRemovalTests.uiSource("ContentView.swift")
         guard !source.isEmpty else { return }
         let headerStart = try #require(source.range(of: "private var header: some View"))
         let headerEnd = try #require(source.range(of: "private func headerTitle", range: headerStart.upperBound..<source.endIndex))
         let header = String(source[headerStart.lowerBound..<headerEnd.lowerBound])
-        // The title block and the button's slot are both sized from the
-        // button, so it never overhangs the row.
+        // The title block and the buttons' slot are both sized from the
+        // button, so they never overhang the row.
         #expect(header.contains(".frame(height: Self.headerButtonSize, alignment: .center)"))
-        #expect(header.contains("announcementFindsButton\n                .frame(height: Self.headerButtonSize)"))
+        #expect(header.contains("HStack(spacing: Self.headerButtonSpacing) {"))
+        #expect(header.contains("menuButton\n            }\n            .frame(height: Self.headerButtonSize)"))
         #expect(source.contains(".font(.system(size: Self.headerGlyphSize, weight: .semibold))"))
-        // Centred over the filter and + (2026-12-09): right edge 36pt in,
-        // the spot the wizard page's history and the more tab's gear share.
-        #expect(header.contains(".padding(.trailing, Self.topRightInset - 20)"))
-        #expect(ContentView.topRightInset == 36)
+        // The group's right edge is the header's own 20pt inset, level with
+        // the control row's +: no extra trailing padding.
+        #expect(!header.contains(".padding(.trailing"))
     }
 }

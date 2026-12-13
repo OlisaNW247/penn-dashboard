@@ -99,7 +99,7 @@ does not remove everything it saved on the phone: see "Deleting your data".
 
 ## iCloud sync (optional, off by default)
 
-More → settings (the gear at the top right) → sync has a switch, "sync between my devices". It is off until you
+Menu → settings (the menu at the top right of the home page) → sync has a switch, "sync between my devices". It is off until you
 turn it on, and it takes effect the next time you open the app. With it on,
 the app keeps two things in your own iCloud account, using Apple's CloudKit
 and iCloud key-value storage, so your other devices signed in to the same
@@ -141,7 +141,7 @@ no separate "stay signed in" choice or second password entry.
 - **Use:** to fill Penn's own HTTPS login page when Canvas requires a new
   session. Duo approval may still be required. A rejected stored password
   stops automatic retries and asks you to reconnect or update the password.
-- **How to remove it:** disconnect Canvas under More → classes. This removes the saved
+- **How to remove it:** disconnect Canvas under Menu → classes. This removes the saved
   credentials and stops automatic reconnection.
 - **SSO and other schools:** if a login succeeds without submitting a PennKey
   password, Smooth can retain the session but cannot manufacture a saved
@@ -175,7 +175,7 @@ audit.
   your name, your pronoun, your shopping cart and Penn's own planner, and
   the audit as Penn draws it, which is the one place a grade could appear. Smooth takes
   out only the fields listed above, so your grades and GPA are never read.
-  Nothing is saved in the Keychain for this.
+  Nothing is saved in the Keychain for this. So that you are not asked to sign in to Path@Penn each time Smooth opens, Penn's page keeps its sign-in token in a cookie in that page's own storage on this phone for up to 23 hours (since 2026-12-12), the way a browser would; Smooth's own code never reads it, and it is deleted when you disconnect Canvas. While Smooth is open it also asks Penn's page to make Penn's own keep-alive request, at most every 30 minutes.
 - **Where it stays:** on this phone, in a file in the app's own storage.
   Nothing about your degree goes to a paired laptop, to iCloud or to "the
   tree", and nothing goes to our server unless you use "plan with ai"
@@ -197,7 +197,7 @@ audit.
   passes it to a language model to write the answer and **stores none of
   it**: not the question, the summary or the answer; only the per-day
   request count every "tree" question also adds to. Nothing is sent until
-  you send a message, or tap a chip or a step on the stairs, which asks the same way; the page's first lines (where you are, what is open) are written on the phone. Since
+  you send a message, or tap a chip or a step on the stairs, which asks the same way, or (since 2026-12-12) tap a major you have tried in the Sandbox that has no schedule yet, or (since 2026-12-13) "make a plan" on a program you opened from the Sandbox's browse list, which asks for one the same way, once, and keeps the schedule on the phone; the page's first lines (where you are, what is open) are written on the phone. Since
   2026-11-27 it is also sent when you tap "plan the rest" or "check with the planner" on the degree screen, and when
   you close the advisor questions after changing an answer (the planner
   then runs again with your answers); in those cases no message is
@@ -224,7 +224,7 @@ audit.
   questions and your answers are kept on this phone with your plan
   (backed up with it, deleted when you disconnect Canvas). Each planning
   message you send afterwards carries the answers you recorded, so the plan
-  can use them; like the rest of that message they are stored by nobody.
+  can use them; like the rest of that message they are stored by nobody. **Sandbox (since 2026-12-12):** a plan you save to the sandbox (the schedule the chat proposed for a program you have not declared, kept without locking it in) is kept on this phone in its own file, with the audits it was drawn from, until you delete it or disconnect Canvas. Saved plans are not sent anywhere.
 - **Searching programs:** the search in "what if" runs on this phone, over
   Penn's public list of programs. On an iPhone with Apple Intelligence,
   when a search finds almost nothing, Apple's on-device model is asked for
@@ -346,7 +346,7 @@ on-device alone:
   you changed, a task you added yourself, or your reminder settings.
 
   The Announcement Watcher's "AI assist" toggle is on by default (you can turn
-  it off under More → reminders → notifications). With it on, extracting a task and due date from an
+  it off under Menu → reminders → notifications). With it on, extracting a task and due date from an
   announcement's text works the same way — the announcement
   text goes to the same server and model, and the server doesn't store the
   result either.
@@ -441,7 +441,7 @@ every copy of that release and says nothing about you.
 ## Feedback form
 
 Smooth may show a card on the dashboard asking how the app is going, and
-More → settings has a "send feedback" row. Either one opens a Google Form in
+Menu → settings has a "send feedback" row. Either one opens a Google Form in
 Safari. The app adds nothing to the link and sends the form nothing about
 you, your device or your coursework; whatever you type is sent to Google by
 the form itself, under Google's privacy policy, and is read by the
@@ -488,7 +488,7 @@ nothing until you pair it with your phone.
   it stores any extension's data; the extension adds no encryption of its own
   on the laptop, so protect the laptop (a screen lock and disk encryption) as
   you would for any saved login.
-- **Unpairing** (from the extension, or More → classes → accounts → laptop on the
+- **Unpairing** (from the extension, or Menu → classes → accounts → laptop on the
   phone) deletes the extension's account and its encrypted copy from our
   server, and removes the key and your phone's list from the laptop. The
   extension keeps its own copy of your checked-off items, due-date edits and
@@ -505,7 +505,7 @@ nothing until you pair it with your phone.
   work list and disconnect every assistant, then never again. The section stays so the
   promise is on record for that release.
 
-- **What it is.** From More → settings → connected agent, you can let an
+- **What it is.** From Menu → settings → connected agent, you can let an
   AI assistant you already use read your classes through Smooth, and propose
   drafts: Claude at claude.ai or in the Claude apps, or ChatGPT where its
   plan allows custom connectors. Nothing happens until you turn it on and
@@ -513,7 +513,7 @@ nothing until you pair it with your phone.
 - **How a connection is approved.** The assistant's sign-in page shows a
   short code and a two-digit number. You open Smooth (a button, or typing the
   code) and pick the matching number. Nothing is approved from the
-  assistant's side alone. Each connection shows under More → settings with when it
+  assistant's side alone. Each connection shows under Menu → settings with when it
   was last used, and you can revoke it there; revoking stops the assistant at
   once.
 - **What the assistant can read.**
@@ -572,7 +572,7 @@ nothing until you pair it with your phone.
   https://openai.com/policies/privacy-policy), and our own server (Supabase).
   We send nothing to a provider on our own; the assistant pulls what it asks
   for, when you are using it.
-- **How to stop it.** Revoke one connection under More → settings → connected agent. Turn
+- **How to stop it.** Revoke one connection under Menu → settings → connected agent. Turn
   the feature off, which deletes the stored work list and revokes every
   connection. Disconnecting Canvas or deleting the account does the same.
   Deleting the app does not revoke connections on the assistant's side; you
@@ -609,7 +609,7 @@ If your school is not Penn, this (plus ambassador mode, if you sign in to it) is
 ## Ambassador mode (optional, for campus ambassadors only)
 
 A few students help spread the word about Smooth at their schools. If one
-of them signs in to **More → settings → ambassador** with the code a founder texted
+of them signs in to **Menu → settings → ambassador** with the code a founder texted
 them, the app talks to our ambassador server (the same small service that
 counts poster scans, at smooth-poster-scans.jazzysmile20.chatgpt.site). It
 is separate from the server described above and shares nothing with it.
@@ -717,7 +717,7 @@ and API access.
 
 ## Deleting your data
 
-**Disconnecting Canvas** (More → classes → accounts → canvas) deletes your class data
+**Disconnecting Canvas** (Menu → classes → accounts → canvas) deletes your class data
 from our server along with your login on the device: your enrollment records,
 your usage counters, your per-request log rows (see "What we keep"), and the
 anonymous account itself, and it removes the Canvas calendar feed address, the
@@ -727,7 +727,7 @@ deleted too. It also revokes every connected AI assistant and deletes the
 stored work list and the drafts, and deletes your Sweeper wake-up schedule
 (the push token and the minutes). The confirmation says so before you tap it. If our server can't be reached at that moment, your login still comes off
 the phone right away, and the app keeps retrying the server-side deletion
-on later launches until it succeeds (More → classes shows "couldn't reach smooth
+on later launches until it succeeds (Menu → classes shows "couldn't reach smooth
 · will retry" meanwhile). If the server refuses the deletion outright, the
 app stops retrying and says so. It does not delete the shared course
 material other students are still using, because that material was never
@@ -747,7 +747,7 @@ in to its anonymous account, and a laptop pairing key. Smooth does not clear
 them when it is installed fresh, so a reinstall is not a clean sign-out. They
 are kept on this phone only (never in iCloud or on another device), and a
 saved PennKey password only ever goes to Penn's own login page, as described
-above. To remove them, disconnect Canvas and Gradescope under More → classes before you
+above. To remove them, disconnect Canvas and Gradescope under Menu → classes before you
 delete the app. Deleting the app also does not delete anything on our server
 (only disconnecting Canvas does that) or the copy in your iCloud if you turned
 sync on (you remove that in iOS Settings, as described under "iCloud sync").

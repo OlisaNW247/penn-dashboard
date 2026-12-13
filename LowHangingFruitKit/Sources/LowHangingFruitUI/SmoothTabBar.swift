@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// The three pages of the bottom bar: the dashboard, the ask chat, and the
-/// grid of everything else.
+/// The pages of the bottom bar: the dashboard, the ask chat, and degree mode.
 ///
 /// Added 2026-12-08 at the owner's request, copying the ChatGPT iPhone app's
 /// layout (a three-button bar, a chat page, and a "more" grid of big tiles).
-/// The app always opens on `.home`; nothing persists the choice.
+/// **On 2026-12-11 the third tab became degree** (Olisa: "I want degree mode
+/// to be the third main page on the bottom dashboard ... get rid of the
+/// calendar feature in general"): the more grid and the calendar are gone,
+/// classes, reminders and settings moved behind a menu in home's header, and
+/// the alarm became a header button of its own. The app always opens on
+/// `.home`; nothing persists the choice.
 enum SmoothTab: Hashable, CaseIterable {
-    case home, ask, more
+    case home, ask, degree
 
     /// Lowercase, as the rest of the app speaks, and read aloud by VoiceOver.
     /// The ask page is being renamed "wizard" (2026-12-08, another session's
@@ -17,16 +21,26 @@ enum SmoothTab: Hashable, CaseIterable {
         switch self {
         case .home: "home"
         case .ask: "wizard"
-        case .more: "more"
+        case .degree: "degree"
         }
     }
 
     /// Left to right, the order the bar draws them in. The page transition
-    /// reads it to know which side a page arrives from.
+    /// reads it to know which side a page arrives from. Taken from
+    /// `allCases`, not from the tabs a given install shows, so home and wizard
+    /// keep their places whether or not degree is on the bar.
     var order: Int { SmoothTab.allCases.firstIndex(of: self) ?? 0 }
+
+    /// The tabs the bar draws. Degree mode is only on some installs
+    /// (`AppState.degreeFeatureAvailable`: Penn, with the feature on); where
+    /// it is not, the bar is home and wizard alone and the selection can never
+    /// be `.degree`.
+    static func available(degree: Bool) -> [SmoothTab] {
+        degree ? allCases : allCases.filter { $0 != .degree }
+    }
 }
 
-/// The bar's three glyphs, drawn here rather than taken from SF Symbols
+/// The bar's glyphs, drawn here rather than taken from SF Symbols
 /// (2026-12-08). Marco: "make the home more simple, same one as ChatGPT".
 /// ChatGPT's bar is one family: thin, rounded outlines that fill in when
 /// selected. SF Symbols cannot get there: `house`, `circle.grid.2x2` and
@@ -51,7 +65,7 @@ struct SmoothTabGlyph: Shape {
         switch tab {
         case .home: raw = Self.house
         case .ask: raw = Self.sparkles
-        case .more: raw = Self.circles
+        case .degree: raw = Self.gradCap
         }
         return raw.applying(CGAffineTransform(translationX: origin.x, y: origin.y).scaledBy(x: unit, y: unit))
     }
@@ -77,16 +91,30 @@ struct SmoothTabGlyph: Shape {
         return path
     }()
 
-    /// Four circles in a square, ChatGPT's "more": 7.3 units across with
-    /// 2.4 between them, measured to the outside of a 1.75pt stroke.
-    static let circles: Path = {
+    /// A graduation cap for degree mode (2026-12-11, replacing the four
+    /// circles of the more tab): a mortarboard diamond, the cap's skull bowl
+    /// under it and a tassel hanging from its right corner. The bowl is an
+    /// open subpath on purpose: stroked it is a U joined to the diamond's
+    /// lower edges, with no line drawn across the diamond's inside; filled,
+    /// SwiftUI closes it, so the selected glyph is the cap, solid. Same
+    /// 24-unit grid and about 17 units across, like the house and sparkles.
+    static let gradCap: Path = {
         var path = Path()
-        let radius: CGFloat = 2.775
-        for x in [7.15, 16.85] as [CGFloat] {
-            for y in [7.15, 16.85] as [CGFloat] {
-                path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
-            }
-        }
+        // The board.
+        path.move(to: CGPoint(x: 12, y: 4))
+        path.addLine(to: CGPoint(x: 20.5, y: 9))
+        path.addLine(to: CGPoint(x: 12, y: 14))
+        path.addLine(to: CGPoint(x: 3.5, y: 9))
+        path.closeSubpath()
+        // The bowl, starting and ending on the board's lower edges
+        // (y = 11.06 at x = 7 and 17).
+        path.move(to: CGPoint(x: 7, y: 11.06))
+        path.addLine(to: CGPoint(x: 7, y: 15.5))
+        path.addQuadCurve(to: CGPoint(x: 17, y: 15.5), control: CGPoint(x: 12, y: 22.5))
+        path.addLine(to: CGPoint(x: 17, y: 11.06))
+        // The tassel.
+        path.move(to: CGPoint(x: 20.5, y: 9))
+        path.addLine(to: CGPoint(x: 20.5, y: 15))
         return path
     }()
 
@@ -352,7 +380,7 @@ enum SmoothTabMotion {
         }
     }
 
-    /// Mounting or unmounting a page (the more grid, the ask page's first
+    /// Mounting or unmounting a page (the degree page, the ask page's first
     /// visit): a transition takes one animation for all of its pose.
     static func transition(arriving: Bool, style: TabTransitionStyle, reduceMotion: Bool) -> Animation? {
         fade(arriving: arriving, style: style, reduceMotion: reduceMotion)
@@ -381,10 +409,10 @@ enum SmoothTabMotion {
         return page.order > selected.order ? distance : -distance
     }
 
-    /// Where a page that is mounted only while showing (the more grid, and
+    /// Where a page that is mounted only while showing (the degree page, and
     /// the ask page on its first visit) comes in from. With the tab it left
-    /// known, that tab's side; otherwise its own end of the bar, so the more
-    /// grid, the rightmost tab, always arrives from the right.
+    /// known, that tab's side; otherwise its own end of the bar, so the degree
+    /// page, the rightmost tab, always arrives from the right.
     static func entryOffset(of page: SmoothTab, from previous: SmoothTab?, distance: CGFloat) -> CGFloat {
         if let previous, previous != page { return horizontalOffset(of: page, toward: previous, distance: distance) }
         return page == SmoothTab.allCases.first ? -distance : distance
@@ -428,7 +456,7 @@ enum SmoothTabMotion {
     }
 
     /// Where a page mounted on demand goes when it is taken away. Only the
-    /// more grid ever is, and every other tab is to its left, so a sideways
+    /// degree page ever is, and every other tab is to its left, so a sideways
     /// exit is always toward its own end of the bar. The fade-through's
     /// leaving page does not move.
     static func exitPose(of page: SmoothTab, style: TabTransitionStyle, reduceMotion: Bool) -> TabPagePose {
@@ -492,7 +520,7 @@ private func currentTabTransitionStyle() -> TabTransitionStyle {
 /// page picks them up: not the list, not the banners, not the ask page's
 /// rebuild of an empty chat, which happens in the same moment.
 ///
-/// The pages keep their fixed stacking order (home, ask, more). Raising the
+/// The pages keep their fixed stacking order (home, ask, degree). Raising the
 /// page you open was tried and left out: home has no paper of its own, so
 /// raised it hides nothing (`TabTransitionStyle`, item 3).
 struct TabPageMotion: ViewModifier {
@@ -520,7 +548,7 @@ struct TabPageMotion: ViewModifier {
     }
 }
 
-/// For a page that is not in the tree until it is needed: the more grid,
+/// For a page that is not in the tree until it is needed: the degree page,
 /// built each time it is opened, and the ask page, built on its first visit.
 /// While mounted it moves like any other page (`TabPageMotion`); being
 /// mounted or unmounted is a transition from its entry pose or to its exit
@@ -597,6 +625,9 @@ extension TabPageSlot where Value == Void {
 /// edge (`ContentView` attaches it as a bottom safe-area inset).
 struct SmoothTabBar: View {
     @Binding var selection: SmoothTab
+    /// The tabs to draw, left to right (`SmoothTab.available(degree:)`): two
+    /// where degree mode is not on the install, centred like the three.
+    let tabs: [SmoothTab]
     /// Told which tab is about to show, before the selection changes, so the
     /// host can do its costly work (building the ask page) in the same update
     /// as the change and before any animation has started. Done afterwards,
@@ -618,14 +649,16 @@ struct SmoothTabBar: View {
     /// How long a hold on the bar takes to change the DEBUG style.
     static let labHold: Double = 0.7
 
-    init(selection: Binding<SmoothTab>, willSelect: @escaping (SmoothTab) -> Void = { _ in }) {
+    init(selection: Binding<SmoothTab>, tabs: [SmoothTab] = SmoothTab.allCases,
+         willSelect: @escaping (SmoothTab) -> Void = { _ in }) {
         _selection = selection
+        self.tabs = tabs
         self.willSelect = willSelect
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(SmoothTab.allCases, id: \.self) { tab in
+            ForEach(tabs, id: \.self) { tab in
                 let isSelected = tab == selection
                 Button { select(tab) } label: {
                     glyph(tab, isSelected: isSelected)

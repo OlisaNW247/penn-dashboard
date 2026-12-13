@@ -37,11 +37,23 @@ struct DegreePlanAddSheet: View {
     /// The audits the table behind the sheet is drawn against, so a what-if's
     /// open requirements are the ones offered while a what-if is showing.
     let audits: [DegreeLabeledAudit]
+    /// A saved proposal's plan to read and write instead of the student's own
+    /// (2026-12-12); nil is the sheet as it was.
+    var proposalEdit: DegreePlanEditing? = nil
 
     @State private var typed = ""
     @State private var credits = 1.0
 
-    private var plan: DegreePlan { state.degreePlan }
+    private var plan: DegreePlan { proposalEdit?.plan() ?? state.degreePlan }
+
+    private func add(code: String, title: String?, credits: Double) {
+        if let proposalEdit {
+            let course = PlannedCourse(code: DegreePlanMath.normalizedCode(code), title: title, credits: credits)
+            proposalEdit.write(DegreePlanMath.adding(course, to: termCode, in: proposalEdit.plan()))
+        } else {
+            state.addPlannedCourse(code: code, title: title, credits: credits, to: termCode)
+        }
+    }
 
     private var trimmed: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -55,6 +67,11 @@ struct DegreePlanAddSheet: View {
     }
 
     @State private var suggestions: [DegreeSuggestion] = []
+    /// The record's view of what is taken, built in `.task` (never in `body`).
+    @State private var taken: DegreeTaken = .empty
+    /// The typed code the student has been warned about; a second tap on "add"
+    /// for the same code goes through (a retake is real).
+    @State private var warnedCode: String?
     /// `filtered` laid out per degree; recomputed in `.task`, never in `body`.
     @State private var groups: [DegreeSuggestionGroup] = []
 
@@ -88,13 +105,18 @@ struct DegreePlanAddSheet: View {
                     .foregroundStyle(Color.smoothInk)
                     .accessibilityAddTraits(.isHeader)
                 entryRow
+                takenLine
                 typedNote
                 options
                 CourseReviewSignInLine(codes: { suggestions.map { $0.course.code } })
             }
             .task {
+                // 2026-12-11: a class on the record is never in the list, under
+                // its own code or an alias (`DegreeTaken`).
+                taken = state.degreeTaken(audits: audits)
                 suggestions = DegreeContribution.suggestions(
-                    plan: plan, audits: audits, history: state.degree.history)
+                    plan: plan, audits: audits, history: state.degree.history,
+                    reviews: state.courseReviews)
                 groups = DegreeContribution.grouped(filtered, audits: audits)
                 // Penn Course Review's figures for what the list offers. Opening
                 // a sheet is not an ask to sign in: this read is automatic and
@@ -146,15 +168,14 @@ struct DegreePlanAddSheet: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 #endif
-            Text("\(DegreeProgressMath.credits(credits)) cu")
-                .font(.lhfMono(12))
-                .foregroundStyle(Color.smoothMuted)
+            DegreeCuFigure(text: DegreeProgressMath.credits(credits), size: 15,
+                           tint: Color.smoothMuted, weight: .medium)
                 .fixedSize()
             Stepper(value: $credits, in: 0.5...4, step: 0.5) { EmptyView() }
                 .labelsHidden()
                 .accessibilityLabel("credits")
             Button { addTyped() } label: {
-                Text("add")
+                Text(typedIsTaken && warnedCode == typedKey ? "add anyway" : "add")
                     .font(.lhfSans(14, weight: .semibold))
                     .foregroundStyle(canAdd ? Color.smoothInk : Color.smoothMuted)
                     .padding(.horizontal, 16)
@@ -166,9 +187,29 @@ struct DegreePlanAddSheet: View {
         }
     }
 
+    private var typedKey: String { DegreePlanMath.normalizedCode(trimmed) }
+
+    private var typedIsTaken: Bool { !trimmed.isEmpty && taken.contains(trimmed) }
+
+    /// One short line under the field; it never blocks (retakes are real).
+    @ViewBuilder
+    private var takenLine: some View {
+        if typedIsTaken {
+            Text(taken.isRegisteredOnly(trimmed)
+                 ? "you're registered for this · add anyway"
+                 : "you've taken this · add anyway")
+                .font(.lhfSans(12))
+                .foregroundStyle(Color.smoothMuted)
+        }
+    }
+
     private func addTyped() {
         guard canAdd else { return }
-        state.addPlannedCourse(code: trimmed, title: nil, credits: credits, to: termCode)
+        if typedIsTaken, warnedCode != typedKey {
+            warnedCode = typedKey
+            return
+        }
+        add(code: trimmed, title: nil, credits: credits)
         dismiss()
     }
 
@@ -232,7 +273,7 @@ struct DegreePlanAddSheet: View {
     private func badge(_ suggestion: DegreeSuggestion, text: String) -> some View {
         let both = suggestion.gains.count >= 2
         return Text(text)
-            .font(.lhfMono(11, weight: .semibold))
+            .degreeLabel(11)
             .foregroundStyle(both ? Color.smoothInk : Color.smoothCobaltInk)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -244,8 +285,8 @@ struct DegreePlanAddSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(suggestion.course.code)
-                        .font(.lhfMono(12))
-                        .foregroundStyle(Color.smoothInk)
+                        .font(.degreeCode(15))
+                        .foregroundStyle(state.degreeCodeInk(forCode: suggestion.course.code))
                     if let title = suggestion.course.title, !title.isEmpty {
                         Text(title.lowercased())
                             .font(.lhfSans(14))
@@ -254,9 +295,8 @@ struct DegreePlanAddSheet: View {
                     }
                     Spacer(minLength: 8)
                     if let value = suggestion.course.credits {
-                        Text("\(DegreeProgressMath.credits(value)) cu")
-                            .font(.lhfMono(11))
-                            .foregroundStyle(Color.smoothMuted)
+                        DegreeCuFigure(text: DegreeProgressMath.credits(value), size: 14,
+                                       tint: Color.smoothMuted, weight: .medium)
                     }
                     if let text = DegreeProgressMath.gainBadge(suggestion.points) {
                         badge(suggestion, text: text)
@@ -284,7 +324,7 @@ struct DegreePlanAddSheet: View {
 
     private func choose(_ option: AdviceCourse) {
         guard !termIsFull else { return }
-        state.addPlannedCourse(code: option.code, title: option.title, credits: option.credits ?? 1, to: termCode)
+        add(code: option.code, title: option.title, credits: option.credits ?? 1)
         dismiss()
     }
 }

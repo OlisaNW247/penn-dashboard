@@ -346,16 +346,16 @@ struct DegreeAppStateTests {
 
     // Rewritten 2026-12-09: the what-if is "Try Another Major", a hub button
     // that pushes its own page, which hosts the search.
-    @Test("the what-if is the hub's try another major page, not a tab or a menu item")
+    @Test("the what-if is the Sandbox page's browse tab, not a tab or a menu item")
     func whatIfFromMenu() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
         let folder = url.appendingPathComponent("Sources/LowHangingFruitUI")
         let source = try String(contentsOf: folder.appendingPathComponent("DegreeProgressView.swift"), encoding: .utf8)
-        #expect(source.contains("case .tryMajor: DegreeTryMajorPage()"))
-        let page = try String(contentsOf: folder.appendingPathComponent("DegreeTryMajorPage.swift"), encoding: .utf8)
+        #expect(source.contains("case .sandbox: DegreeSandboxPage()"))
+        let page = try String(contentsOf: folder.appendingPathComponent("DegreeSandboxPage.swift"), encoding: .utf8)
         #expect(page.contains("DegreeWhatIfSearch(onRan:"))
-        #expect(DegreeHubRoute.tryMajor.title == "Try Another Major")
+        #expect(DegreeHubRoute.sandbox.title == "Sandbox")
     }
 
     @Test("in fixture mode the advisor answers with the demo line, no changes and no edit", .enabled(if: FeatureFlags.degreeProgress))
@@ -392,10 +392,11 @@ struct DegreeAppStateTests {
     func advisorWiringSource() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { url.deleteLastPathComponent() }
-        let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeAskPage.swift")
+        let path = url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeHubPage.swift")
         let source = try String(contentsOf: path, encoding: .utf8)
-        // The conversation is "Ask", a page of the hub since 2026-12-09; its
-        // composer waits for the advisor.
+        // The conversation is the lower half of the degree tab since
+        // 2026-12-11 (a page of its own, "Ask", before); its composer waits
+        // for the advisor.
         #expect(source.contains("DegreeConversationView("))
         let conversation = try String(
             contentsOf: url.appendingPathComponent("Sources/LowHangingFruitUI/DegreeConversationView.swift"),

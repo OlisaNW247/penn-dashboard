@@ -16,14 +16,41 @@ struct DegreeSemesterSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let termCode: String
+    /// The degree tab's edit button opens this sheet in editing mode
+    /// (2026-12-11, Olisa: "a sleek edit button ... in case you want to edit
+    /// classes specifically ... you could just type in another class"). The
+    /// sheet is the same one the road opens, so the move, remove and add rules
+    /// are the plan's own; editing mode only changes where an add lands when
+    /// this term cannot hold planned courses.
+    var editing = false
+    /// Editing mode's "plan the rest ›": the host closes the sheet and pushes
+    /// Plan Classes, which a sheet cannot do for itself.
+    var onPlanTheRest: (() -> Void)? = nil
+    /// 2026-12-12 (Olisa: proposed plans can be edited "manually"): when set,
+    /// the sheet reads and writes this plan, a saved proposal, instead of the
+    /// student's own, and offers the audits it was made against. Nil is the
+    /// sheet as it always was; every edit below goes through `edit`, which is
+    /// `state`'s own method in that case.
+    var proposalEdit: DegreePlanEditing? = nil
 
     @State private var addTarget: PlanSheetTarget?
+
+    private var planNow: DegreePlan { proposalEdit?.plan() ?? state.degreePlan }
+    private var auditsNow: [DegreeLabeledAudit] { proposalEdit?.audits ?? state.degreeAudits }
+
+    /// The term an add lands in: this one while it is ahead, else, in editing
+    /// mode, the next fall or spring. The plan keeps no planned course in a
+    /// semester that has begun (`DegreeTimeline.columns` drops them), so adding
+    /// there would put a class nowhere.
+    private func addTerm(_ column: TimelineColumn) -> String {
+        column.kind == .future ? termCode : DegreePlanMath.firstPlanTermCode(now: Date())
+    }
 
     /// The audit `DegreeTimeline.columns` looks courses up in. A dual-degree
     /// student's courses are spread over two audits, so with several the first
     /// is copied with every audit's courses merged into it.
     private var lookupAudit: DegreeAudit? {
-        let audits = state.degreeAudits
+        let audits = auditsNow
         guard let first = audits.first?.audit else { return state.degree.current }
         if audits.count == 1 { return first }
         return DegreeAudit(
@@ -35,7 +62,7 @@ struct DegreeSemesterSheet: View {
 
     private var columns: [TimelineColumn] {
         DegreeTimeline.columns(
-            history: state.degree.history, plan: state.degreePlan, audit: lookupAudit, now: Date())
+            history: state.degree.history, plan: planNow, audit: lookupAudit, now: Date())
     }
 
     var body: some View {
@@ -43,7 +70,7 @@ struct DegreeSemesterSheet: View {
         let column = all.first { $0.termCode == termCode }
             ?? TimelineColumn(termCode: termCode, kind: .future, taken: [], planned: [])
         let others = all.filter { $0.kind == .future && $0.termCode != termCode }.map(\.termCode)
-        let coverage = DegreeContribution.planned(plan: state.degreePlan, audits: state.degreeAudits)
+        let coverage = DegreeContribution.planned(plan: planNow, audits: auditsNow)
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -71,7 +98,9 @@ struct DegreeSemesterSheet: View {
                             .foregroundStyle(Color.smoothMuted)
                     }
                     CourseReviewSignInLine(codes: { state.courseReviewCodes(forTerm: termCode) })
-                    if column.kind == .future {
+                    if editing {
+                        editingAdd(column)
+                    } else if column.kind == .future {
                         Button { addTarget = PlanSheetTarget(termCode: termCode) } label: {
                             Text("+ course")
                                 .font(.lhfSans(14, weight: .semibold))
@@ -104,11 +133,65 @@ struct DegreeSemesterSheet: View {
             }
         }
         .sheet(item: $addTarget) { target in
-            DegreePlanAddSheet(termCode: target.termCode, audits: state.degreeAudits)
+            DegreePlanAddSheet(termCode: target.termCode, audits: auditsNow, proposalEdit: proposalEdit)
                 .environmentObject(state)
         }
         .environmentObject(state)
         .lhfSheetTheme()
+    }
+
+    // MARK: Editing mode
+
+    /// The add row of the edit sheet: a field-shaped row that opens the add
+    /// sheet, whose own field filters the known list by code or title and still
+    /// adds a typed code nothing matches (no new network call for search).
+    @ViewBuilder
+    private func editingAdd(_ column: TimelineColumn) -> some View {
+        let target = addTerm(column)
+        VStack(alignment: .leading, spacing: 10) {
+            if column.kind != .future {
+                Text("this term is penn's record · adds go to \(DegreePlanMath.termLabel(target).lowercased())")
+                    .font(.lhfSans(12))
+                    .foregroundStyle(Color.smoothMuted)
+            }
+            Button {
+                if let proposalEdit {
+                    proposalEdit.write(DegreePlanMath.ensuringTerm(target, in: proposalEdit.plan()))
+                } else {
+                    state.ensureDegreePlanTerm(target)
+                }
+                addTarget = PlanSheetTarget(termCode: target)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("type a class to add")
+                        .font(.lhfSans(15))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color.smoothMuted)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+                .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.smoothRule, lineWidth: 1)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("add a class to \(DegreePlanMath.termLabel(target).lowercased())")
+            if let onPlanTheRest {
+                Button(action: onPlanTheRest) {
+                    Text("plan the rest ›")
+                        .font(.lhfSans(14, weight: .semibold))
+                        .foregroundStyle(Color.smoothInk)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     // MARK: Pieces
@@ -129,19 +212,21 @@ struct DegreeSemesterSheet: View {
         let credits = DegreeTimeline.credits(column)
         if credits > 0 {
             let over = DegreeSemesterTable.loadIsOver(column)
-            Text("\(DegreeProgressMath.credits(credits)) cu")
-                .font(.lhfMono(13))
-                .foregroundStyle(over ? Color.smoothTomatoInk : Color.smoothMuted)
+            DegreeCuFigure(text: DegreeProgressMath.credits(credits), size: 16,
+                           tint: over ? Color.smoothTomatoInk : Color.smoothMuted, weight: .medium)
                 .accessibilityValue(over ? "over the limit" : "")
         }
     }
 
     private func codeText(_ code: String) -> some View {
+        // 2026-12-11 (Olisa): the code is the Alarm page's class-row sans, in
+        // its difficulty band's ink (plain ink while ratings are not showing).
         Text(code)
-            .font(.lhfMono(13))
+            .font(.degreeCode(15))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(courseAccentInk(for: code))
+            .foregroundStyle(state.degreeCodeInk(forCode: code))
+            .accessibilityLabel(codeLabel(code))
     }
 
     private func takenRow(_ course: TimelineCourse) -> some View {
@@ -161,8 +246,16 @@ struct DegreeSemesterSheet: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// VoiceOver for a code: the band word beside the number, so colour is
+    /// never the only signal.
+    private func codeLabel(_ code: String) -> String {
+        guard let value = state.degreeDifficulty(forCode: code) else { return code }
+        return "\(code), difficulty \(CourseReviewText.oneDecimal(value)), \(DegreeDifficultyBand.band(for: value).word)"
+    }
+
     /// Penn Course Review's own figures for a course, one muted line, shown
-    /// as they are. No colour or word judges them.
+    /// as they are. Since 2026-12-11 the code above carries the band colour;
+    /// this line stays Penn's numbers in the small mono caption.
     @ViewBuilder
     private func reviewLine(_ code: String) -> some View {
         if let line = state.courseReviewLine(for: code) {
@@ -192,13 +285,23 @@ struct DegreeSemesterSheet: View {
                         Menu("move to") {
                             ForEach(others, id: \.self) { target in
                                 Button(DegreePlanMath.termLabel(target)) {
-                                    state.movePlannedCourse(code: course.code, to: target, before: nil)
+                                    if let proposalEdit {
+                                        proposalEdit.write(DegreePlanMath.moving(
+                                            courseCode: course.code, to: target, before: nil, in: proposalEdit.plan()))
+                                    } else {
+                                        state.movePlannedCourse(code: course.code, to: target, before: nil)
+                                    }
                                 }
                             }
                         }
                     }
                     Button("remove", role: .destructive) {
-                        state.removePlannedCourse(code: course.code, from: termCode)
+                        if let proposalEdit {
+                            proposalEdit.write(DegreePlanMath.removing(
+                                courseCode: course.code, from: termCode, in: proposalEdit.plan()))
+                        } else {
+                            state.removePlannedCourse(code: course.code, from: termCode)
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -211,7 +314,7 @@ struct DegreeSemesterSheet: View {
             }
             if let tag {
                 Text(tag)
-                    .font(.lhfSans(10, weight: .semibold))
+                    .degreeLabel(10)
                     .foregroundStyle(Color.smoothGrapeInk)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)

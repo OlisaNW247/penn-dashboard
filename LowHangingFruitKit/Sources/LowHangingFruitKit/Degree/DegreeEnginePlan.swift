@@ -356,7 +356,7 @@ extension DegreeAdvisor {
     /// ones fall off first). A schedule with no courses leaves the plan as it is.
     public static func applyEnginePlan(
         _ plan: DegreeEnginePlan, to existing: DegreePlan, currentTerm: String, now: Date = Date(),
-        standIns: [DegreePlanStandIn] = []
+        standIns: [DegreePlanStandIn] = [], taken record: DegreeTaken = .empty
     ) -> DegreeAdvisorOutcome {
         let total = plan.schedule.reduce(0) { $0 + $1.courses.count }
         // A schedule with no course in it changes nothing: replacing the
@@ -379,6 +379,13 @@ extension DegreeAdvisor {
         var order: [String] = []
         var byTerm: [String: [PlannedCourse]] = [:]
         var skipped = 0
+        // The final gate (2026-12-11, Marco saw a taken class suggested): the
+        // server's schedule is never trusted about what the student has. A
+        // course the record shows, under its code or an alias, is left out and
+        // reported. Coverage and slot ids stay as the server sent them (they
+        // describe its schedule); the reply's line says what was left out, and
+        // the wrong fix, rewriting `complete`, would claim a recount nobody did.
+        var leftOut: [DegreeTakenDrop] = []
         for entry in plan.schedule {
             guard let parsed = Term(code: entry.term), parsed > current else {
                 skipped += entry.courses.count
@@ -386,6 +393,10 @@ extension DegreeAdvisor {
             }
             for course in entry.courses {
                 let code = DegreePlanMath.normalizedCode(course.code)
+                if let drop = record.drop(code) {
+                    leftOut.append(drop)
+                    continue
+                }
                 var list = byTerm[parsed.code] ?? []
                 guard !code.isEmpty, !taken.contains(code),
                       list.count < DegreePlanMath.maxCoursesPerTerm
@@ -406,6 +417,11 @@ extension DegreeAdvisor {
             }
         }
 
+        // A schedule the gate emptied is an empty answer: it changes nothing,
+        // as `total > 0` above does for a schedule that began empty.
+        if order.isEmpty, !leftOut.isEmpty {
+            return DegreeAdvisorOutcome(plan: existing, applied: [], skipped: skipped, leftOut: leftOut)
+        }
         var codes = order.filter { !(byTerm[$0] ?? []).isEmpty }.sorted()
         let room = max(0, DegreePlanMath.maxTerms - kept.count)
         if codes.count > room {
@@ -433,7 +449,7 @@ extension DegreeAdvisor {
         return DegreeAdvisorOutcome(
             plan: DegreePlan(
                 terms: terms, summary: summary(of: plan, now: now, standIns: standIns), advisor: notes),
-            applied: applied, skipped: skipped)
+            applied: applied, skipped: skipped, leftOut: leftOut)
     }
 
     /// The summary line's facts, from the scenario the engine chose; nil when

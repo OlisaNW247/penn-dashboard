@@ -537,6 +537,39 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
+- **`AnnouncementSheetTests` "an undated task a week past its post…" is red
+  since 2026-12-12** on every branch tried, having passed the day before.
+  Probably a fixture date against the real clock. Find out before a release.
+- **Sandbox follow-ups** (2026-12-12): a schedule from a browsed program,
+  saving from the chat card, undo after locking in a saved plan.
+
+- **Taken classes, the server half** (2026-12-11). The phone now drops a
+  taken class before it reaches a plan (`DegreeTaken`). Still open in
+  `degree-advisor`: resolve cross-listings for every taken class, not only
+  the ones the catalogue fetch touched, and tell the model which classes are
+  taken so its sentence never names one. Needs Olisa's go and a deploy. Also
+  ask Marco which class he saw and where, and pin that case.
+
+- **Read catalog.upenn.edu into the planner** (2026-12-11, Olisa: "the
+  entire Penn database of classes"). `docs/research/degree-data/SAMPLE-PLANS.md`:
+  per-course terms offered and prerequisites for every course, and plan-of-study
+  tables (useful for Engineering and Nursing only). A scraper beside the
+  program packs plus a `degree-advisor` change; needs his go and a deploy.
+- **All-Penn class search in the degree edit sheet.** Typing finds codes and
+  titles the app already knows; a search by name needs a new request from the
+  phone (and `docs/PRIVACY.md`).
+
+- **Section-level difficulty in the degree tab's term blocks** (2026-12-11).
+  Olisa asked for Penn Course Review's difficulty "for that specific
+  section"; the blocks show the course's figure, because instructor data is
+  deliberately never copied off PCR's page. Doing it means reading
+  per-instructor ratings, matching the student's section to its instructor,
+  a server table change and `docs/PRIVACY.md`. His call.
+- **Port the plan board, grape what-ifs and the open what-if onto
+  `olisa/degree-tab`** (2026-12-11). They are uncommitted on
+  `degree-progress` and written against the conversation page Marco's hub
+  replaced.
+
 - **A calendar view** (2026-12-08, Marco: "draft in a new session a calendar
   view"; `claude/calendar-view-d8838e`, built standalone and not wired in).
   Canvas, private to Marco: https://claude.ai/artifact/TVk5ScPJpSmNeQNfxUP1eq.

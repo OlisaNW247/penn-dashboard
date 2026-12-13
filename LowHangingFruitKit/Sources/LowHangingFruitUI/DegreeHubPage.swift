@@ -1,11 +1,13 @@
 import SwiftUI
 import LowHangingFruitKit
 
-/// The hub's four buttons and the page each one pushes
-/// (`DegreeProgressView`'s `navigationDestination`). Marco's names, as he
-/// wrote them (2026-12-09), are the buttons' and the pages' titles.
+/// The pages the hub's quiet links push (`DegreeProgressView`'s
+/// `navigationDestination`). Marco's names, as he wrote them (2026-12-09), are
+/// the pages' titles. Until 2026-12-11 these were four tiles with "Ask"; Olisa
+/// took the tiles off ("remove all of those") and the chat moved onto the hub,
+/// so "Ask" is not a route any more.
 enum DegreeHubRoute: String, Hashable, Identifiable, CaseIterable {
-    case plan, whatsLeft, tryMajor, ask
+    case plan, whatsLeft, sandbox
 
     var id: String { rawValue }
 
@@ -13,176 +15,182 @@ enum DegreeHubRoute: String, Hashable, Identifiable, CaseIterable {
         switch self {
         case .plan: return "Plan Classes"
         case .whatsLeft: return "What's Left"
-        case .tryMajor: return "Try Another Major"
-        case .ask: return "Ask"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .plan: return "calendar"
-        case .whatsLeft: return "checklist"
-        case .tryMajor: return "arrow.triangle.branch"
-        case .ask: return "bubble.left.fill"
-        }
-    }
-
-    /// The tile's colour family. Grape for Ask because grape is the app's
-    /// colour for its AI (the wizard's spine, the degree chat before it).
-    var accent: Color {
-        switch self {
-        case .plan: return .smoothCobalt
-        case .whatsLeft: return .smoothTeal
-        case .tryMajor: return .smoothMarigold
-        case .ask: return .smoothGrape
-        }
-    }
-
-    var accentInk: Color {
-        switch self {
-        case .plan: return .smoothCobaltInk
-        case .whatsLeft: return .smoothTealInk
-        case .tryMajor: return .smoothMarigoldInk
-        case .ask: return .smoothGrapeInk
+        case .sandbox: return "Sandbox"
         }
     }
 }
 
-/// Degree mode after the first audit (Marco, 2026-12-09: "The page should
-/// look kind of like classes, sweeper, or reminders… with the shapes at the
-/// top"). Top to bottom:
+/// What a proposal card pushes: the page for one chat message's proposal.
+struct DegreeProposalRoute: Hashable, Identifiable {
+    let messageID: UUID
+    var id: UUID { messageID }
+}
+
+/// Degree mode after the first audit. 2026-12-11 (Olisa, replacing the hub of
+/// 2026-12-09): the schedule on top, the chat under it filling the rest, no
+/// tiles. Top to bottom, in one scroll view the chat owns
+/// (`DegreeConversationView`):
 ///
-/// 1. The term the student is in, "Fall 2026", as the page title beside the
-///    shape cluster (`SmoothFormHeader`, the classes and reminders pages'
-///    header). Computed from the date, never written down.
+/// 1. "Schedule" as the page title, and at the top right the sandbox button
+///    in place of the shape cluster (2026-12-12, Olisa: "the sandbox button
+///    should be on the top right of the degree page"), no term name: the
+///    switch says which term.
 /// 2. The status line, only while Penn is being read or needs the student.
-/// 3. "what's left", compact: one bar per degree at Penn's own reading with
-///    one figure in course units, and "more", which opens the full page.
-/// 4. Four large buttons, the more grid's tiles a size down ("obviously
-///    smaller because you got a few"), each pushing its own page.
+/// 3. A three-way switch, current sem · next sem · full schedule, opening on
+///    current sem: the term flat on the paper (name, cu, mean difficulty,
+///    the classes between hairline rules) or a grid of small neutral term
+///    blocks that each push the single-term page.
+/// 4. Under the schedule, only a small pencil on the right (an edit sheet for
+///    the term shown). The text link row for what's left is gone: since 2026-12-12
+///    (Olisa's declutter) "what's left" is a small icon button in the header,
+///    left of the sandbox button.
+/// 5. The chat: starter chips on an empty chat, the transcript after, the
+///    composer pinned at the bottom.
 ///
-/// No forecast, no step count, no percent the app made up. Pull to refresh
-/// reads Penn again (the student's own ask).
+/// The old "what's left" card is gone from here (its page stays, behind the
+/// link). No forecast, no step count, no percent the app made up. Pull to
+/// refresh reads Penn again (the student's own ask).
 struct DegreeHubPage: View {
     @EnvironmentObject var state: AppState
     let open: (DegreeHubRoute) -> Void
+    /// A full-schedule block's tap: opens that semester's page.
+    let openTerm: (String) -> Void
+    /// The pencil: the edit sheet for a term code.
+    let openEdit: (String) -> Void
+    let openAdvisorQuestions: () -> Void
+    let openProposal: (UUID) -> Void
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    /// Opens on current sem each time the tab is opened (Olisa, 2026-12-11);
+    /// plain state, not remembered.
+    @State private var view: DegreeHubView = .currentSem
+    /// The three views' blocks, built in `.task` and on change, never in `body`.
+    @State private var board = DegreeTermBoard.empty
 
     var body: some View {
-        ScrollView {
+        DegreeConversationView(
+            audits: state.degreeOwnAudits,
+            openAdvisorQuestions: openAdvisorQuestions,
+            openProposal: openProposal
+        ) {
             VStack(alignment: .leading, spacing: 0) {
-                SmoothFormHeader(title: DegreeProgressMath.termTitle(now: Date()),
-                                 accent: .smoothLemon, spark: .smoothCobalt)
+                header
                 DegreeStatusLine()
                     .padding(.top, 2)
-                DegreeLeftSummary(audits: state.degreeAudits, more: { open(.whatsLeft) })
+                SmoothSegmentPicker(selection: $view) { $0.label }
                     .padding(.top, 12)
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(DegreeHubRoute.allCases) { route in
-                        Button { open(route) } label: { tile(route) }
-                            .buttonStyle(DegreePressStyle())
-                            .accessibilityLabel(route.title)
-                    }
-                }
-                .padding(.top, 18)
+                selected
+                    .padding(.top, 14)
+                CourseReviewSignInLine(codes: { state.courseReviewCodesOnTheRoad() })
+                editRow
+                    .padding(.top, 2)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
         }
+        .task { reloadBoard(); state.loadDegreeSandboxIfNeeded() }
+        .onChange(of: state.degreePlan) { _, _ in reloadBoard() }
+        .onChange(of: state.degree.history) { _, _ in reloadBoard() }
+        .onChange(of: state.courseReviews) { _, _ in reloadBoard() }
+        .onChange(of: state.degree.current?.fetchedAt) { _, _ in reloadBoard() }
         .refreshable { await state.refreshDegreeAudit(force: true, userInitiated: true) }
         .background(Color.smoothPaper.ignoresSafeArea())
     }
 
-    /// The more grid's tile, a size down: the 18% fill and 48% stroke of the
-    /// accent, the title top left, the glyph bottom left.
-    private func tile(_ route: DegreeHubRoute) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        return shape
-            .fill(route.accent.opacity(0.18))
-            .overlay { shape.stroke(route.accent.opacity(0.48), lineWidth: 1.25) }
-            .frame(height: 104)
-            .overlay(alignment: .topLeading) {
-                Text(route.title)
-                    .font(.lhfSans(17, weight: .medium))
-                    .foregroundStyle(Color.smoothInk)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .padding(16)
-            }
-            .overlay(alignment: .bottomLeading) {
-                Image(systemName: route.symbol)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(route.accentInk)
-                    .padding(16)
-            }
-            .contentShape(shape)
-    }
-}
-
-/// "what's left", compact: per degree its name, Penn's figure ("9 cu left",
-/// or "53% done" when the audit states no credits) and a bar in Penn's own
-/// shares. "more" opens the full page. Nothing planned is drawn here: the
-/// cobalt share and its key live on the full page.
-struct DegreeLeftSummary: View {
-    let audits: [DegreeLabeledAudit]
-    let more: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SmoothSectionHeader("what's left", accent: .smoothTealInk)
-                Spacer(minLength: 8)
-                Button(action: more) {
-                    HStack(spacing: 3) {
-                        Text("more")
-                            .font(.lhfSans(13, weight: .semibold))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.smoothTealInk)
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
+    /// The title and, top right, the Sandbox button: a 40pt squircle in a soft
+    /// grape wash with an ink flask (a sandbox is where you try things), a dot
+    /// when something is saved. Only this page drops the shape cluster; every
+    /// other page keeps `SmoothFormHeader`.
+    private var header: some View {
+        HStack(spacing: 16) {
+            Text(DegreeHubPage.title)
+                .font(.lhfSerif(32))
+                .foregroundStyle(Color.smoothInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            // "what's left" as an icon (2026-12-12, Olisa's declutter): the
+            // same 40pt squircle family as the sandbox button, neutral fill.
+            // Each sits in a 44pt tap frame, so 4pt between the frames keeps
+            // the squircles 8pt apart.
+            HStack(spacing: 4) {
+                Button { open(.whatsLeft) } label: {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.smoothInk)
+                        .frame(width: 40, height: 40)
+                        .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Color.smoothRule, lineWidth: 1) }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("more, what's left")
-            }
-            ForEach(audits) { entry in
-                row(entry)
+                .accessibilityLabel("what's left")
+                sandboxButton
             }
         }
-        .padding(16)
-        .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.smoothRule.opacity(0.72), lineWidth: 1)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: more)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 6)
     }
 
-    private func row(_ entry: DegreeLabeledAudit) -> some View {
-        let ring = DegreeProgressMath.ring(for: entry.audit)
-        let figure = DegreeProgressMath.leftLine(for: entry.audit)
-        let name = entry.label.isEmpty ? "your degree" : entry.label
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(name)
-                    .font(.lhfSans(15, weight: .semibold))
+    private var sandboxButton: some View {
+        Group {
+            Button { open(.sandbox) } label: {
+                Image(systemName: "flask")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.smoothInk)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if let figure {
-                    Text(figure)
-                        .font(.lhfMono(12, weight: .semibold))
-                        .foregroundStyle(Color.smoothInk)
-                }
+                    .frame(width: 40, height: 40)
+                    .background(Color.smoothGrape.opacity(0.22),
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if !state.degreeSandboxPlans.isEmpty || !state.degree.whatIfs.isEmpty {
+                            Circle().fill(Color.smoothGrapeInk).frame(width: 8, height: 8).offset(x: 2, y: -2)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            DegreeBar(shares: (met: ring.fraction,
-                               inProgress: entry.audit.isWhatIf ? ring.extraFraction : 0))
+            .buttonStyle(.plain)
+            .accessibilityLabel("sandbox")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(figure.map { "\(name), \($0)" } ?? name)
+    }
+
+    /// The page title (Olisa, 2026-12-11: "instead of Fall 2026 just say Schedule").
+    static let title = "Schedule"
+
+    @ViewBuilder
+    private var selected: some View {
+        let shows = state.degreeShowsDifficulty
+        switch view {
+        case .currentSem:
+            DegreeTermBlock(summary: board.current, showsDifficulty: shows)
+        case .nextSem:
+            DegreeTermBlock(summary: board.next, showsDifficulty: shows)
+        case .fullSchedule:
+            DegreeFullSchedule(summaries: board.all, showsDifficulty: shows, open: openTerm)
+        }
+    }
+
+    /// The term the pencil edits: the one shown, and the current one on the
+    /// full schedule. Empty until the board has loaded.
+    private var editTermCode: String {
+        switch view {
+        case .nextSem: return board.next.termCode
+        case .currentSem, .fullSchedule: return board.current.termCode
+        }
+    }
+
+    /// The pencil, alone, right under the schedule.
+    private var editRow: some View {
+        HStack {
+            Spacer(minLength: 8)
+            DegreeEditButton { openEdit(editTermCode) }
+                .disabled(editTermCode.isEmpty)
+                .opacity(editTermCode.isEmpty ? 0.4 : 1)
+        }
+    }
+
+    private func reloadBoard() {
+        let fresh = state.degreeTermBoard()
+        if fresh != board { board = fresh }
     }
 }

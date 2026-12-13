@@ -602,6 +602,19 @@ final class AppState: ObservableObject {
             .appendingPathComponent("degree-plan-\(UUID().uuidString)", isDirectory: true))
         : .default()
     var degreePlanLoaded = false
+    /// Saved Sandbox plans (2026-12-12, Olisa's "Sandbox"): their own file
+    /// beside the plan, scratch under the test runner. Loaded once, never in
+    /// a view's body; with fixture data they live in memory only.
+    var degreeSandboxStore: DegreeSandboxStore = SharedDefaults.isTestRunner
+        ? DegreeSandboxStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("degree-sandbox-\(UUID().uuidString)", isDirectory: true))
+        : .default()
+    @Published var degreeSandboxPlans: [DegreeSandboxEntry] = []
+    var degreeSandboxLoaded = false
+    /// Audits read for a look from browse, by goals, for this run of the app
+    /// only. A look is not a try: these are never in `degree.whatIfs`, so
+    /// they never show as Sandbox cards (`AppState+DegreeSandbox.swift`).
+    var degreePeekAudits: [DegreeGoals: DegreeAudit] = [:]
     /// The degree conversation kept for the term (`degree-conversation.json`):
     /// its own file beside the plan, scratch under the test runner.
     var degreeConversationStore: DegreeConversationStore = SharedDefaults.isTestRunner
@@ -661,6 +674,13 @@ final class AppState: ObservableObject {
     var degreeEnsureAttemptedAt: Date?
     /// The one hidden WebView on Penn's advising page (`PathPortal`).
     let degreePortal = PathPortal()
+    /// Penn's sign-in service answered 5xx; background warm-ups wait until
+    /// this passes (memory only; a student's own tap still tries).
+    var pathServiceDownUntil: Date?
+    /// Keep-the-session bookkeeping (`keepPathSessionIfDue`), memory only.
+    var pathLastKeepAlive: Date?
+    var pathLastWarmAttempt: Date?
+    var pathKeepTask: Task<Void, Never>?
     var degreeRefreshTask: Task<Void, Never>?
     /// The outcome of the last real portal sign-in, and the portal's reason for
     /// not typing the PennKey in it (read by the chat's failure line).

@@ -322,10 +322,12 @@ struct DegreeAdvisorQuestionsRequestTests {
 struct DegreeAdvisorQuestionsSourceTests {
     // Rewritten 2026-12-09: "Plan Classes" and "Ask" present the sheet; the
     // table that did was deleted.
-    @Test("plan classes and ask both open the sheet")
+    // Rewritten 2026-12-11: the chat is on the degree tab, whose presenter is
+    // `DegreeProgressView`; the page itself only offers the entry button.
+    @Test("plan classes and the degree tab both open the sheet")
     func presenters() throws {
         let plan = try questionsSource("DegreePlanClassesPage.swift")
-        let ask = try questionsSource("DegreeAskPage.swift")
+        let ask = try questionsSource("DegreeProgressView.swift")
         let chat = try questionsSource("DegreeConversationView.swift")
         #expect(plan.contains("DegreeAdvisorQuestionsSheet("))
         #expect(ask.contains("DegreeAdvisorQuestionsSheet("))
@@ -354,7 +356,11 @@ struct DegreeAdvisorQuestionsSourceTests {
     @Test("every plan request carries the answers")
     func requestsCarryAnswers() throws {
         let source = try questionsSource("AppState+DegreeAdvisor.swift")
-        let count = source.components(separatedBy: "advisorAnswers: degreePlan.advisor?.requestAnswers ?? []").count - 1
+        let count = source.components(separatedBy: ".advisor?.requestAnswers ?? []").count - 1
+        // 2026-12-12: the answers come from the plan the question is about
+        // (`basePlan`, the student's own unless a proposal is being edited);
+        // all three requests still carry them.
         #expect(count == 3)
+        #expect(!source.contains("advisorAnswers: degreePlan.advisor"))
     }
 }
