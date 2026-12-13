@@ -526,8 +526,12 @@ struct DegreeProgramCheckTests {
         // The circle opens Penn's audit; both buttons go through the Sandbox's own planner call.
         #expect(page.contains("DegreeAuditPage(entry: check.replace)"))
         #expect(page.contains("state.planTriedMajor(audit)"))
-        #expect(page.contains("\"instead of \\(check.currentName)\""))
-        #expect(page.contains("\"added to \\(check.currentName)\""))
+        // One heading and one word per square; the major is only a VoiceOver hint.
+        #expect(page.contains("Text(\"make a plan\")"))
+        #expect(page.contains("title: \"replace\""))
+        #expect(page.contains("title: \"add\""))
+        #expect(page.contains("Text(busy ? \"planning…\" : title)"))
+        #expect(!page.contains("Text(detail)"))
         // "add to" is offered only when Penn's rules allow one.
         #expect(page.contains("if check.addPlan != nil"))
         // Two squares side by side, each with its own symbol.

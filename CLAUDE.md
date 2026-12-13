@@ -628,7 +628,11 @@ Keep this current. It is the fastest way for a new session to know what exists.
     call). Where Penn allows no addition the second button is shown off with
     "penn doesn't allow adding this". The two are squares side by side since
     the same afternoon (his word), a swap-arrows symbol on replace and a plus
-    on add. Each plan is saved to the
+    on add; then one centred "make a plan" heading above them and one word
+    on each, "replace" and "add" (his screenshot of a real record read
+    "instead of wharton ung prgm - undeclared" under the button; that line
+    is a VoiceOver hint only now). That screenshot is also the first real
+    run: accounting came back 67% from Penn with both buttons live. Each plan is saved to the
     Sandbox and opened. The demo waits 2.5 s so the loading screen is seen.
     Unknown until Penn answers: how often a real major offers an add change,
     and how long the wait really is. `docs/PRIVACY.md` names the button. **A look is not a

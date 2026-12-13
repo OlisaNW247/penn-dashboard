@@ -92,27 +92,37 @@ struct DegreeProgramCheckPage: View {
             // side"): arrows swapping for "instead of", a plus for "added to".
             // Always both; where Penn's rules allow no addition the second
             // says so and is off.
+            // One heading, one word per square (2026-12-13, Olisa: "remove
+            // the extra text ... a header above the two buttons that says
+            // make a plan"). The line naming the student's major went: on a
+            // real record it read "instead of wharton ung prgm - undeclared".
+            Text("make a plan")
+                .font(.lhfSans(18, weight: .semibold))
+                .foregroundStyle(Color.smoothInk)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 36)
+                .padding(.bottom, 14)
+                .accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
                 planButton(symbol: "arrow.left.arrow.right", title: "replace",
-                           detail: "instead of \(check.currentName)",
+                           hint: "instead of \(check.currentName)",
                            busy: making == .replace, filled: true) {
                     make(.replace, check: check)
                 }
                 if check.addPlan != nil {
                     planButton(symbol: "plus", title: "add",
-                               detail: "added to \(check.currentName)",
+                               hint: "added to \(check.currentName)",
                                busy: making == .add, filled: false) {
                         make(.add, check: check)
                     }
                 } else {
                     planButton(symbol: "plus", title: "add",
-                               detail: "penn doesn't allow adding this",
+                               hint: "penn doesn't allow adding this",
                                busy: false, filled: false) {}
                         .disabled(true)
                         .opacity(0.5)
                 }
             }
-            .padding(.top, 40)
             if let planFailure {
                 Text(planFailure)
                     .font(.lhfSans(13))
@@ -124,7 +134,7 @@ struct DegreeProgramCheckPage: View {
     }
 
     private func planButton(
-        symbol: String, title: String, detail: String, busy: Bool, filled: Bool,
+        symbol: String, title: String, hint: String, busy: Bool, filled: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -141,14 +151,8 @@ struct DegreeProgramCheckPage: View {
                     }
                 }
                 .frame(height: 64)
-                Text(busy ? "planning…" : "make a plan")
-                    .font(.lhfSans(16, weight: .semibold))
-                Text(detail)
-                    .font(.lhfSans(12))
-                    .opacity(0.7)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
+                Text(busy ? "planning…" : title)
+                    .font(.lhfSans(17, weight: .semibold))
             }
             .foregroundStyle(Color.smoothInk)
             .padding(12)
@@ -158,7 +162,8 @@ struct DegreeProgramCheckPage: View {
         }
         .buttonStyle(DegreePressStyle())
         .disabled(making != nil)
-        .accessibilityLabel("make a plan, \(title), \(detail)")
+        .accessibilityLabel("make a plan, \(title)")
+        .accessibilityHint(hint)
     }
 
     private func failedView(_ line: String) -> some View {
