@@ -37,6 +37,7 @@ import {
   type DegreeIntentReading,
 } from "../_shared/degreeAdvisor.ts";
 import { type EngineOutput, runEngine } from "../_shared/degreePlanner/engine.ts";
+import { shapeAnswer, takenFromStructured } from "../_shared/degreeTaken.ts";
 
 /** Test seam: tests replace `run` to force an engine failure. */
 /** The phone waits 150 s. Structured requests (intent call, engine, explaining
@@ -139,9 +140,14 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
         }
       };
 
+      // What the student already has, from the audits and history the phone
+      // sent. Empty (so nothing is scrubbed) for a phone that sends neither.
+      const taken = takenFromStructured(body.structured);
+      const isTakenCode = body.structured ? taken.isTaken : undefined;
+
       const requestStart = Date.now();
       const firstSpec: CallSpec = {
-        messages: buildDegreeAdvisorMessages(body),
+        messages: buildDegreeAdvisorMessages(body, taken),
         schema: body.structured ? DEGREE_ADVISOR_STRUCTURED_SCHEMA : DEGREE_ADVISOR_SCHEMA,
         // The structured reading is a few short fields; the old path keeps
         // its larger cap because it can carry a whole plan's actions.
@@ -168,12 +174,12 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
         const interpret = (content: string) => {
           if (!body.structured) {
             reading = undefined;
-            draft = buildDegreeAdvice(content, body);
+            draft = buildDegreeAdvice(content, body, taken);
             return;
           }
           const r = readDegreeIntent(content, body);
           const needsDraft = r.intent === "question" || r.intent === "edit" || r.whatIf !== null;
-          draft = needsDraft ? buildDegreeAdvice(content, body) : undefined;
+          draft = needsDraft ? buildDegreeAdvice(content, body, taken) : undefined;
           reading = r;
         };
         try {
@@ -211,7 +217,7 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
           if (!out) {
             // The first call's `answer` for a plan or email is only a
             // placeholder, so it is never shown here.
-            const answer = "I couldn't build the plan just now. Try again in a moment.";
+            const answer = shapeAnswer("I couldn't build the plan just now. Try again in a moment.");
             keepReservation = true;
             console.log(
               `degree-advisor: round ${body.round} intent ${intent.intent} model ${completion.model} ` +
@@ -224,7 +230,7 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
 
           const plan = out.plan;
           const explainSpec: CallSpec = {
-            messages: buildDegreeExplainMessages(body, plan, intent.params, wantsEmail),
+            messages: buildDegreeExplainMessages(body, plan, intent.params, wantsEmail, taken),
             schema: DEGREE_ADVISOR_EXPLAIN_SCHEMA,
             maxTokens: 4000,
             deadlineAt: requestStart + STRUCTURED_TOTAL_MS,
@@ -265,7 +271,7 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
                 : ""),
           );
           const response: Record<string, unknown> = {
-            answer: explained?.answer ?? plainPlanSummary(plan),
+            answer: shapeAnswer(explained?.answer ?? plainPlanSummary(plan), { isTaken: isTakenCode }),
             actions: [],
             whatIf: null,
             planning: false,
@@ -316,7 +322,11 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
       }
 
       keepReservation = true;
-      return json(200, { ...advice, model: completion.model });
+      return json(200, {
+        ...advice,
+        answer: shapeAnswer(advice.answer, { isTaken: isTakenCode, hasActions: advice.actions.length > 0 }),
+        model: completion.model,
+      });
     } finally {
       if (!keepReservation) {
         await (req.signal.aborted ? lease.settle(0, 0) : lease.release());

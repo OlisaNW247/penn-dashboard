@@ -11,6 +11,7 @@ import { PENN_DATA_BASE, loadPacks, loadSamplePlans } from "./packData.ts";
 import type { SamplePlan } from "./planGrid.ts";
 import { attachPack } from "./packJoin.ts";
 import { plan } from "./planner.ts";
+import { buildTakenSet } from "../degreeTaken.ts";
 import { pennPolicy } from "./policy.ts";
 import { degreesFromAudits } from "./requirements.ts";
 import type { CatalogSnapshot, Degree, PlanResult, Slot, Unfilled } from "./types.ts";
@@ -18,6 +19,8 @@ import type { CatalogSnapshot, Degree, PlanResult, Slot, Unfilled } from "./type
 export const ENGINE_BUDGET_MS = 25_000;
 /** A second catalogue pass needs at least this much of the budget left. */
 const SECOND_PASS_MIN_MS = 4_000;
+/** Detail passes (prerequisites, cross-listings) after the first plan. */
+const MAX_DETAIL_PASSES = 3;
 /** Work caps. The audits come from the phone, so a hostile or corrupt one
  *  must not be able to make the server fetch or plan without bound. */
 export const MAX_ATTRIBUTES = 40;
@@ -209,6 +212,10 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   if (slotsDropped) extraNotes.push("the audit was too large; some requirements were not planned");
   const taken = new Set(req.taken);
   for (const codes of Object.values(structured.history)) for (const c of codes) taken.add(normCode(c));
+  // Also the spellings Penn has used for the same course: "CIS 120" for
+  // "CIS 1200", "CIS 1200A" for "CIS 1200". The planner compares exact codes,
+  // so without these a renumbered course would look untaken.
+  for (const k of buildTakenSet(taken).keys) taken.add(k);
 
   const capNeed = capNeeds(collectNeeds(req.degrees));
   const needs = capNeed;
@@ -338,36 +345,45 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
 
   let result = plan(request, catalog);
 
-  // Second pass: prerequisites of the chosen courses, so they order the
-  // schedule. Skipped when the budget is nearly spent or nothing was chosen.
-  const chosenCodes = [...new Set(result.schedule.flatMap((t) => t.courses.map((c) => c.code)))];
-  if (chosenCodes.length > 0 && !catalogEmpty) {
-    if (remaining() >= SECOND_PASS_MIN_MS) {
-      try {
-        const detail = await buildCatalogSnapshot({
-          fetchImpl: input.fetchImpl,
-          now: input.now,
-          attributes: [],
-          subjects: [],
-          codes: chosenCodes.slice(0, MAX_SECOND_PASS_CODES),
-          timeoutMs: 4000,
-          deadline,
-          signal: input.signal,
-          clock,
-        });
-        let merged = false;
-        for (const [code, d] of Object.entries(detail.courses)) {
-          const c = catalog.courses[code];
-          if (!c) continue;
-          if (d.prerequisites && !c.prerequisites) { c.prerequisites = d.prerequisites; merged = true; }
-          if (d.crosslistings && !c.crosslistings) { c.crosslistings = d.crosslistings; merged = true; }
-          for (const a of d.attributes) if (!c.attributes.includes(a)) { c.attributes.push(a); merged = true; }
-        }
-        if (merged) result = plan(request, catalog);
-      } catch { /* keep the first plan */ }
-    } else {
-      extraNotes.push("prerequisites were not checked because Penn's catalogue was slow");
+  // Further passes: prerequisites and cross-listings of the chosen courses, so
+  // they order the schedule and a twin of a course the student took (the same
+  // course under another subject) cannot slip in. A re-plan can choose courses
+  // whose detail has not been read, so the pass repeats until every chosen
+  // course has been read or three passes have run, always inside the budget.
+  // Skipped when the budget is nearly spent or nothing was chosen.
+  const detailed = new Set<string>();
+  for (let pass = 0; pass < MAX_DETAIL_PASSES && !catalogEmpty; pass++) {
+    const chosenCodes = [...new Set(result.schedule.flatMap((t) => t.courses.map((c) => c.code)))]
+      .filter((c) => !detailed.has(c));
+    if (chosenCodes.length === 0) break;
+    if (remaining() < SECOND_PASS_MIN_MS) {
+      if (pass === 0) extraNotes.push("prerequisites were not checked because Penn's catalogue was slow");
+      break;
     }
+    const asked = chosenCodes.slice(0, MAX_SECOND_PASS_CODES);
+    for (const c of asked) detailed.add(c);
+    try {
+      const detail = await buildCatalogSnapshot({
+        fetchImpl: input.fetchImpl,
+        now: input.now,
+        attributes: [],
+        subjects: [],
+        codes: asked,
+        timeoutMs: 4000,
+        deadline,
+        signal: input.signal,
+        clock,
+      });
+      let merged = false;
+      for (const [code, d] of Object.entries(detail.courses)) {
+        const c = catalog.courses[code];
+        if (!c) continue;
+        if (d.prerequisites && !c.prerequisites) { c.prerequisites = d.prerequisites; merged = true; }
+        if (d.crosslistings && !c.crosslistings) { c.crosslistings = d.crosslistings; merged = true; }
+        for (const a of d.attributes) if (!c.attributes.includes(a)) { c.attributes.push(a); merged = true; }
+      }
+      if (merged) result = plan(request, catalog);
+    } catch { break; /* keep the plan so far */ }
   }
 
   const seen = new Set<string>();

@@ -400,7 +400,11 @@ Deno.test("planner: avoid and prefer are respected", () => {
   assert.ok(filled(r, "BEPP 2508", "Managerial Economics"));
   assert.ok(filled(r, "PHIL 2620", "Ethics"), "preferred option wins the tie");
   const plain = plan(request(), catalog());
-  assert.ok(filled(plain, "STSC 2000", "Ethics"), "lower number wins an unpreferred tie");
+  // Was "lower number wins an unpreferred tie" (STSC 2000). The planner no
+  // longer ranks by lowest number; with sections, level and offering all equal
+  // the code decides, so PHIL 2620 wins the tie. A sections/level test lives in
+  // degree_accuracy.test.ts.
+  assert.ok(filled(plain, "PHIL 2620", "Ethics"), "code order decides an otherwise equal, unpreferred tie");
 });
 
 Deno.test("planner: crosslisted codes are one course", () => {

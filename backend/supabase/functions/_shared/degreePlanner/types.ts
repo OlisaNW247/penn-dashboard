@@ -41,6 +41,12 @@ export interface CatalogCourse {
   prerequisites?: string;
   /** Codes cross-listed with this one ("REAL 2360" for "BEPP 2360"). */
   crosslistings?: string[];
+  /** Penn Labs `num_sections` from the list endpoint (most recent semester
+   *  fetched, the largest seen). A course with many sections is one students
+   *  can actually get into; missing reads as 0. */
+  sections?: number;
+  /** Penn Labs `course_quality` (0-4), a tie-break only. Missing is unknown. */
+  quality?: number;
 }
 
 /** Everything the planner may look up, fetched before it runs, so the planner

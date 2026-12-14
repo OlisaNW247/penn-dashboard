@@ -31,10 +31,34 @@ import type {
   Unfilled,
 } from "./types.ts";
 import { pennPolicy, type Policy } from "./policy.ts";
-import { buildSampleHints, type GridSpot } from "./samplePlan.ts";
+import { buildSampleHints, gridShift, type GridSpot } from "./samplePlan.ts";
 
 const EPS = 1e-9;
 const HORIZON = 12;
+
+/** Independent study, research, thesis, topics and the like: a course the
+ *  planner should never invent for a requirement (Penn names it explicitly when
+ *  it is one). Numbers ending 97-99 are Penn's own convention for them. */
+const UNSUITABLE_TITLE = /independent study|indep study|thesis|directed (study|research|reading)|special topics|study abroad|internship|practicum/i;
+/** A title that marks a later course of a language sequence. */
+const LATER_LEVEL_TITLE = /\b(II|III|IV|intermediate|advanced)\b|elementary .* II/i;
+
+function isUnsuitableCourse(c: CourseInfo): boolean {
+  if (c.credits <= 0) return true;
+  if (Number.isFinite(c.num) && c.num % 100 >= 97) return true;
+  return UNSUITABLE_TITLE.test(c.title);
+}
+
+/** The same subject at an intro level (below 1000) the student is already
+ *  past: a first physics course for someone who took the second-year one. */
+function isBelowTaken(c: CourseInfo, takenMax: Map<string, number>): boolean {
+  for (const a of c.aliases) {
+    if (!(a.num < 1000)) continue;
+    const top = takenMax.get(a.subject);
+    if (top !== undefined && top > a.num) return true;
+  }
+  return false;
+}
 
 // ---------------------------------------------------------------------------
 // Codes and courses
@@ -71,6 +95,10 @@ interface CourseInfo {
   num: number;
   /** Not in the catalogue; named by an explicit option only. */
   synthetic: boolean;
+  /** Penn Labs `num_sections`, 0 when unknown. */
+  sections: number;
+  /** Penn Labs `course_quality`, 0 when unknown. */
+  quality: number;
 }
 
 function noOfferingData(c: CourseInfo): boolean {
@@ -211,6 +239,12 @@ interface Ctx {
   prefer: Set<string>;
   /** Canonical keys of the courses the student has already taken. */
   taken: Set<string>;
+  /** Canonical keys of the courses in Penn's plan of study for the student's
+   *  programs; an ordering preference only. */
+  grid: Set<string>;
+  /** The course level (thousands digit) a student this far along tends to
+   *  take: 1 + half the fall and spring terms lived through, clamped to 1..4. */
+  targetLevel: number;
 }
 
 interface Opts {
@@ -355,17 +389,41 @@ interface Cand {
   ratio: number;
 }
 
-/** Is a better than b? Ratio first, then the spec's tie-breaks. */
+/** Penn Labs' own measure of whether a course is really on offer: how many
+ *  sections it has. Credits are floored here so a half-unit course does not
+ *  beat a full one merely by being cheap for a "N courses" requirement. */
+const RATIO_CREDIT_FLOOR = 1;
+
+/** The order between two courses that are otherwise equal: Penn's plan of
+ *  study, then more sections (a course students can get into), then the level
+ *  a student this far along takes, then offered in both terms, then higher
+ *  course quality, then the code, so one input always makes one plan. Negative
+ *  when a is the better. The old "lowest number wins" is gone on purpose: it
+ *  put 0-level courses ahead of the ones a junior needs. */
+function compareCourses(ctx: Ctx, ca: CourseInfo, cb: CourseInfo): number {
+  const ga = ctx.grid.has(ca.key), gb = ctx.grid.has(cb.key);
+  if (ga !== gb) return ga ? -1 : 1;
+  if (ca.sections !== cb.sections) return cb.sections - ca.sections;
+  const la = levelDistance(ctx, ca), lb = levelDistance(ctx, cb);
+  if (la !== lb) return la - lb;
+  const ba = ca.offered.fall && ca.offered.spring, bb = cb.offered.fall && cb.offered.spring;
+  if (ba !== bb) return ba ? -1 : 1;
+  if (ca.quality !== cb.quality) return cb.quality - ca.quality;
+  return ca.code < cb.code ? -1 : ca.code > cb.code ? 1 : 0;
+}
+
+function levelDistance(ctx: Ctx, c: CourseInfo): number {
+  return Number.isNaN(c.num) ? 0 : Math.abs(Math.floor(c.num / 1000) - ctx.targetLevel);
+}
+
+/** Is a better than b? Ratio first, then prefer, explicit, `compareCourses`. */
 function better(ctx: Ctx, a: Cand, b: Cand): boolean {
   if (Math.abs(a.ratio - b.ratio) > 1e-9) return a.ratio > b.ratio;
   const ca = ctx.courses[a.ci], cb = ctx.courses[b.ci];
   const pa = ctx.prefer.has(ca.key), pb = ctx.prefer.has(cb.key);
   if (pa !== pb) return pa;
   if (a.sel.explicit !== b.sel.explicit) return a.sel.explicit;
-  const ba = ca.offered.fall && ca.offered.spring, bb = cb.offered.fall && cb.offered.spring;
-  if (ba !== bb) return ba;
-  if (ca.num !== cb.num && !Number.isNaN(ca.num) && !Number.isNaN(cb.num)) return ca.num < cb.num;
-  return ca.code < cb.code;
+  return compareCourses(ctx, ca, cb) < 0;
 }
 
 function solve(ctx: Ctx, opts: Opts): State {
@@ -387,7 +445,7 @@ function solve(ctx: Ctx, opts: Opts): State {
     const sel = selectSlots(st, ci, []);
     fresh[ci] = true;
     cache[ci] = sel.gain <= EPS ? null
-      : { ci, sel, ratio: sel.gain / Math.max(ctx.courses[ci].credits, 0.01) };
+      : { ci, sel, ratio: sel.gain / Math.max(ctx.courses[ci].credits, RATIO_CREDIT_FLOOR) };
   };
   for (let ci = 0; ci < ctx.courses.length; ci++) {
     if (ctx.slotsOf[ci].length && !st.byCourse.has(ci)) evaluate(ci);
@@ -573,6 +631,15 @@ function slotsCanShare(st: State, sl: number[]): boolean {
   return true;
 }
 
+/** The same order as the greedy step for two replacements of equal total. */
+function swapTieBreak(ctx: Ctx, a: number, explicitA: boolean, b: number, explicitB: boolean): number {
+  const ca = ctx.courses[a], cb = ctx.courses[b];
+  const pa = ctx.prefer.has(ca.key), pb = ctx.prefer.has(cb.key);
+  if (pa !== pb) return pa ? -1 : 1;
+  if (explicitA !== explicitB) return explicitA ? -1 : 1;
+  return compareCourses(ctx, ca, cb);
+}
+
 /** Try to replace one chosen course, or two single-slot ones, with a single
  *  cheaper course. Applies the best improvement found; false when none. */
 function swapOnce(st: State): boolean {
@@ -622,7 +689,9 @@ function swapOnce(st: State): boolean {
       if (!fine) continue;
       const total = base - removed + dc.credits;
       if (total >= base - EPS) continue;
-      if (!bestTrial || total < bestTrial.total - EPS || (Math.abs(total - bestTrial.total) <= EPS && dc.code < bestTrial.code)) {
+      const tieWins = bestTrial !== null && Math.abs(total - bestTrial.total) <= EPS &&
+        swapTieBreak(ctx, d, sel.explicit, bestTrial.d, bestTrial.sel.explicit) < 0;
+      if (!bestTrial || total < bestTrial.total - EPS || tieWins) {
         bestTrial = { d, sel, total, code: dc.code };
       }
     }
@@ -1059,6 +1128,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       subject: p.subject,
       num: p.num,
       synthetic: false,
+      sections: Math.max(0, ...g.map((c) => c.sections ?? 0)),
+      quality: Math.max(0, ...g.map((c) => c.quality ?? 0)),
     });
   }
 
@@ -1140,11 +1211,25 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
         addCourse({
           key, code: key, title: key, credits: 1, attrs: new Set(),
           offered: { fall: false, spring: false, summer: false }, prerequisites: "",
-          aliases: [p], subject: p.subject, num: p.num, synthetic: true,
+          aliases: [p], subject: p.subject, num: p.num, synthetic: true, sections: 0, quality: 0,
         });
       }
     }
   }
+
+  // The highest number the student has taken in each subject, for "a lower
+  // level of something they are already past".
+  const takenMax = new Map<string, number>();
+  for (const k of taken) {
+    const a = parseAlias(k);
+    if (Number.isFinite(a.num) && a.num > (takenMax.get(a.subject) ?? -1)) takenMax.set(a.subject, a.num);
+  }
+  // Penn's plan of study as an ordering preference (never an eligibility).
+  const hints = req.samplePlans && req.samplePlans.length > 0
+    ? buildSampleHints(req.samplePlans, (c) => canon(normalizeCode(c)), req.history, req.currentTerm, req.degrees.length)
+    : null;
+  const grid = new Set<string>(hints ? hints.spots.keys() : []);
+  const targetLevel = Math.min(4, Math.max(1, 1 + gridShift(req.history, req.currentTerm) / 2));
 
   const makeCtx = (list: Slot[], pol: Policy): Ctx => {
     const kindOf: Map<number, Kind>[] = courses.map(() => new Map());
@@ -1152,17 +1237,49 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
     const slots: SlotInfo[] = list.map((slot, idx) => ({ idx, slot, need: slot.need, cands: [] }));
     for (const s of slots) {
       const match = buildMatcher(s.slot, env, unrestricted);
+      const found: { ci: number; k: Kind }[] = [];
       for (let ci = 0; ci < courses.length; ci++) {
         const c = courses[ci];
         if (taken.has(c.key) || avoid.has(c.key)) continue;
         const k = match(c);
         if (k < 0) continue;
-        s.cands.push(ci);
-        kindOf[ci].set(s.idx, k);
-        slotsOf[ci].push(s.idx);
+        // A course Penn names for this requirement stays eligible whatever its
+        // number or title; the filters below judge only what a rule, an
+        // attribute or a range happened to sweep in.
+        if (k !== 0 && (isUnsuitableCourse(c) || isBelowTaken(c, takenMax))) continue;
+        found.push({ ci, k });
+      }
+      // Language sequences: with nothing taken in a subject, only its first
+      // course(s) are offered, never a second semester with no first. The
+      // lowest `ceil(need)` offered numbers stay, so a requirement of several
+      // courses can still be filled from one subject's opening sequence. The
+      // title trigger ("II", "intermediate") is limited to subjects some
+      // language requirement can reach, so "Calculus II" is not mistaken for a
+      // second language semester.
+      const opening = new Map<string, number[]>();
+      for (const f of found) {
+        const c = courses[f.ci];
+        if (takenSubjectSet.has(c.subject) || noOfferingData(c) || !Number.isFinite(c.num)) continue;
+        const list = opening.get(c.subject) ?? [];
+        list.push(c.num);
+        opening.set(c.subject, list);
+      }
+      const keep = Math.max(1, Math.ceil(s.slot.need - EPS));
+      for (const [subject, nums] of opening) {
+        opening.set(subject, [...new Set(nums)].sort((a, b) => a - b).slice(0, keep));
+      }
+      const isLanguageSlot = s.slot.group === "wharton.language";
+      for (const f of found) {
+        const c = courses[f.ci];
+        const sequenced = f.k !== 0 && !takenSubjectSet.has(c.subject) && Number.isFinite(c.num) &&
+          (isLanguageSlot || (langSubjects.has(c.subject) && LATER_LEVEL_TITLE.test(c.title)));
+        if (sequenced && !noOfferingData(c) && !(opening.get(c.subject) ?? []).includes(c.num)) continue;
+        s.cands.push(f.ci);
+        kindOf[f.ci].set(s.idx, f.k);
+        slotsOf[f.ci].push(s.idx);
       }
     }
-    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, taken };
+    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, taken, grid, targetLevel };
   };
   const ctx = makeCtx(active, policy);
   const { slots, kindOf } = ctx;
@@ -1308,9 +1425,6 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   }
 
   // ---- Penn's plan of study, as an ordering preference ---------------------
-  const hints = req.samplePlans && req.samplePlans.length > 0
-    ? buildSampleHints(req.samplePlans, (c) => canon(normalizeCode(c)), req.history, req.currentTerm, req.degrees.length)
-    : null;
   const gridSpots = new Map<number, GridSpot>();
   const gridFloor = new Map<number, number>();
   let gridShape: (number | null)[] | undefined;

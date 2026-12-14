@@ -7349,6 +7349,38 @@ none is a ship line.
 
 ## Known gaps
 
+- **Degree AI accuracy pass (2026-12-13, `olisa/degree-tab`; written and
+  tested on the Mac, the server half under an esbuild + node shim with no
+  real Deno run or type-check, NOT deployed, not on a phone).** Marco was
+  shown classes he had taken, odd classes, and long replies. Causes read from
+  the code and from Olisa's own saved plan (PHYS 0050/0051 planned after PHYS
+  0150/0151, KORN 0220, COML 0022): the planner broke ties by lowest course
+  number and favoured half-credit courses; the server checked "taken" only
+  in the planning engine, never for questions, edits, picks or prose; codes
+  were compared as exact text; pointer rows ("see separate block", bare
+  "courses") were tagged as requirements for the model to fill; the prompts
+  asked for 150 and 170 words. Changed: answers are one or two sentences, 40
+  words, clamped on the server (`clampAnswer`, `shapeAnswer` in
+  `_shared/degreeTaken.ts`; never the email); a server taken set from
+  `structured` (suffix and 3-digit legacy numbers folded) drops taken and
+  duplicate adds on the old path and removes sentences recommending a taken
+  course; the prompts carry a TAKEN line after the cached prefix; the planner
+  drops, for swept (not Penn-named) candidates, independent study and the
+  like, 0xxx courses below one taken in the subject, later language
+  semesters in an untaken subject and zero-credit courses, and ranks ties by
+  sample plan, Penn Labs `num_sections`, level fit, both terms, quality, code
+  (`compareCourses`; ratio credit floor 1). Phone: the brief's ADDABLE, WORTH
+  and printed options go through `DegreeTaken` built with the student's own
+  audits, the pick path too; `DegreeAdvisor.isPointerRule` keeps pointer rows
+  out of tags, `requirements` and STILL NEEDED ("See Appendix" rows stay);
+  SEMESTERS says so when history is empty. The request shape is unchanged.
+  Swift 5182 / 549 with only the known announcements red, iOS build green.
+  Rejected: unioning registered into a completed term in `timeline()` (a
+  dropped class would read as taken). Known limits: the scrub keeps any
+  sentence with "have"/"counts"; the block-title pointer list is a guess; no
+  equivalence table (CIS 1100 vs 1200); a plan already saved keeps its odd
+  courses until re-planned. Needs: a push for the real Deno run, then a
+  `degree-advisor` deploy at Olisa's go, and a build on Marco's phone.
 - **The plan-drawing fix of 2026-11-26 is compiled and unseen on a phone;
   its server half is live (version 11) and unasked.** The build on Olisa's
   phone predates `299c116`, so until he rebuilds, a new plan respects his

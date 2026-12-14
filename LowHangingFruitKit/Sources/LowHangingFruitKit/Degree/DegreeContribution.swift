@@ -205,11 +205,11 @@ public enum DegreeContribution {
     /// appearance (audits in order, Penn's order inside each).
     public static func suggestions(
         plan: DegreePlan, audits: [DegreeLabeledAudit], history: [String: [String]],
-        reviews: [String: CourseReview] = [:]
+        reviews: [String: CourseReview] = [:], taken gate: DegreeTaken? = nil
     ) -> [DegreeSuggestion] {
         // One rule for "already on the record" (`DegreeTaken`): exact codes,
         // cross-listed aliases and Penn's 2022 renumbering.
-        let takenAnywhere = DegreeTaken(audits: audits, history: history, reviews: reviews)
+        let takenAnywhere = gate ?? DegreeTaken(audits: audits, history: history, reviews: reviews)
         var seen = Set<String>()
         var candidates: [AdviceCourse] = []
         for entry in audits {

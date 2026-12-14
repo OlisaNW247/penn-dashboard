@@ -182,6 +182,14 @@ function credits(v: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** Sections and quality from a list or search row; absent fields read as nothing. */
+function noteListStats(c: CatalogCourse, r: Record<string, unknown>): void {
+  const n = credits(r.num_sections);
+  if (n !== undefined && n >= 0 && (c.sections === undefined || n > c.sections)) c.sections = n;
+  const q = credits(r.course_quality);
+  if (q !== undefined && q > 0) c.quality = q;
+}
+
 function blank(code: string, title: string, cr: number): CatalogCourse {
   return {
     code,
@@ -248,7 +256,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
   });
   // Deterministic order regardless of completion order.
   attrResults.sort((a, b) => a.attr.localeCompare(b.attr) || a.sem.localeCompare(b.sem));
-  const attrHits: { code: string; attr: string; sem: string; title: string; cr: number }[] = [];
+  const attrHits: { code: string; attr: string; sem: string; title: string; cr: number; row: Record<string, unknown> }[] = [];
   for (const { attr, sem, rows } of attrResults) {
     for (const row of rows) {
       const r = asRecord(row);
@@ -260,6 +268,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
         sem,
         title: typeof r.title === "string" ? r.title : "",
         cr: credits(r.credits) ?? 1,
+        row: r,
       });
     }
   }
@@ -279,6 +288,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
       const c = ensure(code, typeof r.title === "string" ? r.title : "", credits(r.credits) ?? 1);
       if (!c.title && typeof r.title === "string") c.title = r.title;
       markOffered(c, sem);
+      noteListStats(c, r);
     }
   }
 
@@ -286,6 +296,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
   for (const h of attrHits) {
     const c = ensure(h.code, h.title, h.cr);
     markOffered(c, h.sem);
+    noteListStats(c, h.row);
     if (!c.attributes.includes(h.attr)) c.attributes.push(h.attr);
     const list = (snapshot.attributeIndex[h.attr] ??= []);
     if (!list.includes(h.code)) list.push(h.code);

@@ -149,7 +149,8 @@ extension AppState {
         let now = Date()
         let brief = DegreeAdvisor.brief(audits: audits, plan: basePlan,
                                         history: degree.history,
-                                        catalogTermCode: degreeCatalogTermCode, now: now)
+                                        catalogTermCode: degreeCatalogTermCode, now: now,
+                                        taken: degreeTaken(audits: audits))
         #if DEBUG
         Self.writeDegreeAdvisorDiagnostics(brief: brief, audits: audits)
         #endif
@@ -215,7 +216,8 @@ extension AppState {
         onStage("planning…")
         let secondBrief = DegreeAdvisor.brief(audits: swapped, plan: basePlan,
                                               history: degree.history,
-                                        catalogTermCode: degreeCatalogTermCode, now: now)
+                                        catalogTermCode: degreeCatalogTermCode, now: now,
+                                        taken: degreeTaken(audits: swapped))
         #if DEBUG
         Self.writeDegreeAdvisorDiagnostics(brief: secondBrief, audits: swapped)
         #endif
@@ -333,7 +335,8 @@ extension AppState {
             guard current.planning, changed, round < Self.degreeAdvisorMaxRounds else { break }
             let nextBrief = DegreeAdvisor.brief(audits: auditsUsed, plan: proposing ? working : degreePlan,
                                                 history: degree.history,
-                                        catalogTermCode: degreeCatalogTermCode, now: now)
+                                        catalogTermCode: degreeCatalogTermCode, now: now,
+                                        taken: takenRecord)
             guard nextBrief.fillableNeeds > 0 else { break }
             onStage("filling what's left…")
             #if DEBUG

@@ -229,10 +229,11 @@ struct DegreeTakenTests {
         #expect(calls == 2, "a new path writing server output into a plan must pass `taken:` and be listed here")
     }
 
-    @Test("the request is built from exact codes only, as before")
+    @Test("the brief's addable list and document go through the gate (2026-12-13; was: exact codes only)")
     func requestUntouched() throws {
         let advisor = try source("Sources/LowHangingFruitKit/Degree/DegreeAdvisor.swift")
         #expect(advisor.contains("for course in entry.audit.courses { taken.insert(DegreePlanMath.normalizedCode(course.code)) }"))
-        #expect(!advisor.contains("DegreeTaken("))
+        #expect(advisor.contains("taken gate: DegreeTaken? = nil"))
+        #expect(advisor.contains("gate.contains(option.code)"))
     }
 }

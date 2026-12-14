@@ -368,7 +368,8 @@ Deno.test("degree-advisor: picks are kept by tag, shape and pattern, and listed 
     act({ code: "CIS 4710", for: "R7", term: "202810" }),
   ]), picksBody());
   assert.deepEqual(r.actions.map((a) => [a.code, a.for]), [
-    ["MGMT 2380", "R1"], ["HIST 1000", "R2"], ["CIS 4710", "R2"], ["CIS 4710", null],
+    // The second CIS 4710 (another term, no tag) is a duplicate add: dropped.
+    ["MGMT 2380", "R1"], ["HIST 1000", "R2"], ["CIS 4710", "R2"],
   ]);
   assert.deepEqual(r.pickCodes.sort(), ["HIST 1000", "MGMT 2380"]);
 });
@@ -617,7 +618,7 @@ Deno.test("degree-advisor: readDegreeIntent is lenient about fields", () => {
 });
 
 Deno.test("degree-advisor: explain instructions carry the load-bearing phrases", () => {
-  for (const phrase of ["170 words", "would count toward", "[advisor name]", "[your name]", "petition"]) {
+  for (const phrase of ["40 words", "would count toward", "[advisor name]", "[your name]", "petition"]) {
     assert.ok(DEGREE_ADVISOR_EXPLAIN_INSTRUCTIONS.includes(phrase), phrase);
   }
 });
@@ -682,7 +683,7 @@ Deno.test("degree-advisor: a plan intent runs the engine, explains, and returns 
     assert.ok(out.plan.scenarios.length >= 1);
     assert.deepEqual(s.sent.map((x) => x.schema), ["degree_intent", "degree_explanation"]);
     const explain = s.sent[1].messages;
-    assert.ok(explain[0].content.includes("170 words"));
+    assert.ok(explain[0].content.includes("40 words"));
     assert.ok(explain[1].content.includes("\"scenarios\""));
     assert.ok(explain[1].content.includes("EMAIL REQUESTED\nno"));
     assert.ok(s.penn.length > 0, "catalogue requested");
@@ -838,6 +839,43 @@ Deno.test("degree-advisor: a plan intent that goes down the whatIf path shows a 
     }))).json();
     assert.equal(out.whatIf, "FNCS-BS");
     assert.equal(out.answer, "Reading Penn's audit for Finance BS first.");
+  } finally {
+    s.restore();
+  }
+});
+
+// ---- accuracy: answers are short and never recommend a taken course ---------
+
+Deno.test("degree-advisor: an old-path answer is clamped, taken adds and sentences are dropped", async () => {
+  // CIS 1200 is in the history, so the model's add and its sentence both go.
+  const s = structuredStub({
+    intent: intentReply({
+      intent: "edit",
+      answer: "I added CIS 4710 in fall. Also take CIS 1200 first. Then spring is light. A fourth sentence follows. And a fifth.",
+      actions: [
+        { op: "add", code: "CIS 1200", term: "202730", toTerm: null, for: null },
+        { op: "add", code: "CIS 4710", term: "202730", toTerm: null, for: null },
+        { op: "add", code: "CIS 4710", term: "202810", toTerm: null, for: null },
+      ],
+    }),
+  });
+  try {
+    const out = await (await post(valid({ structured: structuredBody(), addable: ["CIS 4710", "CIS 1200"], terms: [{ code: "202730", label: "Fall 2027" }, { code: "202810", label: "Spring 2028" }] }))).json();
+    assert.deepEqual(out.actions.map((a: { code: string }) => a.code), ["CIS 4710"]);
+    assert.equal(out.answer, "I added CIS 4710 in fall. Then spring is light.");
+  } finally {
+    s.restore();
+  }
+});
+
+Deno.test("degree-advisor: an explained plan answer is clamped to two sentences", async () => {
+  const s = structuredStub({
+    intent: intentReply(),
+    explain: { answer: "It finishes spring 2028 at 5.5 cu. Approval is needed. Third. Fourth.", email: null },
+  });
+  try {
+    const out = await (await post(valid({ structured: structuredBody() }))).json();
+    assert.equal(out.answer, "It finishes spring 2028 at 5.5 cu. Approval is needed.");
   } finally {
     s.restore();
   }

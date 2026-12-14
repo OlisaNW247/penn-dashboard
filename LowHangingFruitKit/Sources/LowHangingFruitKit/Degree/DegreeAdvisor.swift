@@ -350,6 +350,25 @@ public enum DegreeAdvisor {
         return rule.advice.allSatisfy { isWildcard($0.code) }
     }
 
+    /// A rule that only points at another block ("Major Requirements - See Major
+    /// in Computer Science", "Business Fundamentals - See separate block"), or
+    /// the dump rule labelled just "courses", or any rule inside a block Penn
+    /// uses for leftovers. These are not requirements a pick can fill. "See
+    /// Appendix 1" is deliberately NOT a pointer: its course list lives in an
+    /// appendix, so it is a real requirement.
+    public static func isPointerRule(label: String, blockTitle: String = "") -> Bool {
+        let flat = label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+        if flat == "courses" { return true }
+        if flat.range(of: #"\bsee (separate block|major|minor|concentration|block)\b"#, options: .regularExpression) != nil {
+            return true
+        }
+        let block = blockTitle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if block == "elective coursework" { return true }
+        for prefix in ["fallthrough", "insufficient", "not counted", "over the limit", "in-progress"]
+        where block.hasPrefix(prefix) { return true }
+        return false
+    }
+
     /// Every word requirement of every audit, tagged R1, R2, ... in document
     /// order (audits in order, blocks, rules depth first). `renderKey` is
     /// unique per audit position, for the document.
@@ -363,7 +382,7 @@ public enum DegreeAdvisor {
         for (auditIndex, entry) in audits.enumerated() {
             func walk(_ rules: [AuditRule], block: AuditBlock) {
                 for rule in rules {
-                    if isWordRequirement(rule) {
+                    if isWordRequirement(rule), !isPointerRule(label: rule.label, blockTitle: block.title) {
                         let tag = "R\(out.count + 1)"
                         let label = rule.label.isEmpty ? block.title : rule.label
                         var need = ""
@@ -419,10 +438,16 @@ public enum DegreeAdvisor {
 
     public static func brief(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
-        catalogTermCode: String? = nil, now: Date, calendar: Calendar = .current
+        catalogTermCode: String? = nil, now: Date, calendar: Calendar = .current,
+        taken gate: DegreeTaken? = nil
     ) -> DegreeAdvisorBrief {
+        // The widened "taken" gate (renumbering, cross-lists, hyphenated codes).
+        // Callers pass one built from the audits in play plus the declared
+        // ones, the history and the review aliases; the default knows only
+        // these audits and this history.
+        let gate = gate ?? DegreeTaken(audits: audits, history: history, reviews: [:])
         let terms = futureTerms(plan: plan, now: now, calendar: calendar)
-        let addable = addableCourses(audits: audits, plan: plan, history: history)
+        let addable = addableCourses(audits: audits, plan: plan, history: history, gate: gate)
         let tagged = tagRequirements(audits)
         var tags: [String: String] = [:]
         var infos: [String: DegreeAdvisorRequirementInfo] = [:]
@@ -441,7 +466,7 @@ public enum DegreeAdvisor {
         let needs = stillNeededLines(audits: audits, plan: plan, tags: tags, infos: infos, addable: addable)
         let context = buildContext(
             audits: audits, plan: plan, history: history, terms: terms, tags: tags,
-            needs: needs.lines, catalogTermCode: catalogTermCode, now: now, calendar: calendar)
+            needs: needs.lines, gate: gate, catalogTermCode: catalogTermCode, now: now, calendar: calendar)
         return DegreeAdvisorBrief(
             context: context, terms: terms, addable: addable, requirements: infos, taken: taken,
             fillableNeeds: needs.count,
@@ -468,7 +493,7 @@ public enum DegreeAdvisor {
     }
 
     private static func addableCourses(
-        audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]]
+        audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]], gate: DegreeTaken
     ) -> [String: AdviceCourse] {
         var excluded = Set<String>()
         for entry in audits {
@@ -486,7 +511,7 @@ public enum DegreeAdvisor {
                 if rule.status == .open || rule.status == .inProgress {
                     for option in rule.advice where !isWildcard(option.code) {
                         let key = DegreePlanMath.normalizedCode(option.code)
-                        if key.isEmpty || excluded.contains(key) || out[key] != nil { continue }
+                        if key.isEmpty || excluded.contains(key) || gate.contains(option.code) || out[key] != nil { continue }
                         if out.count >= maxAddable { return }
                         out[key] = option
                     }
@@ -536,16 +561,16 @@ public enum DegreeAdvisor {
 
     private static func buildContext(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
-        terms: [DegreeAdvisorTerm], tags: [String: String], needs: [String],
+        terms: [DegreeAdvisorTerm], tags: [String: String], needs: [String], gate: DegreeTaken,
         catalogTermCode: String?, now: Date, calendar: Calendar
     ) -> String {
         var shared = sharedSections(
-            audits: audits, plan: plan, history: history, terms: terms,
+            audits: audits, plan: plan, history: history, terms: terms, gate: gate,
             catalogTermCode: catalogTermCode, now: now, calendar: calendar)
         shared.needs = needs
         var last = ""
         for cap in optionCaps {
-            let text = render(audits: audits, optionCap: cap, shared: shared, tags: tags)
+            let text = render(audits: audits, optionCap: cap, shared: shared, tags: tags, gate: gate)
             last = text
             if text.count <= maxContext { return text }
         }
@@ -578,7 +603,7 @@ public enum DegreeAdvisor {
 
     private static func sharedSections(
         audits: [DegreeLabeledAudit], plan: DegreePlan, history: [String: [String]],
-        terms: [DegreeAdvisorTerm], catalogTermCode: String? = nil, now: Date, calendar: Calendar
+        terms: [DegreeAdvisorTerm], gate: DegreeTaken, catalogTermCode: String? = nil, now: Date, calendar: Calendar
     ) -> Shared {
         var degrees: [String] = []
         for (index, entry) in audits.enumerated() {
@@ -605,6 +630,11 @@ public enum DegreeAdvisor {
             guard let list = byTerm[code], !list.isEmpty, let term = Term(code: code) else { continue }
             let kind = term == current ? "now" : "done"
             semesters.append("\(DegreePlanMath.termLabel(code)) (\(kind)): \(list.joined(separator: ", "))")
+        }
+        if semesters.isEmpty, audits.contains(where: { !$0.audit.courses.isEmpty }) {
+            semesters.append(
+                "not available (the app could not read the term-by-term record); "
+                    + "treat every course under 'has:' as taken.")
         }
 
         // The expected last semester: eight fall and spring semesters counting
@@ -648,7 +678,7 @@ public enum DegreeAdvisor {
             }
         }
 
-        let ranked = DegreeContribution.suggestions(plan: plan, audits: audits, history: history)
+        let ranked = DegreeContribution.suggestions(plan: plan, audits: audits, history: history, taken: gate)
         var worth: [String] = []
         for suggestion in ranked.prefix(worthLimit) {
             let gains = suggestion.gains.map { gain -> String in
@@ -663,7 +693,8 @@ public enum DegreeAdvisor {
     }
 
     private static func render(
-        audits: [DegreeLabeledAudit], optionCap: Int, shared: Shared, tags: [String: String]
+        audits: [DegreeLabeledAudit], optionCap: Int, shared: Shared, tags: [String: String],
+        gate: DegreeTaken
     ) -> String {
         var lines: [String] = []
         lines.append("DEGREES")
@@ -674,7 +705,7 @@ public enum DegreeAdvisor {
             for block in entry.audit.blocks where !block.rules.isEmpty {
                 lines.append("[\(block.title)]")
                 appendRules(block.rules, depth: 0, optionCap: optionCap,
-                            tagPrefix: "\(index)|\(block.id)|", tags: tags, into: &lines)
+                            tagPrefix: "\(index)|\(block.id)|", tags: tags, gate: gate, into: &lines)
             }
         }
         lines.append("")
@@ -700,7 +731,7 @@ public enum DegreeAdvisor {
 
     private static func appendRules(
         _ rules: [AuditRule], depth: Int, optionCap: Int, tagPrefix: String, tags: [String: String],
-        into lines: inout [String]
+        gate: DegreeTaken, into lines: inout [String]
     ) {
         let indent = String(repeating: "  ", count: depth)
         for rule in rules {
@@ -719,10 +750,12 @@ public enum DegreeAdvisor {
                 let held = rule.applied.map { $0.isInProgress ? "\($0.code) (now)" : $0.code }
                 parts.append("has: \(held.joined(separator: ", "))")
             }
-            if (rule.status == .open || rule.status == .inProgress), !rule.advice.isEmpty, optionCap > 0 {
-                let shown = rule.advice.prefix(optionCap).map(optionText)
+            // An option the student already has (under any alias) is not an open one.
+            let options = rule.advice.filter { isWildcard($0.code) || !gate.contains($0.code) }
+            if (rule.status == .open || rule.status == .inProgress), !options.isEmpty, optionCap > 0 {
+                let shown = options.prefix(optionCap).map(optionText)
                 var text = "options: " + shown.joined(separator: ", ")
-                if rule.advice.count > optionCap { text += ", +\(rule.advice.count - optionCap) more" }
+                if options.count > optionCap { text += ", +\(options.count - optionCap) more" }
                 parts.append(text)
             }
             if let words = rule.adviceText {
@@ -731,7 +764,7 @@ public enum DegreeAdvisor {
             }
             lines.append(indent + "- " + parts.joined(separator: " | "))
             appendRules(rule.children, depth: depth + 1, optionCap: optionCap,
-                        tagPrefix: tagPrefix, tags: tags, into: &lines)
+                        tagPrefix: tagPrefix, tags: tags, gate: gate, into: &lines)
         }
     }
 
@@ -823,7 +856,7 @@ public enum DegreeAdvisor {
                 leftOut.append(drop)
                 continue
             }
-            if let result = applyOne(action, to: working, brief: brief) {
+            if let result = applyOne(action, to: working, brief: brief, taken: taken) {
                 working = result.plan
                 applied.append(result.change)
             } else {
@@ -834,7 +867,8 @@ public enum DegreeAdvisor {
     }
 
     private static func applyOne(
-        _ action: DegreeAdvisorAction, to plan: DegreePlan, brief: DegreeAdvisorBrief
+        _ action: DegreeAdvisorAction, to plan: DegreePlan, brief: DegreeAdvisorBrief,
+        taken: DegreeTaken = .empty
     ) -> (plan: DegreePlan, change: DegreeAdvisorChange)? {
         let code = DegreePlanMath.normalizedCode(action.code)
         guard !code.isEmpty else { return nil }
@@ -857,7 +891,7 @@ public enum DegreeAdvisor {
                 // A pick: a course of the model's own naming, accepted only for
                 // a word requirement it names, in a code shape Penn uses, that
                 // fits the requirement's wildcards and is not already taken.
-                guard let info, isPickCode(code), !brief.taken.contains(code),
+                guard let info, isPickCode(code), !brief.taken.contains(code), !taken.contains(code),
                       info.requirement.patterns.isEmpty
                         || info.requirement.patterns.contains(where: { DegreePlanMath.matchesPattern(code, $0) })
                 else { return nil }
