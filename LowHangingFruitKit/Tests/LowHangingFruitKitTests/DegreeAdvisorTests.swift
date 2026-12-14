@@ -149,14 +149,14 @@ struct DegreeAdvisorTests {
         let text = brief([labeled("x", audit([]))], history: [
             "202630": ["CIS 1200"], "202610": ["MATH 1400"], "202710": ["FUT 1000"],
         ]).context
-        let done = text.range(of: "spring 2026 (done): MATH 1400")?.lowerBound
-        let now = text.range(of: "fall 2026 (now): CIS 1200")?.lowerBound
+        let done = text.range(of: "spring 2026 (done, 1 cu): MATH 1400")?.lowerBound
+        let now = text.range(of: "fall 2026 (now, 1 cu): CIS 1200")?.lowerBound
         #expect(done != nil && now != nil)
         if let done, let now { #expect(done < now) }
         // A term ahead is what the student has registered for. It was left
         // out until 2026-12-13, and the chat then answered "2 cu next
         // semester" over 4.5 cu of registered classes.
-        #expect(text.contains("spring 2027 (registered, not started): FUT 1000"))
+        #expect(text.contains("spring 2027 (registered, not started, 1 cu): FUT 1000"))
     }
 
     @Test("a semester's plan line holds registered and planned courses and one total")

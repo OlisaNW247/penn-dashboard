@@ -13,6 +13,7 @@
 // The wrong fix for "the model needs the audit" is a table of audits keyed by
 // user: a second copy to delete, protect and explain, for no gain over
 // sending the audit with the question.
+import { withCacheBreakpoint } from "../_shared/prompt.ts";
 import { HttpError, corsHeaders, errorResponse, json, readJSON } from "../_shared/http.ts";
 import { enforceMinimumVersion } from "../_shared/version.ts";
 import { requireUser } from "../_shared/auth.ts";
@@ -124,7 +125,13 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
           model: primary,
           fallbackModel: fallback,
           provider: providerFromEnv(),
-          messages: spec.messages,
+          // Anthropic caches only where asked. The DOCUMENT is about 25,000
+          // tokens and identical for every question in a sitting, and until
+          // 2026-12-13 each one paid for it in full (a test round of 240
+          // questions emptied the provider credit). The marker goes on the
+          // last system message, the end of the stable prefix; any other
+          // model's body is unchanged.
+          messages: withCacheBreakpoint(spec.messages, primary),
           jsonSchema: spec.schema,
           // Speed: low effort on every round. Completeness of a whole plan
           // comes from the phone's continuation rounds, not from thinking
@@ -374,7 +381,8 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
         if (body.structured && intent) {
           console.log(
             `degree-advisor: round ${body.round} intent ${intent.intent} model ${completion.model} ms ${modelMs} ` +
-              `actions ${advice.actions.length} picks ${pickCount} kept ${keptCount}`,
+              `actions ${advice.actions.length} picks ${pickCount} kept ${keptCount} ` +
+              `prompt_tokens ${completion.usage.promptTokens ?? "n/a"} cached ${completion.usage.cachedTokens ?? "n/a"} cost ${completion.usage.cost ?? "n/a"}`,
           );
         } else {
           const tokens = completion.usage.completionTokens;

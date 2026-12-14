@@ -387,3 +387,17 @@ Deno.test("shapeAnswer drops a stray markup tag", () => {
     "Your plan would count toward some of these.");
   assertEquals(shapeAnswer("<answer>Spring 2027 is 6.5 cu.</answer>"), "Spring 2027 is 6.5 cu.");
 });
+
+Deno.test("clampAnswer joins a short list of small sentences rather than cutting it", () => {
+  assertEquals(clampAnswer("Spring 2027: CIS 4120, FNCE 2190. Summer 2027: CIS 3200. Fall 2027: CIS 4000."),
+    "Spring 2027: CIS 4120, FNCE 2190. Summer 2027: CIS 3200; Fall 2027: CIS 4000.");
+});
+
+Deno.test("shapeAnswer drops a stray closing brace", () => {
+  assertEquals(shapeAnswer("It shows as met for Intro Business Stat I.}"), "It shows as met for Intro Business Stat I.");
+});
+
+Deno.test("shapeAnswer drops a quote and brace left from the JSON around the answer", () => {
+  assertEquals(shapeAnswer('Your plan would count toward some of these."}'), "Your plan would count toward some of these.");
+  assertEquals(shapeAnswer('He said "fine".'), 'He said "fine".');
+});

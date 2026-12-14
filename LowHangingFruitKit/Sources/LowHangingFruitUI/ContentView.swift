@@ -300,6 +300,7 @@ struct ContentView: View {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
             Task { await state.runDegreeAskScriptIfRequested() }
+            Task { await state.runAskScriptIfRequested() }
             if args.contains("-LHFDemoData") {
                 // Seed AppState too, so the Settings class list has courses.
                 state.loadSampleData()

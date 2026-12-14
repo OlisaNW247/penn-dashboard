@@ -625,6 +625,16 @@ public enum DegreeAdvisor {
             }
             byTerm[term.code] = list
         }
+        // Penn's credit units per course, for the totals below. A semester
+        // line without them made the chat answer "the audit does not list
+        // credit units, at 1 cu each it would be 6" over a 6.5 cu term.
+        var creditsByCode: [String: Double] = [:]
+        for entry in audits {
+            for course in entry.audit.courses {
+                let key = DegreePlanMath.normalizedCode(course.code)
+                if creditsByCode[key] == nil, let credits = course.credits { creditsByCode[key] = credits }
+            }
+        }
         var semesters: [String] = []
         for code in byTerm.keys.sorted() {
             guard let list = byTerm[code], !list.isEmpty, let term = Term(code: code) else { continue }
@@ -632,7 +642,13 @@ public enum DegreeAdvisor {
             // these out (they were, until 2026-12-13) made the chat answer
             // "you have 2 cu next semester" over 4.5 cu of registered classes.
             let kind = term == current ? "now" : (term < current ? "done" : "registered, not started")
-            semesters.append("\(DegreePlanMath.termLabel(code)) (\(kind)): \(list.joined(separator: ", "))")
+            let total = list.reduce(0.0) { $0 + (creditsByCode[$1] ?? 1) }
+            let items = list.map { item -> String in
+                guard let credits = creditsByCode[item], abs(credits - 1) > 0.001 else { return item }
+                return "\(item) (\(number(credits)) cu)"
+            }
+            semesters.append(
+                "\(DegreePlanMath.termLabel(code)) (\(kind), \(number(total)) cu): \(items.joined(separator: ", "))")
         }
         if semesters.isEmpty, audits.contains(where: { !$0.audit.courses.isEmpty }) {
             semesters.append(
@@ -672,13 +688,6 @@ public enum DegreeAdvisor {
         // registered, then the student's planned courses, and one total. The
         // registered half is the student's real schedule; "planned" alone read
         // as the whole semester.
-        var creditsByCode: [String: Double] = [:]
-        for entry in audits {
-            for course in entry.audit.courses {
-                let key = DegreePlanMath.normalizedCode(course.code)
-                if creditsByCode[key] == nil, let credits = course.credits { creditsByCode[key] = credits }
-            }
-        }
         var planLines: [String] = []
         for term in terms {
             let planned = plan.terms.first(where: { $0.termCode == term.code })?.courses ?? []
@@ -690,7 +699,9 @@ public enum DegreeAdvisor {
             }
             let registeredTotal = registered.reduce(0.0) { $0 + (creditsByCode[$1] ?? 1) }
             let total = registeredTotal + planned.reduce(0.0) { $0 + $1.credits }
-            var line = "\(term.code) | \(term.label) | \(number(total)) cu in all"
+            let plannedTotal = total - registeredTotal
+            var line = "\(term.code) | \(term.label) | \(number(total)) cu in all "
+                + "(\(number(registeredTotal)) cu registered + \(number(plannedTotal)) cu planned)"
             if !registered.isEmpty {
                 let items = registered.map { "\($0) (\(number(creditsByCode[$0] ?? 1)) cu)" }
                 line += " | registered: \(items.joined(separator: ", "))"

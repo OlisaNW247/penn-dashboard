@@ -127,8 +127,24 @@ export const MAX_ANSWER_WORDS = 45;
  *  rule is that every chat answer is one or two sentences, and a prompt alone
  *  does not hold a model to it. Never applied to an email. */
 export function clampAnswer(text: string): string {
-  const sentences = splitSentences(text).slice(0, MAX_ANSWER_SENTENCES);
+  let sentences = splitSentences(text);
   if (sentences.length === 0) return "";
+  // A short answer written as several small sentences ("Spring: A, B. Summer:
+  // C. Fall: D.") is a list, and cutting it at two dropped real content on a
+  // phone (2026-12-13: the planned courses, a semester). Under the word cap
+  // the extra sentences are joined onto the second with semicolons.
+  const wordCount = (s: string) => s.split(" ").filter((w) => w.length > 0).length;
+  const labelled = (x: string) => /^[A-Za-z][A-Za-z0-9 ]{1,24}: /.test(x);
+  if (
+    sentences.length > MAX_ANSWER_SENTENCES && wordCount(sentences.join(" ")) <= MAX_ANSWER_WORDS &&
+    sentences.slice(MAX_ANSWER_SENTENCES - 1).every(labelled)
+  ) {
+    const head = sentences.slice(0, MAX_ANSWER_SENTENCES - 1);
+    const tail = sentences.slice(MAX_ANSWER_SENTENCES - 1)
+      .map((x, i, all) => (i < all.length - 1 ? x.replace(/[.!?]+["')\]]*$/, "") : x)).join("; ");
+    sentences = [...head, tail];
+  }
+  sentences = sentences.slice(0, MAX_ANSWER_SENTENCES);
   const words = (s: string) => s.split(" ").filter((w) => w.length > 0).length;
   const joined = sentences.join(" ");
   if (words(joined) <= MAX_ANSWER_WORDS) return joined;
@@ -184,6 +200,8 @@ export function shapeAnswer(
   // A model sometimes leaves a stray markup tag in the text ("…these.</answer>"
   // reached a phone on 2026-12-13); no answer ever needs one.
   answer = answer.replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]{0,24}>/g, " ").replace(/[ \t]{2,}/g, " ").trim();
+  // ...or a stray closing brace or bracket from the JSON around it ("Stat I.}").
+  answer = answer.replace(/["\s]*[}\]]+["\s}\]]*$/, "").trim();
   const scrubbed = opts.isTaken ? stripTakenRecommendations(answer, opts.isTaken, opts.hasActions === true) : answer;
   const clamped = clampAnswer(scrubbed);
   return clamped.length > 0 ? clamped : scrubbed.trim();

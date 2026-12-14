@@ -247,7 +247,7 @@ export function candidatesBlock(cands: Candidate[]): string {
 
 /** The final message of the second model call. */
 export function lookupFollowUp(cands: Candidate[]): string {
-  return `${candidatesBlock(cands)}\n\nAnswer the student's question now in one or two short sentences, 40 words at most: name two or three of the CANDIDATES by code and title (the most widely offered first), say they "would count toward" the requirement, set lookup to null, no actions unless the student asked you to add one (then add at most one, only from CANDIDATES or ADDABLE).`;
+  return `${candidatesBlock(cands)}\n\nAnswer the student's question now in one or two short sentences, 40 words at most: name two or three of the CANDIDATES by code and title (the most widely offered first), say plainly that they "would count toward" the requirement (the CANDIDATES came from Penn's own list for exactly that attribute or subject, so do not hedge with "if they carry the attribute"), set lookup to null, no actions unless the student asked you to add one (then add at most one, only from CANDIDATES or ADDABLE).`;
 }
 
 export const LOOKUP_FAILED_ANSWER = "I couldn't load Penn's course list for that just now. Try again in a minute.";

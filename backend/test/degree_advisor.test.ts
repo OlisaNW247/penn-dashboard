@@ -684,8 +684,8 @@ Deno.test("degree-advisor: a plan intent runs the engine, explains, and returns 
     assert.deepEqual(s.sent.map((x) => x.schema), ["degree_intent", "degree_explanation"]);
     const explain = s.sent[1].messages;
     assert.ok(explain[0].content.includes("40 words"));
-    assert.ok(explain[1].content.includes("\"scenarios\""));
-    assert.ok(explain[1].content.includes("EMAIL REQUESTED\nno"));
+    assert.ok(textOf(explain[1].content).includes("\"scenarios\""));
+    assert.ok(textOf(explain[1].content).includes("EMAIL REQUESTED\nno"));
     assert.ok(s.penn.length > 0, "catalogue requested");
   } finally {
     s.restore();
@@ -701,7 +701,7 @@ Deno.test("degree-advisor: an email intent returns the email", async () => {
     const out = await (await post(valid({ structured: structuredBody() }))).json();
     assert.ok(out.email.startsWith("Dear [advisor name]"));
     assert.ok(out.plan);
-    assert.ok(s.sent[1].messages[1].content.includes("EMAIL REQUESTED\nyes"));
+    assert.ok(textOf(s.sent[1].messages[1].content).includes("EMAIL REQUESTED\nyes"));
   } finally {
     s.restore();
   }
@@ -880,3 +880,11 @@ Deno.test("degree-advisor: an explained plan answer is clamped to two sentences"
     s.restore();
   }
 });
+
+/** A message's text, whether it is a plain string or the cache-marked parts
+ *  form an anthropic model gets on its last system message. */
+// deno-lint-ignore no-explicit-any
+function textOf(content: any): string {
+  // deno-lint-ignore no-explicit-any
+  return typeof content === "string" ? content : (content as any[]).map((p) => p.text ?? "").join("");
+}

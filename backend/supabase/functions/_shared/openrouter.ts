@@ -138,6 +138,8 @@ export interface CompletionUsage {
   promptTokens?: number;
   completionTokens?: number;
   reasoningTokens?: number;
+  /** Prompt tokens read from the provider's cache, when it says. */
+  cachedTokens?: number;
   cost?: number;
 }
 
@@ -322,6 +324,11 @@ function extractUsage(payload: unknown): CompletionUsage {
   if (prompt !== undefined) out.promptTokens = prompt;
   if (completion !== undefined) out.completionTokens = completion;
   if (reasoning !== undefined) out.reasoningTokens = reasoning;
+  const promptDetails = typeof u.prompt_tokens_details === "object" && u.prompt_tokens_details !== null
+    ? (u.prompt_tokens_details as Record<string, unknown>)
+    : {};
+  const cached = num(promptDetails.cached_tokens);
+  if (cached !== undefined) out.cachedTokens = cached;
   if (cost !== undefined) out.cost = cost;
   return out;
 }
