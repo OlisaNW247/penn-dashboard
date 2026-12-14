@@ -450,19 +450,54 @@ function solve(ctx: Ctx, opts: Opts): State {
   for (let ci = 0; ci < ctx.courses.length; ci++) {
     if (ctx.slotsOf[ci].length && !st.byCourse.has(ci)) evaluate(ci);
   }
+  // A max-heap on `better` with lazy deletion replaces a scan of every course
+  // per step (that scan was the request's whole CPU bill): an entry is stale
+  // when the cache no longer holds it.
+  const heap: Cand[] = [];
+  const up = (i: number) => {
+    const x = heap[i];
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!better(ctx, x, heap[p])) break;
+      heap[i] = heap[p];
+      i = p;
+    }
+    heap[i] = x;
+  };
+  const down = (i: number) => {
+    const x = heap[i];
+    const n = heap.length;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= n) break;
+      if (c + 1 < n && better(ctx, heap[c + 1], heap[c])) c++;
+      if (!better(ctx, heap[c], x)) break;
+      heap[i] = heap[c];
+      i = c;
+    }
+    heap[i] = x;
+  };
+  const push = (c: Cand) => { heap.push(c); up(heap.length - 1); };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) { heap[0] = last; down(0); }
+    return top;
+  };
+  for (const c of cache) if (c) push(c);
   for (let guard = 0; guard < 2000; guard++) {
     let pick: Cand | null = null;
-    for (;;) {
-      let best: Cand | null = null;
-      for (let ci = 0; ci < cache.length; ci++) {
-        const c = cache[ci];
-        if (c && (!best || better(ctx, c, best))) best = c;
-      }
-      if (!best) break;
-      if (fresh[best.ci]) { pick = best; break; }
-      evaluate(best.ci);
+    while (heap.length) {
+      const top = heap[0];
+      if (cache[top.ci] !== top) { pop(); continue; }
+      if (fresh[top.ci]) { pick = top; break; }
+      pop();
+      evaluate(top.ci);
+      const c = cache[top.ci];
+      if (c) push(c);
     }
     if (!pick) break;
+    pop();
     applySelection(st, pick.ci, pick.sel);
     cache[pick.ci] = null;
     fresh.fill(false);
@@ -1293,6 +1328,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   interface Candidate { i: number; j: number; code: string; saves: number; fills: boolean; id: string; a: Slot; b: Slot }
   const coveredOf = (st: State) => slots.reduce((n, s) => n + Math.min(s.need, st.cov[s.idx]), 0);
   const candidates: Candidate[] = [];
+  let altSolves = 0;
+  const MAX_ALT_SOLVES = 60;
   for (let i = 0; i < slots.length; i++) {
     for (let j = i + 1; j < slots.length; j++) {
       const a = slots[i].slot, b = slots[j].slot;
@@ -1300,6 +1337,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       if (policy.withinDegree(a, b) || !(policy.petitionPairs(a, b) || policy.petitionPairs(b, a))) continue;
       const shared = slots[i].cands.some((c) => kindOf[c].has(j));
       if (!shared) continue;
+      // Bound the work: each candidate pair costs one full solve.
+      if (++altSolves > MAX_ALT_SOLVES) break;
       const alt = solve(ctx, { crossDegree: true, extra: new Set([pairKey(i, j)]) });
       const saves = remainingCredits - alt.totalCredits();
       // A pair is worth asking about when it saves credits, or when it lets

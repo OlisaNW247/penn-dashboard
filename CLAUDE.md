@@ -7349,6 +7349,39 @@ none is a ship line.
 
 ## Known gaps
 
+- **Degree chat, second pass from real conversations (2026-12-13, later;
+  uncommitted when written, server half NOT deployed).** Olisa asked "what
+  classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of
+  registered classes: the brief listed only terms up to the current one under
+  SEMESTERS and only planned courses under PLAN. Now a term ahead is listed
+  as "(registered, not started)" and each PLAN line reads "N cu in all |
+  registered: … | planned: …"; an applied in-progress course is "(in progress
+  or registered)", not "(now)". **`-LHFDegreeAsk "<q1|q2;;q3>"`** (DEBUG,
+  `AppState+DegreeAskScript.swift`) runs real conversations on a phone
+  through `askDegreeAdvisor(editing:)`, which commits nothing and fetches no
+  what-if, and writes `degree-ask-results.json` beside
+  `degree-advisor-last.txt`; a DEBUG build also keeps the last request body
+  as `degree-advisor-request.json` (real student data: never into the repo).
+  Fifteen conversations on Olisa's phone against version 14 found: **every
+  whole-plan question died with "CPU Time exceeded"** (the phone shows
+  "couldn't reach smooth." after about 20 s). `solve()` rescanned every
+  course on every greedy step, and version 14's dearer comparison pushed it
+  past Supabase's CPU allowance; it is a max-heap now (0.5 s to 0.12 s warm
+  on the captured request, identical output), with a cap on petition-pair
+  solves and a compute budget that skips later detail passes. So version 14
+  is broken for plan questions until the next deploy. Also: the prose scrub
+  wiped true answers ("have I taken CIS 1210", "what am I taking right now"
+  came back as the empty fallback) and now removes only sentences that
+  recommend; a stray "</answer>" reached the phone and tags are stripped;
+  "recommend a class for my math and natural science elective" was answered
+  "check Path@Penn", so the old path gained a `lookup` round
+  (`_shared/degreeSuggest.ts`): the model names attribute codes or subjects,
+  the server reads Penn Labs' list, drops taken and unsuitable courses, ranks
+  by sections, and a second call answers from CANDIDATES. Known: the phone
+  may refuse an `add` of a candidate that is not in its own addable list;
+  the lookup round and the heap have run only under the esbuild and node
+  harness. The tell for the CPU fault: "CPU Time exceeded" then "shutdown"
+  in `function_logs` with no "round 1 intent plan" line.
 - **Degree AI accuracy pass (2026-12-13, `olisa/degree-tab`; written and
   tested on the Mac, the server half under an esbuild + node shim with no
   real Deno run or type-check, NOT deployed, not on a phone).** Marco was
@@ -7379,8 +7412,13 @@ none is a ship line.
   dropped class would read as taken). Known limits: the scrub keeps any
   sentence with "have"/"counts"; the block-title pointer list is a guess; no
   equivalence table (CIS 1100 vs 1200); a plan already saved keeps its odd
-  courses until re-planned. Needs: a push for the real Deno run, then a
-  `degree-advisor` deploy at Olisa's go, and a build on Marco's phone.
+  courses until re-planned. Pushed as `e11cbd39`; GitHub's Deno run passed
+  and its type-check found no error in the changed files. **Deployed as
+  `degree-advisor` version 14 on 2026-12-13 at Olisa's "deploy"** (from
+  `e11cbd39`, which also carries the sample-plan ordering code; `PENN_DATA_REF`
+  is unmoved, so no plan files are read). `OPTIONS` 200, unsigned POST 401.
+  The Debug build of `e11cbd39` is on Olisa's iPhone; no question has been
+  asked of version 14 yet. Marco's phone still needs a build.
 - **The plan-drawing fix of 2026-11-26 is compiled and unseen on a phone;
   its server half is live (version 11) and unasked.** The build on Olisa's
   phone predates `299c116`, so until he rebuilds, a new plan respects his

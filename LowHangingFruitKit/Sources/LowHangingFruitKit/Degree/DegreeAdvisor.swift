@@ -617,7 +617,7 @@ public enum DegreeAdvisor {
         let current = Term(date: now, calendar: calendar)
         var byTerm: [String: [String]] = [:]
         for key in history.keys.sorted() {
-            guard let term = Term(code: key), term <= current else { continue }
+            guard let term = Term(code: key) else { continue }
             var list = byTerm[term.code] ?? []
             for raw in history[key] ?? [] {
                 let code = DegreePlanMath.normalizedCode(raw)
@@ -628,7 +628,10 @@ public enum DegreeAdvisor {
         var semesters: [String] = []
         for code in byTerm.keys.sorted() {
             guard let list = byTerm[code], !list.isEmpty, let term = Term(code: code) else { continue }
-            let kind = term == current ? "now" : "done"
+            // A term ahead holds what the student has REGISTERED for. Leaving
+            // these out (they were, until 2026-12-13) made the chat answer
+            // "you have 2 cu next semester" over 4.5 cu of registered classes.
+            let kind = term == current ? "now" : (term < current ? "done" : "registered, not started")
             semesters.append("\(DegreePlanMath.termLabel(code)) (\(kind)): \(list.joined(separator: ", "))")
         }
         if semesters.isEmpty, audits.contains(where: { !$0.audit.courses.isEmpty }) {
@@ -665,17 +668,38 @@ public enum DegreeAdvisor {
                     + "the student may say otherwise)")
         }
 
+        // A semester's line is everything in it: what Penn's record shows as
+        // registered, then the student's planned courses, and one total. The
+        // registered half is the student's real schedule; "planned" alone read
+        // as the whole semester.
+        var creditsByCode: [String: Double] = [:]
+        for entry in audits {
+            for course in entry.audit.courses {
+                let key = DegreePlanMath.normalizedCode(course.code)
+                if creditsByCode[key] == nil, let credits = course.credits { creditsByCode[key] = credits }
+            }
+        }
         var planLines: [String] = []
         for term in terms {
             let planned = plan.terms.first(where: { $0.termCode == term.code })?.courses ?? []
-            if planned.isEmpty {
+            let plannedCodes = Set(planned.map { DegreePlanMath.normalizedCode($0.code) })
+            let registered = (byTerm[term.code] ?? []).filter { !plannedCodes.contains($0) }
+            if planned.isEmpty, registered.isEmpty {
                 planLines.append("\(term.code) | \(term.label) | empty")
-            } else {
-                let total = planned.reduce(0.0) { $0 + $1.credits }
-                let items = planned.map { "\(DegreePlanMath.normalizedCode($0.code)) (\(number($0.credits)) cu)" }
-                planLines.append(
-                    "\(term.code) | \(term.label) | \(number(total)) cu | planned: \(items.joined(separator: ", "))")
+                continue
             }
+            let registeredTotal = registered.reduce(0.0) { $0 + (creditsByCode[$1] ?? 1) }
+            let total = registeredTotal + planned.reduce(0.0) { $0 + $1.credits }
+            var line = "\(term.code) | \(term.label) | \(number(total)) cu in all"
+            if !registered.isEmpty {
+                let items = registered.map { "\($0) (\(number(creditsByCode[$0] ?? 1)) cu)" }
+                line += " | registered: \(items.joined(separator: ", "))"
+            }
+            if !planned.isEmpty {
+                let items = planned.map { "\(DegreePlanMath.normalizedCode($0.code)) (\(number($0.credits)) cu)" }
+                line += " | planned: \(items.joined(separator: ", "))"
+            }
+            planLines.append(line)
         }
 
         let ranked = DegreeContribution.suggestions(plan: plan, audits: audits, history: history, taken: gate)
@@ -747,7 +771,7 @@ public enum DegreeAdvisor {
                 }
             }
             if !rule.applied.isEmpty {
-                let held = rule.applied.map { $0.isInProgress ? "\($0.code) (now)" : $0.code }
+                let held = rule.applied.map { $0.isInProgress ? "\($0.code) (in progress or registered)" : $0.code }
                 parts.append("has: \(held.joined(separator: ", "))")
             }
             // An option the student already has (under any alias) is not an open one.

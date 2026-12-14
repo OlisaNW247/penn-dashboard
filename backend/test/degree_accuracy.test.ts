@@ -372,3 +372,18 @@ Deno.test("ranking: Penn's plan of study breaks a tie before sections", () => {
   const r = plan(request(oneSlot(attr("XSS")), { samplePlans: [grid as never] }), cat);
   assertEquals(codesOf(r), ["ECON 1100"]);
 });
+
+Deno.test("the scrub keeps a true statement that only names a taken course", () => {
+  const t = buildTakenSet(["CIS 1210", "CIS 2400"]);
+  for (const a of ["Yes, CIS 1210 was in fall 2025.", "This term you are in CIS 2400.", "CIS 1210 is done."]) {
+    assertEquals(stripTakenRecommendations(a, t.isTaken), a);
+  }
+  assertEquals(stripTakenRecommendations("You could take CIS 1210 next.", t.isTaken),
+    "I couldn't find a class you haven't taken for that.");
+});
+
+Deno.test("shapeAnswer drops a stray markup tag", () => {
+  assertEquals(shapeAnswer("Your plan would count toward some of these.</answer>"),
+    "Your plan would count toward some of these.");
+  assertEquals(shapeAnswer("<answer>Spring 2027 is 6.5 cu.</answer>"), "Spring 2027 is 6.5 cu.");
+});

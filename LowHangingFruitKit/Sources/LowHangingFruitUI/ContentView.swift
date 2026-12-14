@@ -299,6 +299,7 @@ struct ContentView: View {
             scheduler.fixtureDataProbe = { [state] in state.isUsingFixtureData }
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
+            Task { await state.runDegreeAskScriptIfRequested() }
             if args.contains("-LHFDemoData") {
                 // Seed AppState too, so the Settings class list has courses.
                 state.loadSampleData()

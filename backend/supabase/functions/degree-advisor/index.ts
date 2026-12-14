@@ -28,6 +28,7 @@ import {
   DEGREE_ADVISOR_STRUCTURED_SCHEMA,
   buildDegreeExplainMessages,
   parseDegreeAdvisorBody,
+  readDegreeLookup,
   parseDegreeExplanation,
   plainPlanSummary,
   readDegreeIntent,
@@ -38,6 +39,12 @@ import {
 } from "../_shared/degreeAdvisor.ts";
 import { type EngineOutput, runEngine } from "../_shared/degreePlanner/engine.ts";
 import { shapeAnswer, takenFromStructured } from "../_shared/degreeTaken.ts";
+import {
+  fetchCandidates,
+  LOOKUP_FAILED_ANSWER,
+  lookupFollowUp,
+  rankCandidates,
+} from "../_shared/degreeSuggest.ts";
 
 /** Test seam: tests replace `run` to force an engine failure. */
 /** The phone waits 150 s. Structured requests (intent call, engine, explaining
@@ -48,6 +55,11 @@ export const STRUCTURED_TOTAL_MS = 130_000;
 const INTENT_CALL_MS = 70_000;
 /** An explaining call is not started with less than this left. */
 const EXPLAIN_MIN_MS = 20_000;
+/** The lookup round's second model call is cut off this long after it starts,
+ *  and a structured request does not start one with less than
+ *  LOOKUP_MIN_MS left of its 130 s. The catalogue fetch has its own 6 s wall. */
+const LOOKUP_CALL_MS = 40_000;
+const LOOKUP_MIN_MS = 25_000;
 
 export const engineHooks: { run: typeof runEngine } = { run: runEngine };
 
@@ -287,13 +299,70 @@ export async function handleDegreeAdvisor(req: Request): Promise<Response> {
         // courses for; only codes that Penn's catalogue knows survive. Only
         // course codes leave the server for this check. Counts are logged,
         // never codes.
-        const d = draft!;
+        let d = draft!;
+        // Lookup round: the model named an attribute or subject Penn lists no
+        // courses for in the audit. Fetch real courses, rank them, and let
+        // the model answer from them in one more call.
+        const lookup = d.whatIf === null && !(body.structured && intent && (intent.intent === "plan" || intent.intent === "email"))
+          ? readDegreeLookup(completion.content, body)
+          : null;
+        const found = new Map<string, { title: string; credits: number }>();
+        if (lookup) {
+          const l0 = Date.now();
+          let cands: ReturnType<typeof rankCandidates> = [];
+          const timeLeft = body.structured ? requestStart + STRUCTURED_TOTAL_MS - Date.now() : Infinity;
+          if (timeLeft >= LOOKUP_MIN_MS) {
+            const rows = await fetchCandidates(lookup, new Date(), { fetchImpl: fetch, signal: req.signal });
+            cands = rankCandidates(rows, taken.isTaken, taken.codes);
+            console.log(
+              `degree-advisor: lookup attrs ${lookup.attributes.length} subjects ${lookup.subjects.length} ` +
+                `candidates ${cands.length} ms ${Date.now() - l0}`,
+            );
+          }
+          let second: DegreeAdvice | undefined;
+          if (cands.length > 0) {
+            const looked = new Set(cands.map((c) => c.code));
+            const spec: CallSpec = {
+              messages: [...firstSpec.messages, { role: "user", content: lookupFollowUp(cands) }],
+              schema: firstSpec.schema,
+              maxTokens: firstSpec.maxTokens,
+              deadlineAt: Date.now() + LOOKUP_CALL_MS,
+            };
+            try {
+              let c = await completeWithRetry(spec);
+              try {
+                second = buildDegreeAdvice(c.content, body, taken, looked);
+              } catch (err) {
+                if (fallbackModel === c.model || req.signal.aborted) throw err;
+                c = await complete(fallbackModel, undefined, spec);
+                second = buildDegreeAdvice(c.content, body, taken, looked);
+              }
+              completion = c;
+              for (const cand of cands) found.set(cand.code, { title: cand.title, credits: cand.credits });
+            } catch {
+              console.error("degree-advisor: lookup answer failed");
+              second = undefined;
+            }
+          }
+          d = second ?? { ...d, actions: [], planning: false, answer: LOOKUP_FAILED_ANSWER, pickCodes: [] };
+        }
         pickCount = d.pickCodes.length;
         const verified = pickCount > 0
           ? await verifyPennCourses(d.pickCodes, { fetchImpl: fetch, now: new Date() })
           : new Map();
         keptCount = verified.size;
         advice = finalizeDegreeAdvice(d, verified);
+        if (found.size > 0) {
+          // A looked-up course came from Penn's own list: fill its title and
+          // credits from that row instead of asking Penn a second time.
+          advice = {
+            ...advice,
+            actions: advice.actions.map((a) => {
+              const f = a.op === "add" ? found.get(a.code) : undefined;
+              return f && a.title === null ? { ...a, title: f.title || null, credits: f.credits || null } : a;
+            }),
+          };
+        }
         // For a plan or email the model's `answer` is only a placeholder; on
         // the what-if round trip the phone shows it above "read path@penn's
         // audit", so say what is actually happening instead. The phone's

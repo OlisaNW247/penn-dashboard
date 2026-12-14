@@ -100,7 +100,9 @@ struct DegreeAdvisorTests {
     func registeredMarked() {
         let r = rule("r", .inProgress, applied: [taken("CIS 1200", inProgress: true), taken("MATH 1400")])
         let text = brief([labeled("x", audit([r]))]).context
-        #expect(text.contains("has: CIS 1200 (now), MATH 1400"))
+        // "(now)" until 2026-12-13: Penn marks a class registered for NEXT term
+        // the same way, so the word was wrong for it.
+        #expect(text.contains("has: CIS 1200 (in progress or registered), MATH 1400"))
     }
 
     @Test("need is stated in credits, else courses, and children are indented")
@@ -151,7 +153,22 @@ struct DegreeAdvisorTests {
         let now = text.range(of: "fall 2026 (now): CIS 1200")?.lowerBound
         #expect(done != nil && now != nil)
         if let done, let now { #expect(done < now) }
-        #expect(!text.contains("FUT 1000"))
+        // A term ahead is what the student has registered for. It was left
+        // out until 2026-12-13, and the chat then answered "2 cu next
+        // semester" over 4.5 cu of registered classes.
+        #expect(text.contains("spring 2027 (registered, not started): FUT 1000"))
+    }
+
+    @Test("a semester's plan line holds registered and planned courses and one total")
+    func planLineHoldsRegistered() {
+        let a = audit([rule("r", .inProgress, applied: [taken("REG 1000", inProgress: true)])])
+        let text = brief([labeled("x", a)], plan([("202710", ["ZZ 1001"])]), history: [
+            "202630": ["CIS 1200"], "202710": ["REG 1000", "REG 2000"],
+        ]).context
+        #expect(text.contains("registered: REG 1000 ("))
+        #expect(text.contains("REG 2000 (1 cu)"))
+        #expect(text.contains("planned: ZZ 1001"))
+        #expect(text.contains("cu in all"))
     }
 
     @Test("a huge option list shrinks to fit")

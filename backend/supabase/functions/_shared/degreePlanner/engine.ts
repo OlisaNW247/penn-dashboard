@@ -21,6 +21,13 @@ export const ENGINE_BUDGET_MS = 25_000;
 const SECOND_PASS_MIN_MS = 4_000;
 /** Detail passes (prerequisites, cross-listings) after the first plan. */
 const MAX_DETAIL_PASSES = 3;
+/** Soft CPU budget for the synchronous planning work of one request. Edge
+ *  Functions allow about 2 s of CPU (wall time while awaiting the network is
+ *  free), and a slow isolate runs several times slower than a dev machine, so
+ *  once the planner itself has used this much, no further re-plan is started
+ *  and the plan so far is returned. plan() is pure compute, so its wall time
+ *  is its CPU time. */
+export const PLAN_COMPUTE_BUDGET_MS = 450;
 /** Work caps. The audits come from the phone, so a hostile or corrupt one
  *  must not be able to make the server fetch or plan without bound. */
 export const MAX_ATTRIBUTES = 40;
@@ -343,7 +350,14 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
     ...(samplePlans.length > 0 ? { samplePlans } : {}),
   };
 
-  let result = plan(request, catalog);
+  let computeMs = 0;
+  const timedPlan = () => {
+    const t0 = performance.now();
+    const r = plan(request, catalog);
+    computeMs += performance.now() - t0;
+    return r;
+  };
+  let result = timedPlan();
 
   // Further passes: prerequisites and cross-listings of the chosen courses, so
   // they order the schedule and a twin of a course the student took (the same
@@ -356,6 +370,11 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
     const chosenCodes = [...new Set(result.schedule.flatMap((t) => t.courses.map((c) => c.code)))]
       .filter((c) => !detailed.has(c));
     if (chosenCodes.length === 0) break;
+    if (computeMs > PLAN_COMPUTE_BUDGET_MS / 2) {
+      // Another full plan would risk the request's CPU limit.
+      extraNotes.push("prerequisites were not fully checked because planning took too long");
+      break;
+    }
     if (remaining() < SECOND_PASS_MIN_MS) {
       if (pass === 0) extraNotes.push("prerequisites were not checked because Penn's catalogue was slow");
       break;
@@ -382,7 +401,7 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
         if (d.crosslistings && !c.crosslistings) { c.crosslistings = d.crosslistings; merged = true; }
         for (const a of d.attributes) if (!c.attributes.includes(a)) { c.attributes.push(a); merged = true; }
       }
-      if (merged) result = plan(request, catalog);
+      if (merged) result = timedPlan();
     } catch { break; /* keep the plan so far */ }
   }
 

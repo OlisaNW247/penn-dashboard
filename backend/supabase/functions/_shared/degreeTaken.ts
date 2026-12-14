@@ -145,9 +145,18 @@ export function clampAnswer(text: string): string {
 const COURSE_IN_TEXT = /\b([A-Z]{2,5})[ -]?(\d{3,4})[A-Z]?\b/g;
 const HISTORY_WORDS = /\b(took|taken|already|completed|registered|counts|counted|have)\b/i;
 
-/** Removes every sentence that names a course the student has taken, unless the
- *  sentence is plainly about their history ("you have already taken", "counts
- *  toward"). An answer left empty becomes a short neutral line. */
+/** Words that make a sentence a recommendation. A sentence that only NAMES a
+ *  taken course is the truth ("yes, you took CIS 1210", "this term you are in
+ *  CIS 2400"); the first version of this scrub removed those too, and on a
+ *  phone (2026-12-13) "have I taken CIS 1210" and "what classes am I taking
+ *  right now" both came back as the empty-answer fallback. */
+const RECOMMEND_WORDS =
+  /\b(take|try|add|added|adding|recommend|recommended|suggest|suggested|consider|enroll|enrol|sign up|pick|choose|should|could)\b/i;
+
+/** Removes every sentence that RECOMMENDS a course the student has taken: it
+ *  names one, uses a recommending word, and is not plainly about their history
+ *  ("you have already taken", "counts toward"). An answer left empty becomes a
+ *  short neutral line. */
 export function stripTakenRecommendations(
   answer: string,
   isTaken: (code: string) => boolean,
@@ -159,7 +168,7 @@ export function stripTakenRecommendations(
     for (const m of s.matchAll(COURSE_IN_TEXT)) {
       if (isTaken(`${m[1]} ${m[2]}`)) { names = true; break; }
     }
-    return !names || HISTORY_WORDS.test(s);
+    return !names || !RECOMMEND_WORDS.test(s) || HISTORY_WORDS.test(s);
   });
   if (kept.length === sentences.length) return answer;
   if (kept.length === 0) return hasActions ? "Done." : "I couldn't find a class you haven't taken for that.";
@@ -172,6 +181,9 @@ export function shapeAnswer(
   answer: string,
   opts: { isTaken?: (code: string) => boolean; hasActions?: boolean } = {},
 ): string {
+  // A model sometimes leaves a stray markup tag in the text ("…these.</answer>"
+  // reached a phone on 2026-12-13); no answer ever needs one.
+  answer = answer.replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]{0,24}>/g, " ").replace(/[ \t]{2,}/g, " ").trim();
   const scrubbed = opts.isTaken ? stripTakenRecommendations(answer, opts.isTaken, opts.hasActions === true) : answer;
   const clamped = clampAnswer(scrubbed);
   return clamped.length > 0 ? clamped : scrubbed.trim();

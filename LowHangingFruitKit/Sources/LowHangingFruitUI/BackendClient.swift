@@ -90,7 +90,18 @@ struct BackendClient: Sendable {
     /// planned courses, the question and the last few turns of the chat; no
     /// name, no id, no grade. The server answers and stores none of it.
     func degreeAdvisor(_ request: DegreeAdvisorRequest) async throws -> DegreeAdvisorResponse {
-        try await post("degree-advisor", body: request, timeout: Self.degreeAdvisorTimeout)
+        #if DEBUG
+        // The exact body, kept on the phone for replaying a failure on a Mac
+        // (2026-12-13: "CPU Time exceeded" on plan questions could not be
+        // reproduced without the real request). Debug builds only.
+        if let data = try? BackendJSON.encoder().encode(request),
+           let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let directory = base.appendingPathComponent("LowHangingFruit", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? data.write(to: directory.appendingPathComponent("degree-advisor-request.json"), options: .atomic)
+        }
+        #endif
+        return try await post("degree-advisor", body: request, timeout: Self.degreeAdvisorTimeout)
     }
 
     /// Seconds a degree-advisor call may take before the phone gives up. The
