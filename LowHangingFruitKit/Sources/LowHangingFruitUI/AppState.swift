@@ -633,6 +633,16 @@ final class AppState: ObservableObject {
     @Published var friendsSetup: FriendsSetup = .empty
     var friendsCache: FriendsCache = .default()
     var friendsCacheLoaded = false
+    /// Friends' pictures (`AppState+FriendsAvatar`), files of their own.
+    var friendAvatarCache: FriendAvatarCache = .default()
+    /// One fetch per person at a time, so ten rows make one request.
+    var friendAvatarFetches: [String: Task<Data?, Never>] = [:]
+    /// Pictures the server had nothing for, as "id-version", so a screen that
+    /// redraws does not ask again until the version moves.
+    var friendAvatarMisses: Set<String> = []
+    /// The student's own picture in preview and demo mode: kept in memory,
+    /// never sent (`friendsSetAvatar`).
+    var friendsDemoAvatar: Data?
     /// Tests give a fake; production builds the live client from the app's one
     /// backend client when it is asked for.
     var friendsAPIOverride: (any FriendsAPI)?

@@ -76,6 +76,18 @@ final class FakeFriendsAPI: FriendsAPI, @unchecked Sendable {
     }
     func pushToken(_ token: String, environment: String) async throws { try record(.pushToken(token, environment: environment)) }
     func pushTokenDelete(_ token: String) async throws { try record(.pushTokenDelete(token)) }
+
+    // Avatars: the version the fake hands out, and the pictures it holds by id.
+    var avatarVersion: Int? = 7
+    var pictures: [String: String] = [:]
+    func avatarSet(jpeg: Data) async throws -> Int? {
+        try record(.avatarSet(jpegBase64: jpeg.base64EncodedString())); return avatarVersion
+    }
+    func avatarDelete() async throws { try record(.avatarDelete) }
+    func avatarFetch(id: String) async throws -> FriendsAvatarImage {
+        try record(.avatar(id: id))
+        return FriendsAvatarImage(jpeg: pictures[id], avatar: pictures[id] == nil ? nil : 3)
+    }
 }
 
 struct FakeContacts: ContactsReading {
@@ -123,6 +135,18 @@ struct FriendsWiringTests {
         }
     }
 
+    @Test("no string a student reads says boop: the word is tap")
+    func noBoop() {
+        for s in FriendsCopy.allSamples + FriendsCopyCases.errors.map(FriendsCopy.message(for:)) {
+            #expect(!s.lowercased().contains("boop"), "\(s)")
+        }
+        #expect(FriendsCopy.booped == "tapped 👋")
+        #expect(FriendsCopy.boopedYou(name: "Maya", emoji: "👋") == "maya tapped you 👋")
+        #expect(FriendsCopy.boopLabel("🔥") == "tap 🔥")
+        #expect(FriendsCopy.message(for: .waiting) == "waiting for a tap back")
+        #expect(FriendsCopy.message(for: .boopCap) == "that's enough taps for today")
+    }
+
     @Test("the spec's fixed strings are exact")
     func fixed() {
         #expect(FriendsCopy.showMeToContacts == "show me to my contacts")
@@ -131,8 +155,8 @@ struct FriendsWiringTests {
         #expect(FriendsCopy.fromYourContacts == "from your contacts. nobody to add.")
         #expect(FriendsCopy.hereNow == "here now")
         #expect(FriendsCopy.tookIt == "took it")
-        #expect(FriendsCopy.boop == "boop")
-        #expect(FriendsCopy.boopBack == "boop back")
+        #expect(FriendsCopy.boop == "tap")
+        #expect(FriendsCopy.boopBack == "tap back")
         #expect(FriendsCopy.showMeInThisClass == "show me in this class")
         #expect(FriendsCopy.leaveFriends == "leave friends")
     }
@@ -145,8 +169,8 @@ struct FriendsWiringTests {
         #expect(FriendsCopy.inThisClass(names: ["maya"]) == "maya is in this class")
         #expect(FriendsCopy.inThisClass(names: ["maya", "jordan"]) == "maya, jordan are in this class")
         #expect(FriendsCopy.inThisClass(names: ["maya", "jordan", "a", "b", "c"]) == "maya, jordan +3 are in this class")
-        #expect(FriendsCopy.boopBar(name: "Maya", emoji: "👋", code: "CIS 1210") == "maya booped you 👋 · CIS 1210 · boop back")
-        #expect(FriendsCopy.boopBar(name: "Maya", emoji: "👋", code: nil) == "maya booped you 👋 · boop back")
+        #expect(FriendsCopy.boopBar(name: "Maya", emoji: "👋", code: "CIS 1210") == "maya tapped you 👋 · CIS 1210 · tap back")
+        #expect(FriendsCopy.boopBar(name: "Maya", emoji: "👋", code: nil) == "maya tapped you 👋 · tap back")
     }
 
     @Test("NSContactsUsageDescription is in Info.plist and in project.yml's app target, and nowhere else")

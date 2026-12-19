@@ -59,6 +59,8 @@ struct DegreeHubPage: View {
     let openEdit: (String) -> Void
     let openAdvisorQuestions: () -> Void
     let openProposal: (UUID) -> Void
+    /// The friends button's push, only drawn while `friendsAvailable`.
+    let openFriends: () -> Void
 
     /// Opens on current sem each time the tab is opened (Olisa, 2026-12-11);
     /// plain state, not remembered.
@@ -113,6 +115,7 @@ struct DegreeHubPage: View {
             // Each sits in a 44pt tap frame, so 4pt between the frames keeps
             // the squircles 8pt apart.
             HStack(spacing: 4) {
+                if state.friendsAvailable { friendsButton }
                 Button { open(.whatsLeft) } label: {
                     Image(systemName: "checklist")
                         .font(.system(size: 17, weight: .semibold))
@@ -130,6 +133,24 @@ struct DegreeHubPage: View {
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 6)
+    }
+
+    /// Friends in each class and their settings (2026-12-19, Olisa: "a button
+    /// for this in the top right of degree mode"): the same 40pt squircle, in
+    /// a cobalt wash because friends are cobalt everywhere.
+    private var friendsButton: some View {
+        Button(action: openFriends) {
+            Image(systemName: "person.2.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.smoothInk)
+                .frame(width: 40, height: 40)
+                .background(Color.smoothCobalt.opacity(0.30),
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(FriendsCopy.title)
     }
 
     private var sandboxButton: some View {

@@ -28,20 +28,25 @@ public struct FriendsPerson: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let firstName: String
     public let lastName: String
+    /// The version of the person's profile picture, when they have one. A new
+    /// number means a new picture, so a cached file is keyed on it.
+    public let avatar: Int?
 
-    public init(id: String, firstName: String, lastName: String = "") {
+    public init(id: String, firstName: String, lastName: String = "", avatar: Int? = nil) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
+        self.avatar = avatar
     }
 
-    enum CodingKeys: String, CodingKey { case id, firstName, lastName }
+    enum CodingKeys: String, CodingKey { case id, firstName, lastName, avatar }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         firstName = try c.decode(String.self, forKey: .firstName)
         lastName = (try? c.decodeIfPresent(String.self, forKey: .lastName)) ?? ""
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
     }
 }
 
@@ -87,18 +92,20 @@ public struct FriendsFriend: Codable, Hashable, Sendable, Identifiable {
     public let classYear: Int?
     public let shared: [FriendsSharedClass]
     public let boop: FriendsBoopState
+    public let avatar: Int?
 
     public init(id: String, firstName: String, lastName: String = "", classYear: Int? = nil,
-                shared: [FriendsSharedClass] = [], boop: FriendsBoopState = .canSend) {
+                shared: [FriendsSharedClass] = [], boop: FriendsBoopState = .canSend, avatar: Int? = nil) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
         self.classYear = classYear
         self.shared = shared
         self.boop = boop
+        self.avatar = avatar
     }
 
-    enum CodingKeys: String, CodingKey { case id, firstName, lastName, classYear, shared, boop }
+    enum CodingKeys: String, CodingKey { case id, firstName, lastName, classYear, shared, boop, avatar }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,9 +115,10 @@ public struct FriendsFriend: Codable, Hashable, Sendable, Identifiable {
         classYear = (try? c.decodeIfPresent(Int.self, forKey: .classYear)) ?? nil
         shared = lenientArray(c, .shared, as: FriendsSharedClass.self)
         boop = (try? c.decodeIfPresent(FriendsBoopState.self, forKey: .boop)) ?? .canSend
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
     }
 
-    public var person: FriendsPerson { FriendsPerson(id: id, firstName: firstName, lastName: lastName) }
+    public var person: FriendsPerson { FriendsPerson(id: id, firstName: firstName, lastName: lastName, avatar: avatar) }
 }
 
 /// An unseen boop from a friend.
@@ -197,10 +205,13 @@ public struct FriendsStatus: Decodable, Hashable, Sendable {
     public let visible: Bool
     public let classYear: Int?
     public let nameLockedUntil: Date?
+    /// The version of the student's own picture, when they have set one.
+    public let avatar: Int?
 
     public init(verified: Bool, email: String? = nil, firstName: String? = nil, lastName: String? = nil,
                 hasPhone: Bool = false, visible: Bool = false, classYear: Int? = nil,
-                nameLockedUntil: Date? = nil) {
+                nameLockedUntil: Date? = nil, avatar: Int? = nil) {
+        self.avatar = avatar
         self.verified = verified
         self.email = email
         self.firstName = firstName
@@ -212,7 +223,7 @@ public struct FriendsStatus: Decodable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case verified, email, firstName, lastName, hasPhone, visible, classYear, nameLockedUntil
+        case verified, email, firstName, lastName, hasPhone, visible, classYear, nameLockedUntil, avatar
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,6 +236,7 @@ public struct FriendsStatus: Decodable, Hashable, Sendable {
         visible = (try? c.decodeIfPresent(Bool.self, forKey: .visible)) ?? false
         classYear = (try? c.decodeIfPresent(Int.self, forKey: .classYear)) ?? nil
         nameLockedUntil = (try? c.decodeIfPresent(Date.self, forKey: .nameLockedUntil)) ?? nil
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
     }
 }
 
@@ -265,21 +277,24 @@ public struct FriendsTook: Codable, Hashable, Sendable, Identifiable {
     public let firstName: String
     public let lastName: String
     public let term: String?
+    public let avatar: Int?
 
-    public init(id: String, firstName: String, lastName: String = "", term: String? = nil) {
+    public init(id: String, firstName: String, lastName: String = "", term: String? = nil, avatar: Int? = nil) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
         self.term = term
+        self.avatar = avatar
     }
 
-    enum CodingKeys: String, CodingKey { case id, firstName, lastName, term }
+    enum CodingKeys: String, CodingKey { case id, firstName, lastName, term, avatar }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         firstName = try c.decode(String.self, forKey: .firstName)
         lastName = (try? c.decodeIfPresent(String.self, forKey: .lastName)) ?? ""
         term = (try? c.decodeIfPresent(String.self, forKey: .term)) ?? nil
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
     }
 }
 
@@ -344,10 +359,12 @@ public struct FriendsDetail: Decodable, Hashable, Sendable {
     public let tookYours: [PastCourse]
     public let bothTook: [PastCourse]
     public let boop: FriendsBoopState
+    public let avatar: Int?
 
     public init(id: String, firstName: String, lastName: String = "", classYear: Int? = nil,
                 sharedNow: [FriendsSharedClass] = [], tookYours: [PastCourse] = [],
-                bothTook: [PastCourse] = [], boop: FriendsBoopState = .canSend) {
+                bothTook: [PastCourse] = [], boop: FriendsBoopState = .canSend, avatar: Int? = nil) {
+        self.avatar = avatar
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
@@ -359,7 +376,7 @@ public struct FriendsDetail: Decodable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, firstName, lastName, classYear, sharedNow, tookYours, bothTook, boop
+        case id, firstName, lastName, classYear, sharedNow, tookYours, bothTook, boop, avatar
     }
 
     public init(from decoder: Decoder) throws {
@@ -372,6 +389,7 @@ public struct FriendsDetail: Decodable, Hashable, Sendable {
         tookYours = lenientArray(c, .tookYours, as: PastCourse.self)
         bothTook = lenientArray(c, .bothTook, as: PastCourse.self)
         boop = (try? c.decodeIfPresent(FriendsBoopState.self, forKey: .boop)) ?? .canSend
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
     }
 }
 
@@ -392,6 +410,35 @@ public struct FriendsBlocked: Decodable, Hashable, Sendable {
 public struct FriendsAck: Decodable, Sendable {
     public init() {}
     public init(from decoder: Decoder) throws {}
+}
+
+/// `avatar_set`: the new version of the student's own picture.
+public struct FriendsAvatarSet: Decodable, Hashable, Sendable {
+    public let avatar: Int?
+    public init(avatar: Int?) { self.avatar = avatar }
+
+    enum CodingKeys: String, CodingKey { case avatar }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
+    }
+}
+
+/// `avatar`: one person's picture as base64 JPEG, or null when they have none.
+public struct FriendsAvatarImage: Decodable, Hashable, Sendable {
+    public let jpeg: String?
+    public let avatar: Int?
+    public init(jpeg: String?, avatar: Int? = nil) {
+        self.jpeg = jpeg
+        self.avatar = avatar
+    }
+
+    enum CodingKeys: String, CodingKey { case jpeg, avatar }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        jpeg = (try? c.decodeIfPresent(String.self, forKey: .jpeg)) ?? nil
+        avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
+    }
 }
 
 /// The four reasons a report may carry.
@@ -428,6 +475,8 @@ public struct FriendsRequest: Encodable, Sendable, Equatable {
     public var note: String?
     public var token: String?
     public var environment: String?
+    public var id: String?
+    public var jpeg: String?
 
     public init(action: String) { self.action = action }
 
@@ -471,6 +520,11 @@ public struct FriendsRequest: Encodable, Sendable, Equatable {
     public static func report(userId: String, reason: FriendsReportReason, note: String?) -> FriendsRequest {
         var r = Self(action: "report"); r.userId = userId; r.reason = reason.rawValue; r.note = note; return r
     }
+    public static func avatarSet(jpegBase64: String) -> FriendsRequest {
+        var r = Self(action: "avatar_set"); r.jpeg = jpegBase64; return r
+    }
+    public static let avatarDelete = FriendsRequest(action: "avatar_delete")
+    public static func avatar(id: String) -> FriendsRequest { var r = Self(action: "avatar"); r.id = id; return r }
     public static func pushToken(_ token: String, environment: String) -> FriendsRequest {
         var r = Self(action: "push_token"); r.token = token; r.environment = environment; return r
     }

@@ -14,8 +14,8 @@ enum FriendsCopy {
     static let fromYourContacts = "from your contacts. nobody to add."
     static let hereNow = "here now"
     static let tookIt = "took it"
-    static let boop = "boop"
-    static let boopBack = "boop back"
+    static let boop = "tap"
+    static let boopBack = "tap back"
     static let showMeInThisClass = "show me in this class"
     static let leaveFriends = "leave friends"
 
@@ -53,7 +53,7 @@ enum FriendsCopy {
     static let tookItHeader = "took it"
     static let withYouNow = "with you now"
     static let tookWhatYouPlan = "took what you're planning"
-    static let booped = "booped 👋"
+    static let booped = "tapped 👋"
     static let block = "block"
     static let report = "report"
     static let reportTitle = "report"
@@ -69,7 +69,7 @@ enum FriendsCopy {
         }
     }
 
-    // MARK: Screens (class sheet, friend sheet, boop bar, Friends page)
+    // MARK: Screens (class sheet, friend sheet, tap bar, Friends page)
 
     static let allow = "allow"
     static let reportAndBlock = "report and block"
@@ -77,8 +77,13 @@ enum FriendsCopy {
     static let close = "close"
     static let classesHeader = "classes · who can see you in each"
     static let menuRow = "Friends"
+    static let inYourClasses = "in your classes"
+    static let settingsHeader = "settings"
+    static let removePhoto = "remove photo"
+    static let profilePhoto = "profile photo"
+    static let couldntSavePhoto = "couldn't save photo"
 
-    static func boopedYou(name: String, emoji: String) -> String { "\(name.lowercased()) booped you \(emoji)" }
+    static func boopedYou(name: String, emoji: String) -> String { "\(name.lowercased()) tapped you \(emoji)" }
     static func pennYear(_ year: Int?) -> String { year.map { "penn · \($0)" } ?? "penn" }
     static func reportName(_ name: String) -> String { "report \(name.lowercased())" }
     static func blockTitle(_ name: String) -> String { "block \(name.lowercased())?" }
@@ -89,7 +94,7 @@ enum FriendsCopy {
     }
     static func friendsInClass(_ n: Int) -> String { "\(n) \(n == 1 ? "friend" : "friends") in this class" }
     static func friendsTookClass(_ n: Int) -> String { "\(n) \(n == 1 ? "friend" : "friends") took this" }
-    static func boopLabel(_ emoji: String) -> String { "boop \(emoji)" }
+    static func boopLabel(_ emoji: String) -> String { "tap \(emoji)" }
     static let emoji = ["👋", "🫶", "😂", "🔥", "📚", "☕"]
 
     // MARK: Hints on cards and rows
@@ -108,9 +113,9 @@ enum FriendsCopy {
     static func hereNowCount(_ n: Int) -> String { "\(hereNow) · \(n)" }
     static func tookCount(_ n: Int) -> String { "\(tookIt) · \(n)" }
 
-    /// The dark bar above the tab bar: "maya booped you 👋 · CIS 1210 · boop back".
+    /// The dark bar above the tab bar: "maya tapped you 👋 · CIS 1210 · tap back".
     static func boopBar(name: String, emoji: String, code: String?) -> String {
-        [ "\(name.lowercased()) booped you \(emoji)", code, boopBack ].compactMap { $0 }.joined(separator: " · ")
+        [ "\(name.lowercased()) tapped you \(emoji)", code, boopBack ].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: Errors, one short line each
@@ -120,14 +125,14 @@ enum FriendsCopy {
         case .offline: return "no connection"
         case .updateRequired: return "update smooth to use friends"
         case .rateLimited: return "too many tries. try later."
-        case .boopCap: return "that's enough boops for today"
+        case .boopCap: return "that's enough taps for today"
         case .invalidCode: return "that code didn't work"
         case .emailFailed: return "couldn't send the code"
         case .badRequest: return "that didn't work"
         case .nameLocked: return "name can change once a month"
         case .notReady: return "add your name and number first"
         case .notVisible: return "turn on show me first"
-        case .waiting: return "waiting for a boop back"
+        case .waiting: return "waiting for a tap back"
         case .notVerified: return "verify your penn email first"
         case .notFound: return "not found"
         case .forbidden: return "not allowed"
@@ -140,6 +145,18 @@ enum FriendsCopy {
         }
     }
 
+    /// Every string a student can read that is built from words and not data
+    /// (the functions' output for sample inputs), so the
+    /// register test can scan them as well as the fixed ones.
+    static var allSamples: [String] {
+        allStrings + [
+            boopedYou(name: "Maya", emoji: "👋"), boopLabel("👋"), boopBar(name: "Maya", emoji: "👋", code: "CIS 1210"),
+            pennYear(2028), reportName("Maya"), blockTitle("Maya"), reportConfirmTitle("Maya"), shown(2),
+            switchSubtitle(name: "maya", year: 2028), friendsInClass(2), friendsTookClass(2), hereNowCount(2),
+            tookCount(2), inThisClass(names: ["maya", "jordan"]) ?? "",
+        ] + emoji
+    }
+
     /// Every fixed string, for the register pin.
     static var allStrings: [String] {
         [showMeToContacts, classNamesOnly, seeWhosInThisClass, fromYourContacts, hereNow, tookIt, boop, boopBack,
@@ -148,7 +165,8 @@ enum FriendsCopy {
          allowContacts, visibleSwitch, classesYouTook, friendsHeader, blockedHeader, unblock, nobodyYet, noFriends,
          leaveConfirmTitle, leaveConfirmButton, cancel, done, hereNowHeader, tookItHeader, withYouNow,
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
-         dismiss, close, classesHeader]
+         dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
+         couldntSavePhoto]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

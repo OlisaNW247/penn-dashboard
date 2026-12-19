@@ -114,6 +114,12 @@ protocol FriendsAPI: Sendable {
     func report(userId: String, reason: FriendsReportReason, note: String?) async throws
     func pushToken(_ token: String, environment: String) async throws
     func pushTokenDelete(_ token: String) async throws
+
+    // Profile pictures. `avatarSet` answers the new version (nil when the
+    // server did not say); `avatarFetch` answers base64 JPEG or null.
+    func avatarSet(jpeg: Data) async throws -> Int?
+    func avatarDelete() async throws
+    func avatarFetch(id: String) async throws -> FriendsAvatarImage
 }
 
 /// The live implementation over the app's one backend client, which attaches
@@ -227,5 +233,18 @@ struct LiveFriendsClient: FriendsAPI {
 
     func pushTokenDelete(_ token: String) async throws {
         let _: FriendsAck = try await send(Self.friends, .pushTokenDelete(token))
+    }
+
+    func avatarSet(jpeg: Data) async throws -> Int? {
+        let answer: FriendsAvatarSet = try await send(Self.friends, .avatarSet(jpegBase64: jpeg.base64EncodedString()))
+        return answer.avatar
+    }
+
+    func avatarDelete() async throws {
+        let _: FriendsAck = try await send(Self.friends, .avatarDelete)
+    }
+
+    func avatarFetch(id: String) async throws -> FriendsAvatarImage {
+        try await send(Self.friends, .avatar(id: id))
     }
 }

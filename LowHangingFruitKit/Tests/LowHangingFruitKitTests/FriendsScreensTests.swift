@@ -62,7 +62,7 @@ struct FriendsScreensPureTests {
 
     @Test("new copy: the strings, the counts and the accessibility lines")
     func copy() {
-        #expect(FriendsCopy.boopedYou(name: "Maya", emoji: "👋") == "maya booped you 👋")
+        #expect(FriendsCopy.boopedYou(name: "Maya", emoji: "👋") == "maya tapped you 👋")
         #expect(FriendsCopy.pennYear(2028) == "penn · 2028")
         #expect(FriendsCopy.reportName("Maya") == "report maya")
         #expect(FriendsCopy.reportAndBlock == "report and block")

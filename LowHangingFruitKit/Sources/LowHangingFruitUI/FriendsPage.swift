@@ -1,10 +1,16 @@
 import SwiftUI
 import LowHangingFruitKit
+#if canImport(PhotosUI)
+import PhotosUI
+#endif
 
-/// Menu → Friends (mock C6): the switch, per-class toggles drawn like the
-/// Alarm page's class rows, the classes you took, friends, blocked, leave.
-/// Pushed on the dashboard's stack as `DashRoute.friends`, reachable only
-/// while `friendsAvailable`. There is no row for adding by link: nothing builds it.
+/// Menu → Friends (mock C6), and the degree tab's friends button: the student's
+/// own picture and name, then the people (each current class that has friends,
+/// then all friends, each with a tap button), then the settings: the switch,
+/// per-class toggles drawn like the Alarm page's class rows, the classes you
+/// took, blocked, leave. Pushed on the dashboard's stack as
+/// `DashRoute.friends` or on the degree tab's, reachable only while
+/// `friendsAvailable`. There is no row for adding by link: nothing builds it.
 struct FriendsPage: View {
     @EnvironmentObject var state: AppState
     @Environment(\.friendsUI) private var friendsUI
@@ -16,6 +22,19 @@ struct FriendsPage: View {
     @State private var blockedOpen = false
     @State private var confirmingLeave = false
     @State private var line: String?
+    /// The friends of each current class, worked out in `.task` from the
+    /// snapshot, never in `body`.
+    @State private var groups: [FriendsClassGroup] = []
+#if canImport(PhotosUI)
+    @State private var pickerItem: PhotosPickerItem?
+#endif
+    @State private var savingPhoto = false
+
+    /// What `groups` is made from; a change reruns the task.
+    private struct GroupInput: Hashable {
+        let snapshot: FriendsSnapshot
+        let courses: [String]
+    }
 
     var body: some View {
         let setup = state.friendsSetup
@@ -24,7 +43,7 @@ struct FriendsPage: View {
                 SmoothFormHeader(title: FriendsCopy.title, accent: .smoothCobalt, spark: .smoothMarigold)
                     .padding(.bottom, 4)
 
-                switchCard(setup)
+                profileHeader(setup)
                     .padding(.top, 10)
 
                 if let line {
@@ -33,6 +52,27 @@ struct FriendsPage: View {
                         .foregroundStyle(Color.smoothTomatoInk)
                         .padding(.top, 8)
                 }
+
+                if !groups.isEmpty {
+                    section(FriendsCopy.inYourClasses)
+                    ForEach(groups) { group in
+                        classGroupHeader(group)
+                        ForEach(group.friends) { friend in friendRow(friend) }
+                    }
+                }
+
+                section(FriendsCopy.friendsHeader)
+                if state.friends.friends.isEmpty {
+                    Text(FriendsCopy.noFriends)
+                        .font(.lhfSans(14))
+                        .foregroundStyle(Color.smoothMuted)
+                        .padding(.vertical, 8)
+                } else {
+                    ForEach(state.friends.friends) { friend in friendRow(friend) }
+                }
+
+                section(FriendsCopy.settingsHeader)
+                switchCard(setup)
 
                 let courses = state.visibleCourseCodes()
                 if !courses.isEmpty {
@@ -49,33 +89,6 @@ struct FriendsPage: View {
                             Text(course.term.lowercased()).font(.lhfMono(12)).foregroundStyle(Color.smoothMuted)
                         }
                         .padding(.vertical, 8)
-                    }
-                }
-
-                section(FriendsCopy.friendsHeader)
-                if state.friends.friends.isEmpty {
-                    Text(FriendsCopy.noFriends)
-                        .font(.lhfSans(14))
-                        .foregroundStyle(Color.smoothMuted)
-                        .padding(.vertical, 8)
-                } else {
-                    ForEach(state.friends.friends) { friend in
-                        Button { friendsUI.openFriend(friend.id) } label: {
-                            FriendsRowShell(pad: 10) {
-                                HStack(spacing: 12) {
-                                    FriendsFace(first: friend.firstName, last: friend.lastName, size: 36)
-                                    Text("\(friend.firstName) \(friend.lastName)".lowercased())
-                                        .font(.lhfSans(16, weight: .semibold))
-                                        .foregroundStyle(Color.smoothInk)
-                                }
-                            } trailing: {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Color.smoothMuted)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
 
@@ -122,6 +135,9 @@ struct FriendsPage: View {
             blocked = await state.friendsBlocked()
             past = await state.friendsAllPastCourses()
         }
+        .task(id: GroupInput(snapshot: state.friends, courses: state.visibleCourseCodes())) {
+            groups = FriendsClassGroup.make(snapshot: state.friends, courses: state.visibleCourseCodes())
+        }
         .confirmationDialog(FriendsCopy.leaveConfirmTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
             Button(FriendsCopy.leaveConfirmButton, role: .destructive) {
                 Task {
@@ -131,6 +147,102 @@ struct FriendsPage: View {
             }
             Button(FriendsCopy.cancel, role: .cancel) {}
         }
+    }
+
+    // MARK: The student
+
+    /// Their own picture (64 pt) and name. The picture is a `PhotosPicker`;
+    /// the menu beside the name offers "remove photo" once one is set.
+    private func profileHeader(_ setup: FriendsSetup) -> some View {
+        let name = [setup.firstName, setup.lastName].compactMap { $0 }.joined(separator: " ").lowercased()
+        return HStack(spacing: 14) {
+#if canImport(PhotosUI)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                FriendAvatarView(id: AppState.ownAvatarID, version: setup.avatar,
+                                 first: setup.firstName ?? "", last: setup.lastName ?? "", size: 64)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.smoothPaper)
+                            .frame(width: 22, height: 22)
+                            .background(Color.smoothInk, in: Circle())
+                            .offset(x: 4, y: 4)
+                    }
+            }
+            .buttonStyle(.plain)
+            .disabled(savingPhoto)
+            .accessibilityLabel(FriendsCopy.profilePhoto)
+            .onChange(of: pickerItem) { _, item in
+                guard let item else { return }
+                Task { await savePhoto(item) }
+            }
+#else
+            FriendAvatarView(id: AppState.ownAvatarID, version: setup.avatar,
+                             first: setup.firstName ?? "", last: setup.lastName ?? "", size: 64)
+#endif
+            Text(name)
+                .font(.lhfSans(22, weight: .bold))
+                .foregroundStyle(Color.smoothInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 8)
+            if setup.avatar != nil {
+                Menu {
+                    Button(FriendsCopy.removePhoto, role: .destructive) { Task { await removePhoto() } }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.smoothMuted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(FriendsCopy.profilePhoto)
+            }
+        }
+    }
+
+#if canImport(PhotosUI)
+    private func savePhoto(_ item: PhotosPickerItem) async {
+        savingPhoto = true
+        defer { savingPhoto = false; pickerItem = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
+            line = FriendsCopy.couldntSavePhoto
+            return
+        }
+        line = (await state.friendsSetAvatar(data)).error == nil ? nil : FriendsCopy.couldntSavePhoto
+    }
+#endif
+
+    private func removePhoto() async {
+        line = (await state.friendsRemoveAvatar()).error == nil ? nil : FriendsCopy.couldntSavePhoto
+    }
+
+    // MARK: People
+
+    /// A current class: its dot and code, opening the class sheet.
+    private func classGroupHeader(_ group: FriendsClassGroup) -> some View {
+        Button { friendsUI.openClass(group.code, .here) } label: {
+            FriendsRowShell(pad: 10) {
+                HStack(spacing: 12) {
+                    Circle().fill(courseAccent(for: group.code)).frame(width: 9, height: 9)
+                    Text(group.code)
+                        .font(.lhfSans(16, weight: .bold))
+                        .foregroundStyle(Color.smoothInk)
+                }
+            } trailing: {
+                HStack(spacing: 6) {
+                    Text("\(group.friends.count)").font(.lhfMono(12))
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(Color.smoothMuted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func friendRow(_ friend: FriendsFriend) -> some View {
+        FriendsTapRow(friend: friend, line: $line)
     }
 
     private func section(_ title: String) -> some View {
@@ -213,5 +325,52 @@ struct FriendsPage: View {
             blocked.removeAll { $0.id == id }
             await state.friendsPass(force: true)
         }
+    }
+}
+
+
+/// One person: avatar and name (opens their sheet) and the tap button, with the
+/// same states and the same long-press emoji row as the class sheet. Each row
+/// keeps its own emoji state, so the same friend under two classes opens
+/// their own row only.
+private struct FriendsTapRow: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.friendsUI) private var friendsUI
+
+    let friend: FriendsFriend
+    @Binding var line: String?
+    @State private var emojiOpen = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FriendsRowShell(pad: 9) {
+                Button { friendsUI.openFriend(friend.id) } label: {
+                    HStack(spacing: 12) {
+                        FriendAvatarView(id: friend.id, version: friend.avatar, first: friend.firstName,
+                                         last: friend.lastName, size: 36)
+                        Text("\(friend.firstName) \(friend.lastName)".lowercased())
+                            .font(.lhfSans(16, weight: .semibold))
+                            .foregroundStyle(Color.smoothInk)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } trailing: {
+                FriendsBoopButton(
+                    state: friend.boop,
+                    onTap: { send("👋") },
+                    onLongPress: { emojiOpen.toggle() },
+                    name: friend.firstName.lowercased())
+            }
+            if emojiOpen {
+                FriendsEmojiRow { send($0) }
+            }
+        }
+    }
+
+    private func send(_ emoji: String) {
+        emojiOpen = false
+        Task { line = await state.friendsSendBoop(to: friend.id, emoji: emoji) }
     }
 }

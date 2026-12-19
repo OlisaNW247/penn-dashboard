@@ -1,5 +1,6 @@
 import SwiftUI
 import LowHangingFruitKit
+import ImageIO
 
 // What the friends hints need from the app without the cards and rows knowing
 // about `AppState` (cards stay usable in previews, as `courseNameOverrides`
@@ -108,7 +109,48 @@ struct FriendsFace: View {
     }
 }
 
-/// "boop", "boop back" or the muted "booped 👋". One tap sends 👋; a long press
+/// A person's picture in the same continuous-corner squircle the initials sit
+/// in, once it is loaded; the initials until then (and always when the person
+/// has none). The picture is looked up in a `.task` keyed on the version, never
+/// in `body`, and decoded with ImageIO so it needs no UIKit or AppKit branch.
+struct FriendAvatarView: View {
+    @EnvironmentObject private var state: AppState
+
+    let id: String
+    let version: Int?
+    let first: String
+    let last: String
+    var size: CGFloat = 38
+
+    @State private var picture: CGImage?
+
+    var body: some View {
+        ZStack {
+            FriendsFace(first: first, last: last, size: size)
+            if let picture {
+                Image(decorative: picture, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            }
+        }
+        .frame(width: size, height: size)
+        .task(id: "\(id)-\(version ?? -1)") {
+            guard let version else { picture = nil; return }
+            let data = await state.friendAvatar(id: id, version: version)
+            picture = data.flatMap(Self.decode)
+        }
+    }
+
+    nonisolated static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0
+        else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+}
+
+/// "tap", "tap back" or the muted "tapped 👋". One tap sends 👋; a long press
 /// asks for the six-emoji row. Gestures, not a `Button`, so the long press has
 /// somewhere to go.
 struct FriendsBoopButton: View {
@@ -123,7 +165,7 @@ struct FriendsBoopButton: View {
             Text(FriendsCopy.booped)
                 .font(.lhfMono(11))
                 .foregroundStyle(Color.smoothMuted)
-                .accessibilityLabel("booped \(name), waiting for a boop back")
+                .accessibilityLabel("tapped \(name), waiting for a tap back")
         case .canSend, .canReply:
             Text(state == .canReply ? FriendsCopy.boopBack : FriendsCopy.boop)
                 .font(.lhfSans(14, weight: .bold))

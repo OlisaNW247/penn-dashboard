@@ -129,7 +129,7 @@ struct ClassSheet: View {
             ForEach(data.here) { person in
                 VStack(spacing: 0) {
                     FriendsRowShell(pad: 9) {
-                        personLabel(person.id, first: person.firstName, last: person.lastName)
+                        personLabel(person.id, first: person.firstName, last: person.lastName, avatar: person.avatar)
                     } trailing: {
                         FriendsBoopButton(
                             state: state.friendsBoopState(of: person.id),
@@ -151,7 +151,7 @@ struct ClassSheet: View {
             FriendsSectionLabel(text: FriendsCopy.tookCount(data.took.count))
             ForEach(data.took) { person in
                 FriendsRowShell(pad: 9) {
-                    personLabel(person.id, first: person.firstName, last: person.lastName)
+                    personLabel(person.id, first: person.firstName, last: person.lastName, avatar: person.avatar)
                 } trailing: {
                     if let term = person.term {
                         Text(term.lowercased())
@@ -163,10 +163,10 @@ struct ClassSheet: View {
         }
     }
 
-    private func personLabel(_ id: String, first: String, last: String) -> some View {
+    private func personLabel(_ id: String, first: String, last: String, avatar: Int?) -> some View {
         Button { friendsUI.openFriend(id) } label: {
             HStack(spacing: 12) {
-                FriendsFace(first: first, last: last, size: 38)
+                FriendAvatarView(id: id, version: avatar, first: first, last: last, size: 38)
                 Text("\(first) \(last)".lowercased())
                     .font(.lhfSans(16, weight: .bold))
                     .foregroundStyle(Color.smoothInk)

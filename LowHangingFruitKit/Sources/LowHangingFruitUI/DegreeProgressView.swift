@@ -256,6 +256,10 @@ struct DegreeProgressView: View {
     /// present over another presenter's sheet.
     @State private var editTerm: PlanSheetTarget?
     @State private var showAdvisorQuestions = false
+    /// The header's friends button pushes the Friends page here, so back
+    /// returns to the degree tab (the same page the home menu opens).
+    @State private var showFriends = false
+    @Environment(\.friendsUI) private var friendsUI
     /// Set by the start page's button: the next audit to land is the first.
     @State private var introRequested = false
     @State private var intro: StairMomentVariant?
@@ -278,7 +282,8 @@ struct DegreeProgressView: View {
                 DegreeHubPage(open: { route = $0 }, openTerm: { termRoute = DegreeTermRoute(termCode: $0) },
                               openEdit: { editTerm = PlanSheetTarget(termCode: $0) },
                               openAdvisorQuestions: { showAdvisorQuestions = true },
-                              openProposal: { proposalRoute = DegreeProposalRoute(messageID: $0) })
+                              openProposal: { proposalRoute = DegreeProposalRoute(messageID: $0) },
+                              openFriends: { showFriends = true })
             } else {
                 DegreeStartPage(onAudit: startFirstAudit)
             }
@@ -334,6 +339,13 @@ struct DegreeProgressView: View {
         .navigationDestination(item: $termRoute) { term in
             DegreeTermPage(termCode: term.termCode, openEdit: { editTerm = PlanSheetTarget(termCode: $0) })
         }
+        .navigationDestination(isPresented: $showFriends) {
+            // Pushed content does not always inherit the host's environment,
+            // and the page's rows open sheets through `friendsUI`.
+            FriendsPage()
+                .environmentObject(state)
+                .environment(\.friendsUI, friendsUI)
+        }
         .navigationDestination(item: $proposalRoute) { proposal in
             DegreeProposalPage(messageID: proposal.messageID)
         }
@@ -361,7 +373,7 @@ struct DegreeProgressView: View {
         }
         // The sign-in page, unless a page or a sheet is up: each presents its own.
         .pathSignInSheet(enabled: route == nil && termRoute == nil && proposalRoute == nil
-                         && editTerm == nil && !showAdvisorQuestions)
+                         && editTerm == nil && !showAdvisorQuestions && !showFriends)
     }
 
     /// The start page's button: the student's own ask, so the portal may type

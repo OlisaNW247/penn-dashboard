@@ -87,6 +87,8 @@ public struct FriendsSetup: Hashable, Sendable {
     public var visible: Bool
     public var contactsAllowed: Bool
     public var hiddenCourses: [String]
+    /// The version of the student's own profile picture, nil when none.
+    public var avatar: Int?
 
     public static let empty = FriendsSetup(loaded: false, verified: false, email: nil, firstName: nil,
                                            lastName: nil, hasPhone: false, visible: false,
@@ -94,7 +96,8 @@ public struct FriendsSetup: Hashable, Sendable {
 
     public init(loaded: Bool = false, verified: Bool = false, email: String? = nil, firstName: String? = nil,
                 lastName: String? = nil, hasPhone: Bool = false, visible: Bool = false,
-                contactsAllowed: Bool = false, hiddenCourses: [String] = []) {
+                contactsAllowed: Bool = false, hiddenCourses: [String] = [], avatar: Int? = nil) {
+        self.avatar = avatar
         self.loaded = loaded
         self.verified = verified
         self.email = email
@@ -130,6 +133,7 @@ public struct FriendsSetup: Hashable, Sendable {
         lastName = status.lastName
         hasPhone = status.hasPhone
         visible = status.visible
+        avatar = status.avatar
     }
 }
 

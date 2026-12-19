@@ -81,7 +81,7 @@ struct FriendSheet: View {
 
     private var head: some View {
         HStack(spacing: 12) {
-            FriendsFace(first: first, last: last, size: 48)
+            FriendAvatarView(id: id, version: detail?.avatar ?? friend?.avatar, first: first, last: last, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(fullName)
                     .font(.lhfSans(24, weight: .bold))

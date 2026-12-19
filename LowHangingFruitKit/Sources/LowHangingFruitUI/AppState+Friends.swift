@@ -117,6 +117,7 @@ extension AppState {
     func clearFriendsLocally() {
         friendsGeneration += 1
         friendsCache.clear()
+        clearFriendAvatars()
         friends = .empty
         friendsSetup = .empty
         friendsCacheLoaded = false
@@ -384,6 +385,7 @@ extension AppState {
             await friendsPass(force: true)
         } else {
             friendsCache.clear()
+            clearFriendAvatars()
             friends = .empty
             friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         }
@@ -462,7 +464,8 @@ extension AppState {
         next.friends = next.friends.map { friend in
             guard friend.id == id else { return friend }
             return FriendsFriend(id: friend.id, firstName: friend.firstName, lastName: friend.lastName,
-                                 classYear: friend.classYear, shared: friend.shared, boop: .waiting)
+                                 classYear: friend.classYear, shared: friend.shared, boop: .waiting,
+                                 avatar: friend.avatar)
         }
         // Replying answers the boop that was waiting.
         next.boops.removeAll { $0.from == id }
