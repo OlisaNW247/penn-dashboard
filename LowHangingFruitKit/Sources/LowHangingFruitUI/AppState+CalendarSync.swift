@@ -42,9 +42,9 @@ extension AppState {
         calendarIsPennForTesting ?? (canvasInstallation.id == CanvasInstallation.penn.id)
     }
 
-    /// "classes + exams" is offered only on a Penn install, where the
+    /// the "classes" switch is offered only on a Penn install, where the
     /// registrar's meetings are known, and only while a term's dates are
-    /// known (`PennTermDates`, empty until the owner chooses a source).
+    /// known (`PennTermDates`).
     func calendarClassesAvailable(now: Date) -> Bool {
         calendarIsPenn && calendarTermProvider(now) != nil
     }
@@ -112,8 +112,14 @@ extension AppState {
 
     /// The student's own meetings, class by class. With no known section a
     /// class contributes nothing (`CalendarEventBuilder.ownMeetings`).
-    func calendarClassInputs() -> [CalendarEventBuilder.ClassInput] {
-        WeeklyScheduleLine.entries(knowledge: courseKnowledge, courseIDs: nil).map {
+    /// Only sites of the term being written (`courseIDsForClasses`).
+    func calendarClassInputs(term: CalendarEventBuilder.TermDates?, now: Date) -> [CalendarEventBuilder.ClassInput] {
+        guard let term else { return [] }
+        let zone = TimeZone(identifier: "America/New_York") ?? .current
+        let ids = CalendarEventBuilder.courseIDsForClasses(
+            sites: canvasCourseSummaries().map { (courseID: $0.courseID, name: $0.name) },
+            term: term, today: CalendarDay.string(for: now, in: zone))
+        return WeeklyScheduleLine.entries(knowledge: courseKnowledge, courseIDs: ids).map {
             .init(code: $0.code, meetings: CalendarEventBuilder.ownMeetings($0.meetings, ownSections: $0.studentSections))
         }
     }
@@ -203,7 +209,7 @@ extension AppState {
             let effective = state.choice.effective(classesAvailable: classesAvailable)
             let desired = Self.calendarDesiredDrafts(
                 items: items, choice: state.choice, classesAvailable: classesAvailable,
-                classInputs: effective.includesClasses ? calendarClassInputs() : [], term: term,
+                classInputs: effective.includesClasses ? calendarClassInputs(term: term, now: now) : [], term: term,
                 now: now, timeZone: .current,
                 classTimeZone: TimeZone(identifier: "America/New_York") ?? .current)
             let today = CalendarDay.string(for: now, in: .current)
@@ -370,6 +376,8 @@ enum CalendarSyncCopy {
     static let apple = "apple calendar"
     static let google = "google calendar"
     static let choiceHeader = "show on calendar"
+    static let examsToggle = "exams"
+    static let classesToggle = "classes"
     static let disconnect = "disconnect"
     static let reconnectLine = "reconnect to keep your calendar updated"
     static let reconnect = "reconnect"
@@ -388,7 +396,7 @@ enum CalendarSyncCopy {
     /// Everything a student reads, lowercased by the title rows' own rule
     /// ("Calendar" is the page's title in the same capital the other pages use).
     static var all: [String] {
-        [prompt, apple, google, choiceHeader, disconnect, reconnectLine, reconnect, removeTitle, remove,
+        [prompt, apple, google, choiceHeader, examsToggle, classesToggle, disconnect, reconnectLine, reconnect, removeTitle, remove,
          keep, cancel, canvasDisconnectAddition] + CalendarSyncChoice.allCases.map(\.label)
     }
 }

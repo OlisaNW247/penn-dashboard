@@ -239,6 +239,19 @@ struct CalendarSyncDraftsTests {
         #expect(both.contains { $0.key.hasPrefix("class:") })
     }
 
+    @Test("exams and classes are independent switches")
+    func independent() {
+        let exam = F.item("a", due: F.local(12, 15, 9))
+        let own = CalendarEventBuilder.ownMeetings([F.meeting()], ownSections: ["001"])
+        let inputs = [CalendarEventBuilder.ClassInput(code: "CIS 2400", meetings: own)]
+        let onlyClasses = drafts([exam], choice: .classes, classesAvailable: true, inputs: inputs, term: F.term)
+        #expect(!onlyClasses.isEmpty && onlyClasses.allSatisfy { $0.key.hasPrefix("class:") })
+        let onlyExams = drafts([exam], choice: .exams, classesAvailable: true, inputs: inputs, term: F.term)
+        #expect(onlyExams.count == 1 && onlyExams.allSatisfy { $0.key.hasPrefix("exam:") })
+        let both = drafts([exam], choice: .classesAndExams, classesAvailable: true, inputs: inputs, term: F.term)
+        #expect(both.contains { $0.key.hasPrefix("class:") } && both.contains { $0.key.hasPrefix("exam:") })
+    }
+
     @Test("with no own section no class event is written")
     func noOwnSection() {
         let none = CalendarEventBuilder.ownMeetings([F.meeting()], ownSections: [])
@@ -283,13 +296,13 @@ struct CalendarSyncAvailabilityTests {
         let penn = try CalendarSyncRig(penn: true, term: CalendarSyncFixtures.term)
         defer { penn.cleanUp() }
         #expect(penn.state.calendarClassesAvailable)
-        #expect(CalendarSyncChoice.options(classesAvailable: penn.state.calendarClassesAvailable).count == 3)
+        #expect(CalendarSyncChoice.options(classesAvailable: penn.state.calendarClassesAvailable).count == 4)
     }
 
-    @Test("the shipped term table is empty on purpose")
-    func tableEmpty() {
-        #expect(PennTermDates.terms.isEmpty)
-        #expect(PennTermDates.current(now: CalendarSyncFixtures.now, timeZone: .current) == nil)
+    @Test("the shipped term table is Penn's published calendar")
+    func tableShipped() {
+        #expect(PennTermDates.terms.count == 3)
+        #expect(PennTermDates.terms.allSatisfy { $0.termCode != nil })
     }
 }
 
@@ -361,6 +374,19 @@ struct CalendarSyncPassTests {
         #expect(r.state.calendarSync.synced.isEmpty)
         #expect(r.state.calendarSync.provider == .apple)
         #expect(r.state.calendarSync.choice == .off)
+    }
+
+    @Test("switching from classes + exams to classes alone deletes the exam events ahead")
+    func classesOnly() async throws {
+        let r = try CalendarSyncRig(choice: .classesAndExams, penn: true, term: CalendarSyncFixtures.term)
+        defer { r.cleanUp() }
+        await r.pass([exam("a")])
+        #expect(r.state.calendarSync.synced.count == 1)
+        r.state.setCalendarChoice(.classes)
+        await r.pass([exam("a")])
+        #expect(r.backend.mutations.filter { $0.hasPrefix("delete") }.count == 1)
+        #expect(r.state.calendarSync.synced.isEmpty)
+        #expect(r.state.calendarSync.choice == .classes)
     }
 
     @Test("a calendar the student deleted is recreated once, with every event")

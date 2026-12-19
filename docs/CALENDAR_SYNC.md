@@ -10,7 +10,7 @@ optional extra, and assignments are not offered.
 ## What it does
 
 Menu → Calendar. The student connects Apple Calendar or Google Calendar and
-picks **off / exams / classes + exams**. Smooth creates one calendar named
+switches on **exams**, **classes**, or both. Smooth creates one calendar named
 "Smooth" there and writes only into it, from the phone. Nothing passes through
 Smooth's servers.
 
@@ -18,7 +18,9 @@ Smooth's servers.
   deduplication, from today on. A date with no time is an all-day event. A
   Registrar final carries its room and end time.
 - **Classes** are the student's own sections as weekly repeating events for
-  the term (Penn only, and only once the term's dates are bundled; see Open).
+  the term (Penn only). The term's dates are bundled from Penn's published
+  calendar in `PennTermDates` and need a new entry each year. Only Canvas
+  sites of that term get events, so nothing is written between terms.
 - A moved exam updates its event. A dropped one is deleted. An exam whose day
   has passed is left alone.
 - Disconnect asks once, then removes the Smooth calendar and forgets the
@@ -128,7 +130,7 @@ The steps as they were followed, for the record:
 
 1. Menu → Calendar → apple calendar → Allow. Leave it on "exams". Open
    Apple's Calendar: a "Smooth" calendar holds the finals, with rooms.
-2. Switch to "classes + exams" (once term dates are bundled): the week fills
+2. Turn on "classes" (once the term's Canvas sites exist): the week fills
    with repeating classes.
 3. Move an exam's date (edit date on its card): the event moves and there is
    still one of it.
@@ -138,8 +140,7 @@ The steps as they were followed, for the record:
 
 ## Open
 
-- **Penn's term dates.** The app holds no academic calendar: no first or last
-  class day, no breaks. Repeating classes need them. Until Olisa picks a
-  source, "classes + exams" is not offered.
+- **Classes have not been seen on a phone.** Spring 2027 sites are the
+  first chance; check the week fills in January.
 - App Store privacy label and `docs/appstore/REVIEW_NOTES.md`: calendar access
   is new. Notes for Olisa and Marco are in `ROADMAP.md`.

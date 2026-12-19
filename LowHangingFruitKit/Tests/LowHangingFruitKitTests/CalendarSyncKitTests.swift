@@ -24,16 +24,34 @@ private func exam(
 @Suite("CalendarSync choice")
 struct CalendarSyncChoiceTests {
     @Test func optionsAndEffective() {
-        #expect(CalendarSyncChoice.options(classesAvailable: true) == [.off, .exams, .classesAndExams])
+        #expect(CalendarSyncChoice.options(classesAvailable: true) == [.off, .exams, .classes, .classesAndExams])
         #expect(CalendarSyncChoice.options(classesAvailable: false) == [.off, .exams])
         #expect(CalendarSyncChoice.classesAndExams.effective(classesAvailable: false) == .exams)
         #expect(CalendarSyncChoice.classesAndExams.effective(classesAvailable: true) == .classesAndExams)
         #expect(CalendarSyncChoice.off.effective(classesAvailable: false) == .off)
+        #expect(CalendarSyncChoice.classes.effective(classesAvailable: false) == .off)
+        #expect(CalendarSyncChoice.classes.effective(classesAvailable: true) == .classes)
         #expect(CalendarSyncChoice.defaultWhenConnecting == .exams)
     }
 
+    @Test func switchesRoundTripAndRawValues() throws {
+        for exams in [false, true] {
+            for classes in [false, true] {
+                let c = CalendarSyncChoice(exams: exams, classes: classes)
+                #expect(c.includesExams == exams && c.includesClasses == classes)
+            }
+        }
+        #expect(CalendarSyncChoice.allCases.count == 4)
+        #expect(CalendarSyncChoice.off.rawValue == "off")
+        #expect(CalendarSyncChoice.exams.rawValue == "exams")
+        #expect(CalendarSyncChoice.classesAndExams.rawValue == "classesAndExams")
+        #expect(CalendarSyncChoice.classes.rawValue == "classes")
+        let stored = try JSONDecoder().decode(CalendarSyncChoice.self, from: Data("\"classesAndExams\"".utf8))
+        #expect(stored == .classesAndExams)
+    }
+
     @Test func labelsAndFlags() {
-        #expect(CalendarSyncChoice.allCases.map(\.label) == ["off", "exams", "classes + exams"])
+        #expect(CalendarSyncChoice.allCases.map(\.label) == ["off", "exams", "classes", "classes + exams"])
         #expect(!CalendarSyncChoice.off.includesExams && !CalendarSyncChoice.off.includesClasses)
         #expect(CalendarSyncChoice.exams.includesExams && !CalendarSyncChoice.exams.includesClasses)
         #expect(CalendarSyncChoice.classesAndExams.includesExams && CalendarSyncChoice.classesAndExams.includesClasses)
@@ -431,5 +449,64 @@ struct CalendarSyncGoogleRequestTests {
         #expect(GoogleCalendarRequests.classify(status: 403) == .forbidden)
         #expect(GoogleCalendarRequests.classify(status: 500) == .transient)
         #expect(GoogleCalendarRequests.classify(status: 429) == .transient)
+    }
+}
+
+@Suite("CalendarSync Penn terms")
+struct CalendarSyncPennTermsTests {
+    static let tz = TimeZone(identifier: "America/New_York")!
+    static func at(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        var c = Calendar(identifier: .gregorian); c.timeZone = tz
+        return c.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    @Test("first and last class days fall on the stated weekdays; skipped days sit inside, sorted")
+    func table() {
+        // CalendarDay.weekday: 1 = Sunday ... 7 = Saturday.
+        let expected: [String: (first: Int, last: Int)] = ["202630": (3, 2), "202710": (4, 3), "202730": (3, 2)]
+        #expect(PennTermDates.terms.count == 3)
+        for term in PennTermDates.terms {
+            let code = term.termCode ?? ""
+            #expect(Term(code: code) != nil)
+            #expect(CalendarDay.weekday(of: term.firstClassDay) == expected[code]?.first)
+            #expect(CalendarDay.weekday(of: term.lastClassDay) == expected[code]?.last)
+            #expect(term.skippedDays == term.skippedDays.sorted())
+            #expect(term.skippedDays.allSatisfy { $0 >= term.firstClassDay && $0 <= term.lastClassDay })
+        }
+    }
+
+    @Test("current term on the dates that matter")
+    func current() {
+        func code(_ y: Int, _ m: Int, _ d: Int) -> String? {
+            PennTermDates.current(now: Self.at(y, m, d), timeZone: Self.tz)?.termCode
+        }
+        #expect(code(2026, 12, 19) == "202710")
+        #expect(code(2027, 2, 1) == "202710")
+        #expect(code(2027, 6, 15) == nil)
+        #expect(code(2027, 8, 1) == "202730")
+    }
+
+    @Test("a Tuesday class skips the Tuesday before Thanksgiving, a Monday class Labor Day")
+    func skipped() {
+        let fall = PennTermDates.terms.first { $0.termCode == "202730" }!
+        func skipped(_ weekday: Int) -> [String] {
+            let m = ClassMeeting(sectionID: "CIS-2400-001", activity: "LEC", weekday: weekday, startMinutes: 600, endMinutes: 660, room: nil)
+            let d = CalendarEventBuilder.classDrafts([.init(code: "CIS 2400", meetings: [m])], term: fall, timeZone: Self.tz)
+            return d.first?.recurrence?.skippedDays ?? []
+        }
+        #expect(skipped(3).contains("2027-11-23"))
+        #expect(skipped(2).contains("2027-09-06"))
+    }
+
+    @Test("only the right term's sites write classes")
+    func courseFilter() {
+        let spring = PennTermDates.terms.first { $0.termCode == "202710" }!
+        let sites = [(courseID: "1", name: "PSYC 1010-005 202710 Intro"),
+                     (courseID: "2", name: "CIS 2400-001 202630 Systems"),
+                     (courseID: "3", name: "Sociology")]
+        #expect(CalendarEventBuilder.courseIDsForClasses(sites: sites, term: spring, today: "2026-12-19") == ["1"])
+        #expect(CalendarEventBuilder.courseIDsForClasses(sites: sites, term: spring, today: "2027-01-20") == ["1", "3"])
+        #expect(CalendarEventBuilder.courseIDsForClasses(sites: sites, term: spring, today: "2027-03-01") == ["1", "3"])
+        #expect(CalendarEventBuilder.courseIDsForClasses(sites: sites, term: spring, today: "2027-05-05") == ["1"])
     }
 }

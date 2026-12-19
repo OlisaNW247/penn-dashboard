@@ -49,6 +49,16 @@ struct CalendarSyncWiringTests {
         }
     }
 
+    @Test("the page has an exams and a classes switch, not the segmented picker")
+    func twoToggles() throws {
+        let source = Self.codeOnly(try Self.ui("CalendarSyncPage.swift"))
+        #expect(source.components(separatedBy: "Toggle(").count - 1 == 2)
+        #expect(!source.contains("CalendarChoicePicker"))
+        #expect(source.contains("if state.calendarClassesAvailable"))
+        #expect(CalendarSyncCopy.examsToggle == "exams")
+        #expect(CalendarSyncCopy.classesToggle == "classes")
+    }
+
     @Test("the menu row, the route and the page exist, the row hidden in demo")
     func menu() throws {
         let source = try Self.ui("ContentView.swift")

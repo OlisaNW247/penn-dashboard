@@ -65,15 +65,15 @@ struct CalendarSyncPage: View {
     @ViewBuilder
     private func connectedSection(_ provider: CalendarProvider) -> some View {
         Section {
-            CalendarChoicePicker(
-                options: CalendarSyncChoice.options(classesAvailable: state.calendarClassesAvailable),
-                selection: Binding(
-                    get: { state.calendarSync.choice.effective(classesAvailable: state.calendarClassesAvailable) },
-                    set: { choice in
-                        state.setCalendarChoice(choice)
-                        Task { await runSync() }
-                    }))
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+            Toggle(CalendarSyncCopy.examsToggle, isOn: Binding(
+                get: { effectiveChoice.includesExams },
+                set: { setChoice(exams: $0, classes: effectiveChoice.includesClasses) }))
+
+            if state.calendarClassesAvailable {
+                Toggle(CalendarSyncCopy.classesToggle, isOn: Binding(
+                    get: { effectiveChoice.includesClasses },
+                    set: { setChoice(exams: effectiveChoice.includesExams, classes: $0) }))
+            }
 
             HStack {
                 Text(CalendarSyncCopy.name(of: provider))
@@ -100,6 +100,15 @@ struct CalendarSyncPage: View {
     }
 
     // MARK: Actions
+
+    private var effectiveChoice: CalendarSyncChoice {
+        state.calendarSync.choice.effective(classesAvailable: state.calendarClassesAvailable)
+    }
+
+    private func setChoice(exams: Bool, classes: Bool) {
+        state.setCalendarChoice(CalendarSyncChoice(exams: exams, classes: classes))
+        Task { await runSync() }
+    }
 
     private func connect(_ provider: CalendarProvider) {
         guard !working else { return }
@@ -128,44 +137,5 @@ struct CalendarConnectButtons: View {
             Button(CalendarSyncCopy.google) { connect(.google) }
                 .disabled(working)
         }
-    }
-}
-
-/// The capsule switch over only the options on offer. `SmoothSegmentPicker`
-/// draws every case of its enum, and "classes + exams" must not be drawn
-/// while classes are unavailable; this draws the same switch (the same
-/// `SmoothSegmentStyle`) over a given list.
-struct CalendarChoicePicker: View {
-    let options: [CalendarSyncChoice]
-    @Binding var selection: CalendarSyncChoice
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.self) { option in
-                let isActive = option == selection
-                Text(option.label)
-                    .font(.lhfSans(14, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? SmoothSegmentStyle.selectedText : SmoothSegmentStyle.unselectedText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background {
-                        if isActive { Capsule().fill(SmoothSegmentStyle.selectedFill) }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard option != selection else { return }
-                        lhfHapticLight()
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selection = option }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(option.label)
-                    .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .background(SmoothSegmentStyle.track, in: Capsule())
-        .overlay { Capsule().stroke(SmoothSegmentStyle.trackStroke, lineWidth: SmoothSegmentStyle.trackStrokeWidth) }
     }
 }

@@ -113,7 +113,7 @@ school"). It is the first thing a non-Penn install has ever sent, so "non-Penn
 installs run fully on-device" now has that one exception. Since 2026-12-19
 (`claude/calendar-sync-2026-12-19`, compiled, never on a phone) a student who
 connects a calendar under Menu → Calendar has their exam times and rooms
-(and, where offered, their own sections' class times) written from the phone
+(and, if they switch classes on, their own sections' class times) written from the phone
 into a calendar named "Smooth" in Apple Calendar (their iCloud, or the phone)
 or Google Calendar (their own Google account; on since the client id was
 created the same day; the Google project was published the same evening, so
@@ -874,8 +874,11 @@ Keep this current. It is the fastest way for a new session to know what exists.
     mockup, 2026-12-19), hidden in preview and demo. It pushes
     `CalendarSyncPage` (`DashRoute.calendar`): not connected, "add your exams
     to your calendar?" over "apple calendar" and "google calendar" (the Google
-    row only when `GoogleCalendarConfig.isReady`); connected, the off · exams ·
-    classes + exams switch, the connected app's name and "disconnect". The
+    row only when `GoogleCalendarConfig.isReady`); connected, two switches, "exams" and "classes" (Olisa, the same day:
+    "you should have the option to either add exams or classes"; it was one
+    off · exams · classes + exams control for a few hours; `CalendarSyncChoice`
+    has four cases and `init(exams:classes:)`), the connected app's name and
+    "disconnect". The
     same two buttons sit on onboarding's reminders step under the sweeper
     (no picker there; the default is exams). Copy in `CalendarSyncCopy`.
   - **Apple** (`EventKitCalendarBackend`, an actor): one system prompt for
@@ -903,10 +906,22 @@ Keep this current. It is the fastest way for a new session to know what exists.
     construction, from today on, at the card's own (edit-aware) date; an
     end-of-day date is an all-day event; a Registrar final brings its end
     time and room. Classes are the student's own sections as weekly events
-    (`CalendarEventBuilder.classDrafts`, America/New_York), **not offered
-    yet**: `PennTermDates.terms` is empty because the app holds no Penn
-    academic calendar and Olisa has not chosen a source, so every install
-    sees off · exams.
+    (`CalendarEventBuilder.classDrafts`, America/New_York), Penn only, since
+    2026-12-19 ("now add classes"). `PennTermDates.terms` holds fall 2026,
+    spring 2027 and fall 2027 from Penn's published calendar
+    (almanac.upenn.edu/penn-academic-calendar, read 2026-12-19, "subject to
+    change"; **it needs a new entry each year**), with breaks as skipped
+    days. The switch shows while a term is running or starts within 45 days.
+    **Only the right term's sites get events**
+    (`CalendarEventBuilder.courseIDsForClasses`): a Canvas site whose name
+    carries that term's code, or an unlabelled site only while the term is
+    running. The section times on the phone are the server's by-date
+    semester and the Canvas sites may still be last term's, so without this
+    rule fall's sections would be written as spring's. So on 2026-12-19 the
+    switch is there and writes nothing until spring 2027 sites exist. Known
+    limit: on the Tuesday and Wednesday before Thanksgiving Penn runs
+    Thursday's and Friday's classes; those two days are skipped for
+    Tuesday/Wednesday classes and the swapped meetings are not added.
   - **Keeping it in step.** `CalendarSyncPlanner` (Kit, pure) compares the
     wanted events with the stored map (key → event id, content hash, last
     day; `calendarSyncStateV1` in `UserDefaults.lhf`, never a token) and
@@ -3742,7 +3757,7 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
+**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 
@@ -7433,8 +7448,11 @@ none is a ship line.
   mode, which hides the feature). Unverified EventKit assumptions: that
   `event(withIdentifier:)` on a repeating event returns the series so a
   `.futureEvents` removal takes all of it, and the skipped-day removal for
-  classes. **Classes are not offered**: `PennTermDates.terms` is empty until
-  Olisa picks a source for Penn's first and last class day and breaks.
+  classes. **No class event has ever been written**, on a phone or
+  anywhere: the first real ones wait for spring 2027 Canvas sites, and a
+  spring site whose name carries no term code gets nothing until the first
+  class day (2027-01-20). Whether the server's catalog holds spring sections
+  for a spring site in early January has not been watched.
   **Google is on, published, and has never completed a connect**: Google's
   own sign-in page accepts the client id, return address and scope (checked
   in Chrome, stopped before Allow); nothing after Allow has run. **The live

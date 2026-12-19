@@ -47,9 +47,10 @@ dates.
 - **Calendar sync, before it ships** (2026-12-19,
   `claude/calendar-sync-2026-12-19`; `docs/CALENDAR_SYNC.md`). Built and
   compiled, never on a phone. In order: (1) Olisa runs the phone test in that
-  doc with Apple Calendar; (2) Olisa picks where Penn's first and last class
-  day and breaks come from (a small bundled table checked against Penn's
-  published calendar is the proposal), which turns "classes + exams" on;
+  doc with Apple Calendar; (2) classes are on since 2026-12-19 with Penn's
+  dates bundled, but no class event has been written yet: check in January
+  that spring 2027 sites fill the week, and add the next year's dates to
+  `PennTermDates` each year;
   (3) Google is switched on and its Google Cloud project is published
   (2026-12-19) but no connect has completed: Olisa tries it on his phone
   with his Penn account; **Marco publishes the calendar section of

@@ -109,11 +109,25 @@ public enum CalendarEventBuilder {
         public let firstClassDay: String
         public let lastClassDay: String
         public let skippedDays: [String]
+        /// The registrar term this is ("202710"), so a class can be matched
+        /// to the term it belongs to. Nil for a table entry that does not say.
+        public let termCode: String?
 
-        public init(firstClassDay: String, lastClassDay: String, skippedDays: [String]) {
+        public init(firstClassDay: String, lastClassDay: String, skippedDays: [String], termCode: String? = nil) {
             self.firstClassDay = firstClassDay
             self.lastClassDay = lastClassDay
             self.skippedDays = skippedDays
+            self.termCode = termCode
+        }
+
+        private enum CodingKeys: String, CodingKey { case firstClassDay, lastClassDay, skippedDays, termCode }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            firstClassDay = try c.decode(String.self, forKey: .firstClassDay)
+            lastClassDay = try c.decode(String.self, forKey: .lastClassDay)
+            skippedDays = try c.decode([String].self, forKey: .skippedDays)
+            termCode = try? c.decodeIfPresent(String.self, forKey: .termCode)
         }
     }
 
@@ -134,6 +148,32 @@ public enum CalendarEventBuilder {
         let own = Set(ownSections.map { $0.uppercased() })
         guard !own.isEmpty else { return [] }
         return meetings.filter { own.contains(WeeklyScheduleLine.sectionToken($0.sectionID)) }
+    }
+
+    /// Which Canvas sites may contribute class events for `term`.
+    ///
+    /// The registrar sections on the phone come from the server for whatever
+    /// semester it considers current by date, while a student's Canvas sites
+    /// may still be last term's; writing last term's sections as next term's
+    /// weekly events would be wrong. So a site whose own name carries a term
+    /// code counts only when it is this term's. A site whose name carries
+    /// none (or a term with no code of its own) counts only while `today` is
+    /// inside the term, when the server's by-date semester is this term;
+    /// before the first class day it is not safe to assume.
+    public static func courseIDsForClasses(
+        sites: [(courseID: String, name: String)], term: TermDates, today: String
+    ) -> Set<String> {
+        let wanted = term.termCode.flatMap { Term(code: $0) }
+        let inTerm = term.firstClassDay <= today && today <= term.lastClassDay
+        var ids = Set<String>()
+        for site in sites {
+            if let wanted, let siteTerm = CourseCode.parse(site.name).term {
+                if siteTerm == wanted { ids.insert(site.courseID) }
+            } else if inTerm {
+                ids.insert(site.courseID)
+            }
+        }
+        return ids
     }
 
     public static func classDrafts(_ classes: [ClassInput], term: TermDates, timeZone: TimeZone) -> [CalendarEventDraft] {
