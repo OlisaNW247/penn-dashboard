@@ -7471,9 +7471,13 @@ none is a ship line.
 
 ## Known gaps
 
-- **The `registration` function has never run anywhere** (2026-12-20). It
-  was written on a Mac with no Deno and no Docker; the GitHub runner is its
-  first compile. Not deployed: migration first, then the function, at
+- **The `registration` function has run only under test** (2026-12-20). It
+  was written on a Mac with no Deno and no Docker and passed on the GitHub
+  runner at its first compile (run 50497211110 at `39167abf`: Deno 1311
+  passed, 0 failed, its 12 tests among them; the runner's type check reports
+  errors only in `finalExams.ts` and `catalog.ts`, which this work did not
+  touch; Swift 5296 / 569 with the one known red). **The migration and its
+  SQL test have run nowhere**: the workflow has no Postgres step. Not deployed: migration first, then the function, at
   Olisa's go; until then the phone's upload gets a 404 and does nothing.
   Unverified: that the `reg` row's first field is the CRN (the DEBUG count
   line settles it); the field names of Path@Penn's search results for
