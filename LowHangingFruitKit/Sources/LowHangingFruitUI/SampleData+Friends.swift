@@ -1,0 +1,71 @@
+import Foundation
+import LowHangingFruitKit
+
+/// Invented friends for preview mode, the DEBUG demo and App Review, who
+/// cannot receive a Penn code. Names are made up (maya chen, jordan lee, alex
+/// kim, priya shah, sam ortiz) and the classes are the sample courses' real
+/// codes, so a count shows on the sample cards. No request is ever made for
+/// these (`AppState+Friends`, fixture mode).
+extension SampleData {
+    private static let cis = FriendsSharedClass(code: "CIS 1210", name: "Algorithms", term: "fall 2026")
+    private static let mgmt = FriendsSharedClass(code: "MGMT 1010", name: "Management", term: "fall 2026")
+    private static let meam = FriendsSharedClass(code: "MEAM 1010", name: "Mechanics", term: "fall 2026")
+
+    static func friendsSnapshot(now: Date = Date()) -> FriendsSnapshot {
+        FriendsSnapshot(
+            candidates: [FriendsPerson(id: "demo-priya", firstName: "Priya", lastName: "Shah")],
+            friends: [
+                FriendsFriend(id: "demo-maya", firstName: "Maya", lastName: "Chen", classYear: 2028,
+                              shared: [cis, mgmt], boop: .canReply),
+                FriendsFriend(id: "demo-jordan", firstName: "Jordan", lastName: "Lee", classYear: 2027,
+                              shared: [cis, meam], boop: .canSend),
+                FriendsFriend(id: "demo-alex", firstName: "Alex", lastName: "Kim", classYear: 2028,
+                              shared: [mgmt], boop: .waiting),
+                FriendsFriend(id: "demo-sam", firstName: "Sam", lastName: "Ortiz", classYear: 2026,
+                              shared: [], boop: .canSend),
+            ],
+            boops: [FriendsBoop(from: "demo-maya", emoji: "👋", at: now.addingTimeInterval(-600))],
+            updatedAt: now)
+    }
+
+    static func friendsSetup() -> FriendsSetup {
+        FriendsSetup(loaded: true, verified: true, email: "m•••@upenn.edu", firstName: "Marco", lastName: "Sample",
+                     hasPhone: true, visible: true, contactsAllowed: true, hiddenCourses: [])
+    }
+
+    /// `took` for the demo: friends who took a class and who is in it now.
+    static func friendsTook(codes: [String]) -> [FriendsTookCourse] {
+        codes.compactMap { raw in
+            guard let code = FriendsCourseCode.normalize(raw) else { return nil }
+            switch code {
+            case "CIS 1200":
+                return FriendsTookCourse(code: code, took: [
+                    FriendsTook(id: "demo-alex", firstName: "Alex", lastName: "Kim", term: "fall 2025"),
+                    FriendsTook(id: "demo-sam", firstName: "Sam", lastName: "Ortiz", term: "fall 2025"),
+                ])
+            case "CIS 1210":
+                return FriendsTookCourse(code: code, took: [
+                    FriendsTook(id: "demo-sam", firstName: "Sam", lastName: "Ortiz", term: "spring 2026"),
+                ], taking: [
+                    FriendsPerson(id: "demo-maya", firstName: "Maya", lastName: "Chen"),
+                    FriendsPerson(id: "demo-jordan", firstName: "Jordan", lastName: "Lee"),
+                ])
+            case "MGMT 1010":
+                return FriendsTookCourse(code: code, taking: [
+                    FriendsPerson(id: "demo-maya", firstName: "Maya", lastName: "Chen"),
+                    FriendsPerson(id: "demo-alex", firstName: "Alex", lastName: "Kim"),
+                ])
+            default:
+                return nil
+            }
+        }
+    }
+
+    static func friendsDetail(id: String) -> FriendsDetail? {
+        guard let friend = friendsSnapshot().friend(id: id) else { return nil }
+        return FriendsDetail(id: friend.id, firstName: friend.firstName, lastName: friend.lastName,
+                             classYear: friend.classYear, sharedNow: friend.shared,
+                             tookYours: [PastCourse(code: "CIS 1200", term: "fall 2025")],
+                             bothTook: [PastCourse(code: "MATH 1400", term: "spring 2026")], boop: friend.boop)
+    }
+}

@@ -624,6 +624,32 @@ final class AppState: ObservableObject {
     /// The student's own goal term (`degreeGoalTermV1`), published so the
     /// dashboard's foot redraws when the conversation moves the goal.
     @Published var degreeGoalTerm: String? = DegreeGoalStore.load(UserDefaults.lhf)
+    // MARK: Friends (`AppState+Friends`, `docs/friends-ui/BUILD_SPEC_C.md`)
+    /// Friends the student has confirmed, candidates waiting for a name check
+    /// and unseen boops. Names and class codes only; kept in a file of its own
+    /// (`friendsCache`) so a card shows its count before the first request.
+    @Published var friends: FriendsSnapshot = .empty
+    /// Where setup stands (verified, a number held, contacts allowed, visible).
+    @Published var friendsSetup: FriendsSetup = .empty
+    var friendsCache: FriendsCache = .default()
+    var friendsCacheLoaded = false
+    /// Tests give a fake; production builds the live client from the app's one
+    /// backend client when it is asked for.
+    var friendsAPIOverride: (any FriendsAPI)?
+    var friendsContacts: any ContactsReading = SystemContactsReader()
+    /// Tests give a fake Canvas; production reads with the student's session.
+    var friendsCanvasOverride: (any FriendsCanvasReading)?
+    /// Where the pass keeps its small facts (last full upload, last past-class
+    /// signature, "ever used"). Tests give a scratch suite.
+    var friendsDefaults: UserDefaults = .lhf
+    var isFriendsPassRunning = false
+    var lastFriendsPassAt: Date?
+    /// Bumped by a leave or a Canvas disconnect: a pass in flight drops its
+    /// results when the number it captured is no longer current.
+    var friendsGeneration = 0
+    /// Test seam: replaces `friendsAvailable` outright (the flag is a compile-time
+    /// false, so a pass could otherwise never be driven from a test).
+    var friendsAvailableOverrideForTesting: Bool?
     /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),
     /// keyed by catalog code ("CIS 1200") through `CourseReviewIndex`. Public
     /// numbers with no student in them, kept in a file of their own.
@@ -5626,6 +5652,9 @@ final class AppState: ObservableObject {
         SessionCookieStore.remove(service: .ed)
         EdDiscussionCoordinator.clearCaches()
         clearDegreeData()
+        // Friends: leave on the server (if a profile was ever made) and forget
+        // the cached names. Before the identity is forgotten below.
+        leaveFriendsOnDisconnect()
         edDiscussionCoordinator.resetThrottle()
         edDiscussionStatus = nil
         // Best-effort revoke BEFORE the local clear, not after: the revoke

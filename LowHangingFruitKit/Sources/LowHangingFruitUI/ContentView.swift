@@ -1280,6 +1280,9 @@ struct ContentView: View {
         // Before the reload in `settleAfterFetch`, so a new draft's chip is on
         // its card in this same pass.
         await state.agentDraftsPass()
+        // Friends: after the snapshot passes, foreground only, throttled to ten
+        // minutes, silent, and a no-op while `FeatureFlags.friends` is false.
+        await state.friendsPass()
         await settleAfterFetch()
         await announceGradeChanges()
         await announceTurnedIn()

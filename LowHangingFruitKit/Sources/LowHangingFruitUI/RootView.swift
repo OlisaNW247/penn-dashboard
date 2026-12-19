@@ -232,6 +232,8 @@ struct RootCore: View {
                     await state.agentSnapshotPass()
                     // Drafts an agent proposed while the app was closed.
                     await state.agentDraftsPass()
+                    // Friends' first pass of the launch (see `friendsPass`).
+                    await state.friendsPass()
                 }
         }
     }

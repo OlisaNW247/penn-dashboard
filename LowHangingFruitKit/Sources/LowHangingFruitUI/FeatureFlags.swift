@@ -259,6 +259,28 @@ enum FeatureFlags {
     /// can confirm it, that is the place to let it ring again.
     static let mcgrawHillReader = false
 
+    /// Friends in your classes (direction C, `docs/friends-ui/BUILD_SPEC_C.md`):
+    /// a student proves a Penn email address, adds a name and a phone number, and
+    /// sees classmates who are also in their contacts, with the classes they
+    /// share, a count after a class code on a card, a class sheet and a boop.
+    /// Penn installs only.
+    ///
+    /// **Off, on purpose, since it was written (2026-12-19), for two reasons
+    /// neither of which a flag can fix.** The backend (`penn-verify`,
+    /// `friends`, `backend/PROTOCOL.md` → Friends) is built and tested but not
+    /// deployed, so every call would be a 404. And the privacy decision is
+    /// still the owners' to make: this is the first feature in which a hash of
+    /// the student's own phone number and their contacts' numbers reach the
+    /// server, and the name a friend sees is the one the student typed, so
+    /// `docs/PRIVACY.md`, the App Store label and the review notes all need
+    /// words before a student can be offered it.
+    ///
+    /// This is the kill switch and the release switch. Nothing runs while it is
+    /// false: no pass, no contacts permission, no request, no row. A DEBUG
+    /// launch with `-LHFDemoData -LHFFriendsDemo` shows the screens on invented
+    /// friends with this still false, and makes no request.
+    static let friends = false
+
     /// Evaluates a token-store read only while the experiment is enabled.
     /// Keeping the guard around the closure (rather than around its result)
     /// is load-bearing: Keychain reads are synchronous and must not happen at

@@ -1,0 +1,130 @@
+import Foundation
+import LowHangingFruitKit
+
+/// Every word the friends screens show, in one place so a test can pin the
+/// register: lowercase, the fewest words, and no sentence that says
+/// "anonymous" or "hashed" (the first is untrue of a feature that shows names,
+/// the second is jargon for a thing the student cannot act on).
+enum FriendsCopy {
+    // MARK: Fixed strings of the spec
+
+    static let showMeToContacts = "show me to my contacts"
+    static let classNamesOnly = "class names only. never times or rooms."
+    static let seeWhosInThisClass = "see who's in this class"
+    static let fromYourContacts = "from your contacts. nobody to add."
+    static let hereNow = "here now"
+    static let tookIt = "took it"
+    static let boop = "boop"
+    static let boopBack = "boop back"
+    static let showMeInThisClass = "show me in this class"
+    static let leaveFriends = "leave friends"
+
+    // MARK: Setup (the class sheet before setup, and the Friends page)
+
+    static let title = "friends"
+    static let pennEmail = "penn email"
+    static let yourNumber = "your number"
+    static let contacts = "contacts"
+    static let emailPlaceholder = "you@upenn.edu"
+    static let sendCode = "send code"
+    static let codePlaceholder = "6-digit code"
+    static let checkCode = "check"
+    static let codeSent = "code sent"
+    static let numberPlaceholder = "(215) 555-0142"
+    static let firstNamePlaceholder = "first name"
+    static let lastNamePlaceholder = "last name"
+    static let save = "save"
+    static let allowContacts = "allow contacts"
+    static let visibleSwitch = "show me to my contacts"
+    static let classesYouTook = "classes you took"
+    static let friendsHeader = "friends"
+    static let blockedHeader = "blocked"
+    static let unblock = "unblock"
+    static let nobodyYet = "nobody you know yet."
+    static let noFriends = "none yet"
+    static let leaveConfirmTitle = "leave friends?"
+    static let leaveConfirmButton = "leave"
+    static let cancel = "cancel"
+    static let done = "done"
+
+    // MARK: Class and friend sheets
+
+    static let hereNowHeader = "here now"
+    static let tookItHeader = "took it"
+    static let withYouNow = "with you now"
+    static let tookWhatYouPlan = "took what you're planning"
+    static let booped = "booped 👋"
+    static let block = "block"
+    static let report = "report"
+    static let reportTitle = "report"
+    static let reportSend = "send report"
+    static let notePlaceholder = "add a note (optional)"
+
+    static func reasonLabel(_ reason: FriendsReportReason) -> String {
+        switch reason {
+        case .impersonation: return "pretending to be someone"
+        case .harassment: return "harassment"
+        case .notAStudent: return "not a student"
+        case .other: return "something else"
+        }
+    }
+
+    // MARK: Hints on cards and rows
+
+    /// "CIS 1210 · 2": the muted count after a class code.
+    static func cardHint(count: Int) -> String? { count > 0 ? "· \(count)" : nil }
+
+    /// "maya, jordan are in this class", then "+3" past two names.
+    static func inThisClass(names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        let shown = names.prefix(2).joined(separator: ", ")
+        let more = names.count > 2 ? " +\(names.count - 2)" : ""
+        return "\(shown)\(more) \(names.count == 1 ? "is" : "are") in this class"
+    }
+
+    static func hereNowCount(_ n: Int) -> String { "\(hereNow) · \(n)" }
+    static func tookCount(_ n: Int) -> String { "\(tookIt) · \(n)" }
+
+    /// The dark bar above the tab bar: "maya booped you 👋 · CIS 1210 · boop back".
+    static func boopBar(name: String, emoji: String, code: String?) -> String {
+        [ "\(name.lowercased()) booped you \(emoji)", code, boopBack ].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: Errors, one short line each
+
+    static func message(for error: FriendsError) -> String {
+        switch error {
+        case .offline: return "no connection"
+        case .updateRequired: return "update smooth to use friends"
+        case .rateLimited: return "too many tries. try later."
+        case .boopCap: return "that's enough boops for today"
+        case .invalidCode: return "that code didn't work"
+        case .emailFailed: return "couldn't send the code"
+        case .badRequest: return "that didn't work"
+        case .nameLocked: return "name can change once a month"
+        case .notReady: return "add your name and number first"
+        case .notVisible: return "turn on show me first"
+        case .waiting: return "waiting for a boop back"
+        case .notVerified: return "verify your penn email first"
+        case .notFound: return "not found"
+        case .forbidden: return "not allowed"
+        case .disabled: return "friends is off for now"
+        case .tooLarge: return "that was too much"
+        case .badNumber: return "that number doesn't look right"
+        case .needsName: return "add your first and last name"
+        case .contactsDenied: return "turn on contacts in settings"
+        case .other: return "something went wrong"
+        }
+    }
+
+    /// Every fixed string, for the register pin.
+    static var allStrings: [String] {
+        [showMeToContacts, classNamesOnly, seeWhosInThisClass, fromYourContacts, hereNow, tookIt, boop, boopBack,
+         showMeInThisClass, leaveFriends, title, pennEmail, yourNumber, contacts, emailPlaceholder, sendCode,
+         codePlaceholder, checkCode, codeSent, numberPlaceholder, firstNamePlaceholder, lastNamePlaceholder, save,
+         allowContacts, visibleSwitch, classesYouTook, friendsHeader, blockedHeader, unblock, nobodyYet, noFriends,
+         leaveConfirmTitle, leaveConfirmButton, cancel, done, hereNowHeader, tookItHeader, withYouNow,
+         tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder]
+            + FriendsReportReason.allCases.map(reasonLabel)
+    }
+}

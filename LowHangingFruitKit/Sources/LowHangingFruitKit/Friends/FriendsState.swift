@@ -1,0 +1,279 @@
+import Foundation
+
+/// What the phone knows about the student's friends right now: names and class
+/// codes only, the `list` answer kept as the screens draw it. No contact card
+/// content is in it (a contact's name is used for one comparison and dropped),
+/// no number and no hash.
+public struct FriendsSnapshot: Codable, Hashable, Sendable {
+    public var candidates: [FriendsPerson]
+    public var friends: [FriendsFriend]
+    public var boops: [FriendsBoop]
+    public var updatedAt: Date?
+
+    public static let empty = FriendsSnapshot(candidates: [], friends: [], boops: [], updatedAt: nil)
+
+    public init(candidates: [FriendsPerson] = [], friends: [FriendsFriend] = [],
+                boops: [FriendsBoop] = [], updatedAt: Date? = nil) {
+        self.candidates = candidates
+        self.friends = friends
+        self.boops = boops
+        self.updatedAt = updatedAt
+    }
+
+    public init(list: FriendsList, at date: Date? = nil) {
+        self.init(candidates: list.candidates, friends: list.friends, boops: list.boops, updatedAt: date)
+    }
+
+    public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty }
+
+    /// Friends in the class right now. `code` is normalised first, so a card's
+    /// "cis1210" and the server's "CIS 1210" meet.
+    public func friends(in code: String) -> [FriendsFriend] {
+        guard let key = FriendsCourseCode.normalize(code) else { return [] }
+        return friends.filter { friend in
+            friend.shared.contains { FriendsCourseCode.normalize($0.code) == key }
+        }
+    }
+
+    /// The number a card shows after its code. Zero hides the hint.
+    public func classCount(for code: String) -> Int { friends(in: code).count }
+
+    /// The newest unseen boop (the dark bar's one line), or nil.
+    public var newestBoop: FriendsBoop? {
+        boops.max { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
+    }
+
+    public func friend(id: String) -> FriendsFriend? { friends.first { $0.id == id } }
+
+    /// "maya" for a first name, with the last initial only when two people
+    /// share a first name, so a chip row never has two the same.
+    public func shortName(of person: FriendsPerson) -> String {
+        FriendsNames.short(person, among: friends.map(\.person) + candidates)
+    }
+}
+
+/// Short lowercase names for rows, chips and answers.
+public enum FriendsNames {
+    public static func short(_ person: FriendsPerson, among others: [FriendsPerson]) -> String {
+        let first = person.firstName.trimmingCharacters(in: .whitespaces).lowercased()
+        let clash = others.contains {
+            $0.id != person.id && $0.firstName.trimmingCharacters(in: .whitespaces).lowercased() == first
+        }
+        guard clash, let initial = person.lastName.trimmingCharacters(in: .whitespaces).first else { return first }
+        return "\(first) \(String(initial).lowercased())"
+    }
+
+    /// "maya", "maya and jordan", "maya, jordan and sam".
+    public static func list(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]) and \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
+        }
+    }
+}
+
+/// Where the student stands in setting friends up, as the pass and the screens
+/// read it. `contactsAllowed` is the phone's own permission; the rest is what
+/// the server said (`status`, `settings`).
+public struct FriendsSetup: Hashable, Sendable {
+    public var loaded: Bool
+    public var verified: Bool
+    public var email: String?
+    public var firstName: String?
+    public var lastName: String?
+    public var hasPhone: Bool
+    public var visible: Bool
+    public var contactsAllowed: Bool
+    public var hiddenCourses: [String]
+
+    public static let empty = FriendsSetup(loaded: false, verified: false, email: nil, firstName: nil,
+                                           lastName: nil, hasPhone: false, visible: false,
+                                           contactsAllowed: false, hiddenCourses: [])
+
+    public init(loaded: Bool = false, verified: Bool = false, email: String? = nil, firstName: String? = nil,
+                lastName: String? = nil, hasPhone: Bool = false, visible: Bool = false,
+                contactsAllowed: Bool = false, hiddenCourses: [String] = []) {
+        self.loaded = loaded
+        self.verified = verified
+        self.email = email
+        self.firstName = firstName
+        self.lastName = lastName
+        self.hasPhone = hasPhone
+        self.visible = visible
+        self.contactsAllowed = contactsAllowed
+        self.hiddenCourses = hiddenCourses
+    }
+
+    /// The server will give this student results: verified, a number held and
+    /// visible. Until then every answer is the empty shape.
+    public var isActive: Bool { verified && hasPhone && visible }
+
+    /// The next thing the setup screen should ask for, in order.
+    public enum Step: Equatable, Sendable { case email, name, phone, contacts, visible, done }
+
+    public var nextStep: Step {
+        if !verified { return .email }
+        if (firstName ?? "").isEmpty || (lastName ?? "").isEmpty { return .name }
+        if !hasPhone { return .phone }
+        if !contactsAllowed { return .contacts }
+        if !visible { return .visible }
+        return .done
+    }
+
+    public mutating func apply(_ status: FriendsStatus) {
+        loaded = true
+        verified = status.verified
+        email = status.email
+        firstName = status.firstName
+        lastName = status.lastName
+        hasPhone = status.hasPhone
+        visible = status.visible
+    }
+}
+
+/// Pure rules for when the pass runs and what it sends.
+public enum FriendsPassRules {
+    /// An automatic run at most this often.
+    public static let throttle: TimeInterval = 600
+    /// A full contact upload at most this often; between them the pass only
+    /// asks for `list`.
+    public static let fullMatchSpacing: TimeInterval = 86_400
+    /// The server's cap per `match`.
+    public static let batchSize = 1_000
+
+    public static func shouldStart(available: Bool, isBackground: Bool, isRunning: Bool,
+                                   lastRun: Date?, now: Date, force: Bool) -> Bool {
+        guard available, !isBackground, !isRunning else { return false }
+        if force { return true }
+        guard let lastRun else { return true }
+        return now < lastRun || now.timeIntervalSince(lastRun) >= throttle
+    }
+
+    public static func fullMatchDue(lastFull: Date?, now: Date, force: Bool) -> Bool {
+        if force { return true }
+        guard let lastFull else { return true }
+        return now < lastFull || now.timeIntervalSince(lastFull) >= fullMatchSpacing
+    }
+
+    public static func batches(of hashes: [String]) -> [[String]] {
+        stride(from: 0, to: hashes.count, by: batchSize).map {
+            Array(hashes[$0..<min($0 + batchSize, hashes.count)])
+        }
+    }
+
+    /// Whether the feature exists on this install. `demoArgument` is the DEBUG
+    /// launch argument, honoured only together with fixture data.
+    public static func isAvailable(flag: Bool, demoArgument: Bool, isFixtureData: Bool,
+                                   isPenn: Bool, pastOnboarding: Bool, hasBackend: Bool) -> Bool {
+        if demoArgument && isFixtureData { return true }
+        guard flag else { return false }
+        if isFixtureData { return true }
+        return isPenn && pastOnboarding && hasBackend
+    }
+}
+
+/// A contact card as the phone reads it. Names are used for the name check
+/// and nowhere else.
+public struct ContactCard: Hashable, Sendable {
+    public var givenName: String
+    public var familyName: String
+    public var phoneNumbers: [String]
+
+    public init(givenName: String, familyName: String, phoneNumbers: [String]) {
+        self.givenName = givenName
+        self.familyName = familyName
+        self.phoneNumbers = phoneNumbers
+    }
+}
+
+/// The hashes to upload and the cards behind them. Built once per full run.
+public struct FriendsContactIndex: Sendable {
+    /// Unique hashes, in first-seen order.
+    public let hashes: [String]
+    /// Every card that held at least one usable number.
+    public let cards: [ContactCard]
+    /// The cards behind each uploaded hash. Several cards can share a number
+    /// ("Maya" and "Maya econ"), and any one of them matching is enough.
+    private let cardsByHash: [String: [ContactCard]]
+
+    public init(cards allCards: [ContactCard]) {
+        var seen = Set<String>()
+        var out: [String] = []
+        var kept: [ContactCard] = []
+        var byHash: [String: [ContactCard]] = [:]
+        for card in allCards {
+            var useful = false
+            for raw in card.phoneNumbers {
+                guard let hash = PhoneE164.hashOfRaw(raw) else { continue }
+                useful = true
+                if seen.insert(hash).inserted { out.append(hash) }
+                if byHash[hash]?.contains(card) != true { byHash[hash, default: []].append(card) }
+            }
+            if useful { kept.append(card) }
+        }
+        hashes = out
+        cards = kept
+        cardsByHash = byHash
+    }
+
+    /// Whether the contact card(s) saved under `hash` plausibly are
+    /// `candidate`. The server tells the phone which uploaded hash matched a
+    /// candidate, so the name is compared with that number's cards and no
+    /// others: a stranger claiming "Maya" with a number saved as "Alex" is
+    /// rejected even though some other contact is a Maya. An unknown hash has
+    /// no cards and so never matches.
+    public func hasCard(matching candidate: FriendsPerson, hash: String) -> Bool {
+        (cardsByHash[hash] ?? []).contains {
+            FriendNameCheck.matches(contactGiven: $0.givenName, contactFamily: $0.familyName,
+                                    verifiedFirst: candidate.firstName, verifiedLast: candidate.lastName)
+        }
+    }
+}
+
+/// A file of the `FriendsSnapshot`, names and codes only. Inert (never reads or
+/// writes) when it has no directory, and `default()` is inert under the test
+/// runner, so a unit test cannot reach a real phone's file. Cleared on leave
+/// and on a Canvas disconnect.
+public struct FriendsCache: Sendable {
+    private static let fileName = "friends.json"
+    public let fileURL: URL?
+
+    public init(directory: URL?) {
+        fileURL = directory?.appendingPathComponent(Self.fileName)
+    }
+
+    public static func `default`() -> FriendsCache {
+        guard !SharedDefaults.isTestRunner else { return FriendsCache(directory: nil) }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return FriendsCache(directory: base.appendingPathComponent("LowHangingFruit", isDirectory: true))
+    }
+
+    public func load() -> FriendsSnapshot {
+        guard let fileURL, let data = try? Data(contentsOf: fileURL) else { return .empty }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode(FriendsSnapshot.self, from: data)) ?? .empty
+    }
+
+    public func save(_ snapshot: FriendsSnapshot) {
+        guard let fileURL else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(snapshot) else { return }
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
+        #if os(iOS)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                                               ofItemAtPath: fileURL.path)
+        #endif
+    }
+
+    public func clear() {
+        guard let fileURL else { return }
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+}
