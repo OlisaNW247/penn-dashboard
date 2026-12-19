@@ -116,7 +116,8 @@ connects a calendar under Menu → Calendar has their exam times and rooms
 (and, where offered, their own sections' class times) written from the phone
 into a calendar named "Smooth" in Apple Calendar (their iCloud, or the phone)
 or Google Calendar (their own Google account; on since the client id was
-created the same day, test users only while the Google project is in Testing). Smooth's servers never see any of it; the Google access is kept in this
+created the same day; the Google project was published the same evening, so
+any Google account can connect). Smooth's servers never see any of it; the Google access is kept in this
 phone's Keychain, this-device-only; `docs/PRIVACY.md` → "Calendar sync". There is no
 tracking and no third-party SDK; say "no tracking", not "no analytics", from
 that build on. Don't say "everything is on-device" (untrue since
@@ -890,7 +891,11 @@ Keep this current. It is the fastest way for a new session to know what exists.
     (Keychain, this-device-only). **On since 2026-12-19, never yet
     connected**: Olisa asked for it the same day, the session finished the
     Google Cloud setup in his Chrome (project `smooth-518204`, Testing, one
-    test user, iOS client "Smooth iOS"; `docs/CALENDAR_SYNC.md`), the client
+    test user, iOS client "Smooth iOS"; `docs/CALENDAR_SYNC.md`), then, after
+    his Penn Google account was refused as a non-tester and he said it must
+    work for everyone, filled Branding with the App Store listing's two links
+    (Marco's `marcomercader.github.io/lhf-support`) and published the project
+    (**In production**, no verification required for this scope); the client
     id is in `GoogleCalendarConfig` and `FeatureFlags.googleCalendar = true`.
   - **What is written.** Exams are the dashboard's own exam cards
     (`AppState.calendarDesiredDrafts` over `vm.items`: unfinished, dated,
@@ -7430,12 +7435,14 @@ none is a ship line.
   `.futureEvents` removal takes all of it, and the skipped-day removal for
   classes. **Classes are not offered**: `PennTermDates.terms` is empty until
   Olisa picks a source for Penn's first and last class day and breaks.
-  **Google is on and untested live**: no account has connected yet; only
-  the test users on the Google project's Audience page can (Olisa's Gmail
-  alone on 2026-12-19); and Google's docs say an external app in "Testing"
-  status gets 7-day refresh tokens (not re-checked), which would quietly
-  disconnect beta friends weekly until the project is published, which first
-  needs its Branding page completed. Known limits: an exam the student finishes (swipes)
+  **Google is on, published, and has never completed a connect**: Google's
+  own sign-in page accepts the client id, return address and scope (checked
+  in Chrome, stopped before Allow); nothing after Allow has run. **The live
+  privacy page (Marco's `marcomercader.github.io/lhf-support/privacy.html`,
+  linked from Google's consent screen since the project was published on
+  2026-12-19) does not mention calendar sync**; the section is in
+  `docs/site/privacy.html` here and Marco has to publish it. Unknown:
+  whether Penn's Google Workspace lets a Penn account grant the app. Known limits: an exam the student finishes (swipes)
   before its day is deleted from the calendar, since the planner only spares
   exams whose day has passed; a Registrar final whose room depends on the
   section gets no location; there is no connect UI on the Mac; two phones

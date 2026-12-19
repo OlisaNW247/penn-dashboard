@@ -69,20 +69,33 @@ Its client id is in `GoogleCalendarConfig.clientID` and
 `ASWebAuthenticationSession` takes the callback scheme itself. Google says a
 new client can take from five minutes to a few hours to work.
 
-Still Olisa's, in the console's **Audience** page:
+**Published the same evening.** Olisa's Penn Google account was refused
+("Access blocked … can only be accessed by developer-approved testers"), he
+said it has to work for everyone, and the session finished Branding and
+pressed **Publish app** at his ask:
 
-- **Add each beta friend's Gmail** under Test users (and Marco's). Only
-  listed users can connect while the status is Testing; anyone else gets
-  Google's "access blocked" page.
-- **Publishing.** The page says the Branding page must be completed first
-  (it wants a homepage and privacy policy link). Why it matters: Google's
-  documentation says an external app in Testing gets refresh tokens that
-  expire after 7 days (not re-checked on 2026-12-19). If so, each tester
-  sees "reconnect to keep your calendar updated" weekly until the app is
-  published. The scope being non-sensitive suggests publishing needs no
-  heavy review; not confirmed.
-- Until then Google shows a "Google hasn't verified this app" screen once,
-  with **Continue** behind "Advanced".
+- Branding: home page `https://marcomercader.github.io/lhf-support/`, privacy
+  policy `https://marcomercader.github.io/lhf-support/privacy.html` (the two
+  links the App Store listing uses), authorized domain
+  `marcomercader.github.io`. No logo: uploading one makes Google require
+  verification.
+- Audience: **In production**. The Verification Center reads "Verification
+  is not required since your app is not requesting any sensitive or
+  restricted scopes". Any Google account can now connect; "Back to testing"
+  on the Audience page undoes it.
+- Before publishing, both test users (his Gmail and his Penn address) were
+  listed; the list no longer matters.
+
+**Owed: the live privacy page does not mention calendar sync yet.** It is
+Marco's GitHub Pages site (`marcomercader/lhf-support`). The section is
+written in `docs/site/privacy.html` and `docs/PRIVACY.md` on this branch;
+Marco has to publish it. Google's user-data policy expects the policy linked
+from the consent screen to say what the app does with Google data, and that
+link is live now.
+
+Unknown until tried: whether Penn's Google Workspace lets Penn accounts
+grant a third-party app, and whether Google still shows an "unverified app"
+screen for a published app with only a non-sensitive scope.
 
 The steps as they were followed, for the record:
 

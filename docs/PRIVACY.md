@@ -146,6 +146,10 @@ your class meetings, on Apple Calendar or Google Calendar.
   uses it only on the events it created, in its own calendar. On Google,
   Smooth asks only for permission to manage calendars it created itself; it
   cannot see your other Google calendars.
+- **What Smooth does with Google data:** the only Google data it handles is
+  the "Smooth" calendar it created and the events it wrote there. It uses
+  them only to keep that calendar up to date, and does not share, sell or
+  use them for anything else.
 - **The Google sign-in** happens on Google's own page. The access it grants
   is kept in this phone's Keychain, this-device-only, never synced, and never
   sent to us.

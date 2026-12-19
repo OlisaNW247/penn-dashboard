@@ -50,10 +50,11 @@ dates.
   doc with Apple Calendar; (2) Olisa picks where Penn's first and last class
   day and breaks come from (a small bundled table checked against Penn's
   published calendar is the proposal), which turns "classes + exams" on;
-  (3) Google is set up and switched on (2026-12-19) but has never
-  connected: Olisa tries it on his phone, adds testers' Gmails on the Google
-  project's Audience page, and completes Branding so the project can be
-  published before friends use it; (4) for Olisa and Marco, not
+  (3) Google is switched on and its Google Cloud project is published
+  (2026-12-19) but no connect has completed: Olisa tries it on his phone
+  with his Penn account; **Marco publishes the calendar section of
+  `docs/site/privacy.html` to his `lhf-support` site, which Google's consent
+  screen now links**; (4) for Olisa and Marco, not
   changed here: the App Store privacy label (calendar access; events go to
   the student's own Apple or Google calendar, not collected by us),
   a line in `docs/appstore/REVIEW_NOTES.md` on why full calendar access is
