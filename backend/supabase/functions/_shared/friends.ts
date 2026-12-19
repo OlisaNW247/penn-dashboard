@@ -29,6 +29,9 @@ export const CODE_MAX_ATTEMPTS = 5;
 export const SEND_PER_ACCOUNT_PER_HOUR = 5;
 export const SEND_PER_ADDRESS_PER_HOUR = 3;
 export const CHECK_PER_HOUR = 20;
+/** Across every account: a six-digit code has a million values, and one
+ *  account's five tries are no limit at all if an attacker may open accounts. */
+export const CHECK_PER_ADDRESS_PER_HOUR = 10;
 export const MATCH_MAX_HASHES = 1000;
 export const MATCH_CALLS_PER_HOUR = 12;
 export const BOOP_DAILY_CAP = 30;
@@ -131,6 +134,20 @@ export function normalizeEmail(raw: unknown): string | null {
   if (!LOCAL_PART.test(email.slice(0, at))) return null;
   if (!ALLOWED_EMAIL_HOSTS.includes(email.slice(at + 1))) return null;
   return email;
+}
+
+/** The mailbox, whatever the allowed host: `x@seas.upenn.edu` and
+ *  `x@upenn.edu` reach the same inbox, so they are one identity. Takes an
+ *  address `normalizeEmail` already accepted. */
+export function canonicalEmail(email: string): string {
+  return `${email.slice(0, email.indexOf("@"))}@upenn.edu`;
+}
+
+/** HMAC(pepper, "email:" + canonical address): the mailbox's key, used for
+ *  the one-profile-per-mailbox rule, the per-address limits and the
+ *  tombstones. Never an address in the database. */
+export function emailKeyOf(sign: (message: string) => Promise<string>, email: string): Promise<string> {
+  return sign(`email:${canonicalEmail(email)}`);
 }
 
 export function maskEmail(email: string): string {
@@ -278,7 +295,7 @@ export async function sendEmailCode(ctx: VerifyContext, userId: string, input: R
     throw new HttpError(429, "rate_limited", "too many codes requested; try again later");
   }
   const sign = await makeHmac(ctx.pepper);
-  const addressKey = await sign(`email:${email}`);
+  const addressKey = await emailKeyOf(sign, email);
   if (!(await ctx.store.rateCheck(`send:e:${addressKey}`, SEND_PER_ADDRESS_PER_HOUR, HOUR_SECONDS))) {
     return { sent: true };
   }
@@ -311,35 +328,55 @@ export async function checkEmailCode(ctx: VerifyContext, userId: string, input: 
   const code = typeof input.code === "string" ? input.code.trim() : "";
   if (!email || !/^\d{6}$/.test(code)) throw INVALID_CODE();
 
+  const sign = await makeHmac(ctx.pepper);
+  const emailKey = await emailKeyOf(sign, email);
+  // Across accounts, and answered with the same 400 as any other failure: a
+  // 429 here would tell an attacker the address is being watched, and one
+  // shape is the point of this function.
+  if (!(await ctx.store.rateCheck(`check:e:${emailKey}`, CHECK_PER_ADDRESS_PER_HOUR, HOUR_SECONDS))) throw INVALID_CODE();
+
   const pending = await ctx.store.getCode(userId);
   if (!pending) throw INVALID_CODE();
   if (ctx.now.getTime() >= pending.expiresAt.getTime()) {
     await ctx.store.deleteCode(userId);
     throw INVALID_CODE();
   }
-  if (pending.attempts >= CODE_MAX_ATTEMPTS || pending.email !== email) throw INVALID_CODE();
+  if (pending.email !== email) throw INVALID_CODE();
 
-  const expected = await hmacHex(ctx.pepper, `code:${userId}:${email}:${code}`);
+  // Count the try BEFORE looking at the code. The wrong version compares
+  // first and bumps only a wrong answer, so twenty parallel requests all read
+  // "0 attempts" and all get compared. The bump is atomic and hands each
+  // request its own number: the sixth and later fail whatever they carry, and
+  // a correct code on try one to five still works.
+  const attempts = await ctx.store.bumpCodeAttempts(userId);
+  if (attempts === 0 || attempts > CODE_MAX_ATTEMPTS) {
+    await ctx.store.deleteCode(userId);
+    throw INVALID_CODE();
+  }
+  const expected = await sign(`code:${userId}:${email}:${code}`);
   if (!constantTimeEqual(expected, pending.codeHmac)) {
     // Delete at the limit so the right code stops working after five wrong
     // ones; leaving the row would let a patient guesser keep going.
-    const attempts = await ctx.store.bumpCodeAttempts(userId);
     if (attempts >= CODE_MAX_ATTEMPTS) await ctx.store.deleteCode(userId);
     throw INVALID_CODE();
   }
 
   await ctx.store.deleteCode(userId);
   const own = await ctx.store.getProfile(userId);
-  if (own && own.email === email) return { verified: true };
+  if (own && own.emailKey === emailKey) return { verified: true };
 
   // A reinstall makes a new anonymous account; the email proves it is the
   // same student, so the old account's profile (and with it every friends
   // row about it) goes and the student starts clean. The wrong version
-  // keeps both and leaves two profiles for one person.
-  const holder = await ctx.store.profileByEmail(email);
+  // keeps both and leaves two profiles for one person. The holder is found
+  // by MAILBOX, not by the typed address: x@seas.upenn.edu and x@upenn.edu
+  // are one inbox. A suspension and the blocks on either side are remembered
+  // by the store across this delete and create, so the student does not
+  // start cleaner than they were.
+  const holder = await ctx.store.profileByEmailKey(emailKey);
   if (holder && holder.userId !== userId) await ctx.store.deleteProfile(holder.userId);
   if (own) await ctx.store.deleteProfile(userId);
-  await ctx.store.createProfile(userId, email, ctx.now);
+  await ctx.store.createProfile(userId, email, emailKey, ctx.now);
   return { verified: true };
 }
 
@@ -390,7 +427,17 @@ export async function setProfile(
   }
   // "held" and "contested" are the same answer: telling a student their
   // number is already taken would confirm that someone else uses it.
-  if (phone) await ctx.store.claimPhone(userId, await hmacHex(ctx.pepper, `phone:${phone}`), ctx.now);
+  if (phone) {
+    const phoneHmac = await hmacHex(ctx.pepper, `phone:${phone}`);
+    // Matches are deliberately NOT reset when the number changes. A reset
+    // only on a successful move would be an oracle: a claim that is parked
+    // (the number is someone else's) leaves the caller's lists alone, a
+    // claim that succeeds would empty them, so a caller with one friend
+    // could learn whether any number is registered by trying to move to it.
+    // The cost is small: a friendship made on the old number stays, and it
+    // was made by two people who had each other's numbers and checked names.
+    await ctx.store.claimPhone(userId, phoneHmac, ctx.now);
+  }
   if (classYear !== undefined) await ctx.store.setClassYear(userId, classYear);
   return { ok: true };
 }
@@ -644,7 +691,9 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
   // has left since, the claim succeeds and this profile starts matching
   // without the student doing anything. While the number is still held the
   // retry changes nothing, and the answer below is the same empty list.
-  if (self && !self.phoneHmac && self.phoneClaimHmac) {
+  // It is retried whenever a claim is parked, also for a profile that holds
+  // another number meanwhile (a contested claim keeps the current one).
+  if (self && self.phoneClaimHmac) {
     if ((await ctx.store.claimPhone(userId, self.phoneClaimHmac, ctx.now)) === "held") {
       self = await ctx.store.getProfile(userId);
     }
@@ -883,6 +932,16 @@ export async function boopsSeen(ctx: FriendsContext, userId: string, input: Reco
 // friends: blocks and reports
 // =============================================================================
 
+/** Whether a match row exists between the two in EITHER direction. A person
+ *  the caller rejected or un-friended is no longer a candidate or a friend
+ *  but must stay blockable and reportable: the rows survive a reject. An id
+ *  with no row at all is a stranger, and the callers answer it exactly like
+ *  a known one, so ids cannot be probed. */
+async function hasMatchWith(store: FriendsStore, userId: string, target: string): Promise<boolean> {
+  if ((await store.matchesFrom(userId)).some((r) => r.otherId === target)) return true;
+  return (await store.matchesTo(userId, [target])).length > 0;
+}
+
 async function blockBoth(store: FriendsStore, a: string, b: string, now: Date): Promise<void> {
   await store.addBlock(a, b, now);
   await store.deleteMatchesBetween(a, b);
@@ -893,9 +952,8 @@ export async function blockUser(ctx: FriendsContext, userId: string, input: Reco
   if (typeof input.userId !== "string") throw bad("userId is required");
   const self = await ctx.store.getProfile(userId);
   if (!isActive(self)) return { ok: true };
-  const rel = await loadRelations(ctx.store, self);
   const target = input.userId;
-  if (rel.candidates.some((p) => p.userId === target) || rel.friends.some((p) => p.userId === target)) {
+  if (target !== userId && (await hasMatchWith(ctx.store, userId, target))) {
     await blockBoth(ctx.store, userId, target, ctx.now);
   }
   return { ok: true };
@@ -931,11 +989,9 @@ export async function reportUser(ctx: FriendsContext, userId: string, input: Rec
   if (!(await ctx.store.rateCheck(`report:${userId}`, REPORTS_PER_DAY, DAY_SECONDS))) {
     throw new HttpError(429, "rate_limited", "too many reports today");
   }
-  const rel = await loadRelations(ctx.store, self);
   const target = input.userId;
-  const known = rel.candidates.some((p) => p.userId === target) ||
-    rel.friends.some((p) => p.userId === target) ||
-    rel.blocked.includes(target);
+  const known = target !== userId &&
+    ((await hasMatchWith(ctx.store, userId, target)) || (await ctx.store.blocks(userId)).blocked.includes(target));
   if (!known) return { ok: true };
 
   await ctx.store.addReport({ reporterId: userId, reportedId: target, reason: input.reason as ReportReason, note, createdAt: ctx.now });

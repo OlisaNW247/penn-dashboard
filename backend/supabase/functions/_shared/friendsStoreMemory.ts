@@ -20,6 +20,9 @@ import type {
 } from "./friendsStore.ts";
 import { boopPair } from "./friendsStore.ts";
 
+/** Two years: how long a suspension or block tombstone is kept. */
+const TOMBSTONE_MS = 2 * 365 * 86_400_000;
+
 export interface SeededEnrollment {
   userId: string;
   courseId: string;
@@ -41,6 +44,11 @@ export class MemoryFriendsStore implements FriendsStore {
   readonly boops = new Map<string, BoopRow>();
   reports: ReportRow[] = [];
   readonly tokens = new Map<string, PushTokenRow>();
+  /** `friend_tombstones`: a suspension that outlives its profile, by mailbox key. */
+  readonly tombstones = new Map<string, { suspendedAt: Date; createdAt: number }>();
+  /** `friend_block_tombstones`: a block that outlives either profile, keyed
+   *  `blockerKey|blockedKey`. */
+  readonly blockTombstones = new Map<string, { blockerKey: string; blockedKey: string; createdAt: number }>();
 
   /** The clock for `rateCheck`, which has no `now` argument in the contract.
    *  Tests pass a fixed one. */
@@ -123,19 +131,38 @@ export class MemoryFriendsStore implements FriendsStore {
     return Promise.resolve(out);
   }
 
-  profileByEmail(email: string): Promise<FriendProfile | null> {
-    for (const p of this.profiles.values()) if (p.email === email) return Promise.resolve({ ...p });
-    return Promise.resolve(null);
+  private profileOfKey(emailKey: string): FriendProfile | undefined {
+    for (const p of this.profiles.values()) if (p.emailKey === emailKey) return p;
+    return undefined;
   }
 
-  createProfile(userId: string, email: string, now: Date): Promise<void> {
-    if (this.profiles.has(userId)) return Promise.reject(new Error("friend profile exists for this user"));
-    for (const p of this.profiles.values()) {
-      if (p.email === email) return Promise.reject(new Error("friend profile exists for this email"));
+  profileByEmailKey(emailKey: string): Promise<FriendProfile | null> {
+    const p = this.profileOfKey(emailKey);
+    return Promise.resolve(p ? { ...p } : null);
+  }
+
+  /** What the `after insert` trigger does in Postgres. */
+  private applyTombstones(profile: FriendProfile, now: Date): void {
+    const t = this.tombstones.get(profile.emailKey);
+    if (t) profile.suspendedAt = t.suspendedAt;
+    for (const [key, row] of [...this.blockTombstones]) {
+      if (row.blockerKey !== profile.emailKey && row.blockedKey !== profile.emailKey) continue;
+      const blocker = this.profileOfKey(row.blockerKey);
+      const blocked = this.profileOfKey(row.blockedKey);
+      if (!blocker || !blocked || blocker.userId === blocked.userId) continue;
+      const blockKey = `${blocker.userId}>${blocked.userId}`;
+      if (!this.blockRows.has(blockKey)) this.blockRows.set(blockKey, { userId: blocker.userId, blockedId: blocked.userId, at: now });
+      this.blockTombstones.delete(key);
     }
-    this.profiles.set(userId, {
+  }
+
+  createProfile(userId: string, email: string, emailKey: string, now: Date): Promise<void> {
+    if (this.profiles.has(userId)) return Promise.reject(new Error("friend profile exists for this user"));
+    if (this.profileOfKey(emailKey)) return Promise.reject(new Error("friend profile exists for this mailbox"));
+    const profile: FriendProfile = {
       userId,
       email,
+      emailKey,
       verifiedAt: now,
       firstName: null,
       lastName: null,
@@ -146,12 +173,30 @@ export class MemoryFriendsStore implements FriendsStore {
       visible: false,
       classYear: null,
       suspendedAt: null,
-    });
+    };
+    this.profiles.set(userId, profile);
+    this.applyTombstones(profile, now);
     return Promise.resolve();
   }
 
-  /** Everything `on delete cascade` removes in Postgres when a profile goes. */
+  /** Everything `on delete cascade` removes in Postgres when a profile goes,
+   *  and what the `before delete` trigger does first: remember a suspension
+   *  and every block on either side as mailbox-keyed tombstones, and drop the
+   *  user's rate rows (keys end in ":<user id>"). */
   private removeProfileRows(userId: string): void {
+    const gone = this.profiles.get(userId);
+    if (gone) {
+      const at = this.clock();
+      if (gone.suspendedAt) this.tombstones.set(gone.emailKey, { suspendedAt: gone.suspendedAt, createdAt: at });
+      for (const row of this.blockRows.values()) {
+        if (row.userId !== userId && row.blockedId !== userId) continue;
+        const blocker = this.profiles.get(row.userId);
+        const blocked = this.profiles.get(row.blockedId);
+        if (!blocker || !blocked) continue;
+        this.blockTombstones.set(`${blocker.emailKey}|${blocked.emailKey}`, { blockerKey: blocker.emailKey, blockedKey: blocked.emailKey, createdAt: at });
+      }
+      for (const key of [...this.rates.keys()]) if (key.endsWith(`:${userId}`)) this.rates.delete(key);
+    }
     this.profiles.delete(userId);
     this.hidden.delete(userId);
     this.past.delete(userId);
@@ -192,15 +237,15 @@ export class MemoryFriendsStore implements FriendsStore {
 
   claimPhone(userId: string, phoneHmac: string, _now: Date): Promise<"held" | "contested"> {
     const p = this.mustProfile(userId);
-    if (p.phoneHmac === phoneHmac) return Promise.resolve("held");
-    // Asking for a new number releases the old one first.
-    p.phoneHmac = null;
     for (const other of this.profiles.values()) {
       if (other.userId !== userId && other.phoneHmac === phoneHmac) {
+        // Parked. The caller's current number is KEPT: clearing it would
+        // empty their own results exactly when the number is registered.
         p.phoneClaimHmac = phoneHmac;
         return Promise.resolve("contested");
       }
     }
+    // Held (or already held): a new number releases the old one.
     p.phoneHmac = phoneHmac;
     p.phoneClaimHmac = null;
     return Promise.resolve("held");
@@ -431,6 +476,19 @@ export class MemoryFriendsStore implements FriendsStore {
       const reverse = this.matches.has(`${row.otherId}>${row.userId}`);
       if (!reverse && row.lastSeenAt.getTime() < staleMatchesBefore.getTime()) {
         this.matches.delete(key);
+        removed += 1;
+      }
+    }
+    const cutoff = now.getTime() - TOMBSTONE_MS;
+    for (const [key, row] of [...this.blockTombstones]) {
+      if (row.createdAt < cutoff) {
+        this.blockTombstones.delete(key);
+        removed += 1;
+      }
+    }
+    for (const [key, row] of [...this.tombstones]) {
+      if (row.createdAt < cutoff) {
+        this.tombstones.delete(key);
         removed += 1;
       }
     }

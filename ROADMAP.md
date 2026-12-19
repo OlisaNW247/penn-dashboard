@@ -537,6 +537,31 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
 
 ## Next: features
 
+- **Friends in your classes** (2026-12-19, Olisa's feature; branch
+  `claude/friends-2026-12-19`). People in your contacts who use Smooth and
+  are in a class with you, or took one you are taking or planning; boops.
+  Opt-in, Penn only, free to run (an emailed code, no SMS). **Backend built
+  and tested, not deployed; front end is three mockup directions, no
+  Swift.** In order:
+  1. Olisa and Marco decide the privacy question (`docs/FRIENDS_BACKEND.md`
+     → "The privacy decision"): the server would hold a named profile and a
+     friend graph for anyone who opts in.
+  2. They pick a front-end direction (`docs/friends-ui/index.html`;
+     recommended: C, "the class is the place", with A's line in the opened
+     card).
+  3. Ask Penn Labs whether Smooth can be an OAuth client of their Platform:
+     it would give a name signed by Penn in place of the Canvas name a
+     modified client can fake.
+  4. Deploy by the checklist in `docs/FRIENDS_BACKEND.md` (a sending
+     domain, a Resend account, three secrets, the migration, three
+     functions), each at Olisa's go.
+  5. The phone: contacts permission, E.164 and hashing, the name check,
+     the chosen UI, then `docs/PRIVACY.md`, the privacy label and the
+     review notes in the release commit.
+  Set aside: add by link or QR (a way round the mutual rule, needs its own
+  design), push for boops (needs the APNs key nobody has made), an admin
+  screen for reports.
+
 - **`AnnouncementSheetTests` "an undated task a week past its post…" is red
   since 2026-12-12** on every branch tried, having passed the day before.
   Probably a fixture date against the real clock. Find out before a release.

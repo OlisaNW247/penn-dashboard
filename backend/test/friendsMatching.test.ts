@@ -336,3 +336,49 @@ Deno.test("friends matching: visible needs a name and a number first", async () 
   assert.deepStrictEqual(await setSettings(w.friends(), maya.id, { visible: true }), { visible: true, hiddenCourses: [] });
   assert.strictEqual((await failure(setSettings(w.friends(), maya.id, { visible: "yes" }))).status, 400);
 });
+
+Deno.test("friends matching: someone you rejected can still be blocked", async () => {
+  const { w, maya, noor } = await pair();
+  await upload(w, maya, [noor]);
+  await upload(w, noor, [maya]);
+  await decideMatch(w.friends(), maya.id, { userId: noor.id }, "rejected");
+  // Rejected: no longer a candidate, but the rows are still there.
+  assert.deepStrictEqual(await listFriends(w.friends(), maya.id), EMPTY);
+  assert.strictEqual(w.store.matches.size, 2);
+
+  assert.deepStrictEqual(await blockUser(w.friends(), maya.id, { userId: noor.id }), { ok: true });
+  assert.ok(w.store.blockRows.has(`${maya.id}>${noor.id}`));
+  assert.strictEqual(w.store.matches.size, 0);
+  assert.deepStrictEqual(await listBlocked(w.friends(), maya.id), { blocked: [{ id: noor.id, firstName: "Noor", lastName: "Khan" }] });
+});
+
+Deno.test("friends matching: someone you rejected can still be reported", async () => {
+  const { w, maya, noor } = await pair();
+  await upload(w, maya, [noor]);
+  await upload(w, noor, [maya]);
+  await decideMatch(w.friends(), maya.id, { userId: noor.id }, "rejected");
+  assert.deepStrictEqual(await reportUser(w.friends(), maya.id, { userId: noor.id, reason: "harassment" }), { ok: true });
+  assert.strictEqual(w.store.reports.length, 1);
+  assert.strictEqual(w.store.reports[0].reportedId, noor.id);
+  assert.ok(w.store.blockRows.has(`${maya.id}>${noor.id}`));
+  // Once blocked the rows are gone, and a second report still lands.
+  assert.deepStrictEqual(await reportUser(w.friends(), maya.id, { userId: noor.id, reason: "other" }), { ok: true });
+  assert.strictEqual(w.store.reports.length, 2);
+});
+
+Deno.test("friends matching: a row in either direction is enough to block, a stranger is still nothing", async () => {
+  const { w, maya, noor } = await pair();
+  const dana = await onboard(w, "dana1", "Dana", "Lee");
+  // Only Noor uploaded: the row is noor>maya and Maya has uploaded nothing.
+  await upload(w, noor, [maya]);
+  assert.ok(w.store.matches.has(`${noor.id}>${maya.id}`));
+  assert.deepStrictEqual(await blockUser(w.friends(), maya.id, { userId: noor.id }), { ok: true });
+  assert.ok(w.store.blockRows.has(`${maya.id}>${noor.id}`));
+  assert.strictEqual(w.store.matches.size, 0);
+
+  // Dana has no row with Maya in either direction: same answer, nothing stored.
+  assert.deepStrictEqual(await blockUser(w.friends(), maya.id, { userId: dana.id }), { ok: true });
+  assert.deepStrictEqual(await reportUser(w.friends(), maya.id, { userId: dana.id, reason: "other" }), { ok: true });
+  assert.strictEqual(w.store.blockRows.size, 1);
+  assert.strictEqual(w.store.reports.length, 0);
+});

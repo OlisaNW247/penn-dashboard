@@ -3670,6 +3670,8 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
+**Deno on `claude/friends-2026-12-19` (2026-12-19, the friends backend): 1361 passed, 0 failed, `deno test --no-check` on the GitHub runner (the `tests` workflow on the push of `FRIENDS_SHA`), 62 of them the friends suites (`friendsStorePostgrest` 11, and 51 across `friendsIdentity`, `friendsMatching`, `friendsBoops`, `friendsDeletion`, `friendsHandler`); 1299 before the branch. The report-only type check found no error in the friends files (7 old ones elsewhere, `catalog.ts` and `finalExams.ts`). The new `sql` job ran `backend/scripts/sql-check.sh` in Postgres 16: all 23 migrations applied, the friends migration twice, `friends.test.sql` 31 checks passed with every older SQL test. It took two rounds: the first compile failed 2 of 1361 (a key order in a new test, and an existing test that pins the Sweeper's rows as the first thing account deletion removes), and the SQL test's first insert reused ids an earlier test owned. No Swift changed on this branch; the Swift job runs on the push all the same and its count is `olisa/degree-tab`'s. There is no Deno, Node or Docker on Olisa's Mac: the runner is the only place any of this has run, and its results are read from annotations (`.github/workflows/tests.yml`).**
+
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 
 **Current on `olisa/degree-tab` (2026-12-11, evening, the Alarm-page type and difficulty colours): 5116 tests / 535 suites; every run that evening had reds, all wall-clock budgets (`FuzzTests`, a deadline test) plus the known `LedgerSchemaRehearsalTests` flake, and no other test failed. The same fuzz tests failed the same way in the untouched main checkout the same hour, with the Mac on battery at 13% and a load average of 7 to 17, so it reads as the machine; no clean idle run was had. Run it again plugged in before trusting it as green. The simulator build succeeded and the screen was looked at there.**
@@ -7287,6 +7289,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `claude/friends-2026-12-19` | **2026-12-19, off `olisa/degree-tab` `3198c4f4`, pushed, no PR.** The backend for "friends in your classes" (Known gaps, first entry; `docs/FRIENDS_BACKEND.md`) and three front-end directions as mockups (`docs/friends-ui/index.html`). Backend only: no Swift, nothing deployed. It also adds the `sql` job and result annotations to the `tests` workflow. Merge into the line only after Olisa and Marco have made the privacy decision in `docs/FRIENDS_BACKEND.md`; merging is harmless to the app (no phone code calls it) but puts an undeployed migration in `backend/supabase/migrations/`, so whoever next applies migrations must know it is there. |
 | `olisa/degree-tab` | **2026-12-11, off Marco's `design/tab-bar-2026-12-08` `fe2b3b91`, local in the worktree `.claude/worktrees/marco-tab-bar`, uncommitted, not pushed.** Degree as the bar's third tab, alarm / megaphone / menu on home, the calendar and more tab removed, and the degree tab's three block views (What the app does, the first bottom-bar bullet). 5069 / 528 green. **It does not contain Olisa's uncommitted `degree-progress` work** (the plan board, grape what-ifs, the open what-if, which sit in the main checkout and edit degree files Marco's hub rewrote or deleted); bringing those across is a port, not a merge. |
 | `design/tab-bar-2026-12-08` | **The new-UI line, pushed to origin 2026-12-11 for Olisa (Marco: "push this somewhere, so olisa can access").** Olisa's `origin/degree-progress` plus his finals work (merged at `519c21f`), then the bottom bar (home · wizard · more), the Profile split into Classes / Reminders / Settings, the wizard mascots, the more tab on ChatGPT's grid (Alarm, Degree, Classes, Reminders, Calendar), the Calendar page, the Sweeper pushed like the other tiles, and degree mode rebuilt as a hub (the stair miscount fix included). 5079 tests / 527 suites green at `4f19820`; on Marco's phone. Not merged into `v10`/`v11`; Marco intends to adopt it. Install with `scripts/build-to-phone.sh`. |
 | `claude/degree-hub-61d0de` | **2026-12-09, merged into `design/tab-bar-2026-12-08`.** Degree mode redesigned to Marco's spec (What the app does → Degree → "The hub"), with the stair miscount fix ported from the `olisa-degree` worktree. |
@@ -7349,6 +7352,38 @@ none is a ship line.
 
 ## Known gaps
 
+- **Friends in your classes: the backend is built and not deployed, and no
+  phone code exists** (2026-12-19, `claude/friends-2026-12-19`; green on the
+  runner, Test baseline). Two functions (`penn-verify`, `friends`), twelve
+  `friend_*` tables in migration `20261219090000_friends.sql`, and
+  `delete-account` taught to remove them. Nothing has been applied to the
+  live project, no secret exists (`LHF_FRIENDS_PEPPER`, `RESEND_API_KEY`,
+  `LHF_FRIENDS_EMAIL_FROM`), no Resend account or sending domain, no APNs
+  key. `docs/FRIENDS_BACKEND.md` is the design, the threat model and the
+  deploy checklist; `backend/PROTOCOL.md` → "Friends" the contract;
+  `docs/FRIENDS_PRIVACY_PROPOSED.md` the policy text, deliberately kept out
+  of `docs/PRIVACY.md` until something ships. **It reverses the privacy
+  posture for anyone who turns it on** (a named profile, a Penn email, a
+  keyed hash of their number and their friend graph on the server), which
+  is Olisa's and Marco's decision before any deploy. What no test can show:
+  a real email through Resend, a real APNs push, the PostgREST store
+  against a live database (its query shapes are pinned, its results are
+  not), and whether `enrollments.last_seen_at` within 45 days is the right
+  meaning of "current". Known weak points, on purpose: the name is the one
+  Canvas shows, sent by the phone, so a modified client can lie; phone
+  numbers are unverified and the first claimant holds one; a Canvas site
+  named like a course code ("TAP 2028") passes the server's class filter.
+  An independent read of the first version found one serious hole (a
+  suspended or blocked student could leave and rejoin clean) and six smaller
+  ones (`docs/FRIENDS_BACKEND.md` → Deletion, Threat model); the fix keeps
+  keyed-hash markers of suspensions and blocks after a profile is deleted,
+  which is the one thing this feature does not delete, and the proposed
+  privacy text says so. A phone change does not reset matches, on purpose
+  (a reset only on success would reveal whether a number is registered).
+  Not built: adding a friend by link or QR, an admin screen (reports are
+  read with documented SQL), a scheduled sweep (it runs inside `match`).
+  The front end is three mockup directions (`docs/friends-ui/index.html`),
+  waiting on Olisa's and Marco's pick; no Swift.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

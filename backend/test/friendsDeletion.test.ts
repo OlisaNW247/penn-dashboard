@@ -5,17 +5,20 @@
 import { strict as assert } from "node:assert";
 import {
   blockUser,
+  checkEmailCode,
   leaveFriends,
+  listBlocked,
   listFriends,
   putPastCourses,
   putPushToken,
   reportUser,
   sendBoopTo,
   sendEmailCode,
+  setProfile,
   setSettings,
 } from "../supabase/functions/_shared/friends.ts";
 import type { MemoryFriendsStore } from "../supabase/functions/_shared/friendsStoreMemory.ts";
-import { befriend, onboard, type U, upload, World } from "./support/friendsHarness.ts";
+import { befriend, CODE, DAY, onboard, type U, upload, World } from "./support/friendsHarness.ts";
 
 /** Every stored row that names the user, on either side. */
 function rowsAbout(store: MemoryFriendsStore, id: string): number {
@@ -102,4 +105,112 @@ Deno.test("friends deletion: deleting the auth user does the same", async () => 
   w.store.removeUser(a.id);
   await assertGone(w, a, b, c, d);
   assert.strictEqual(w.store.enrollments.some((e) => e.userId === a.id), false);
+});
+
+// A student who calls leave and verifies the same mailbox again from a new
+// anonymous account (what a reinstall looks like) must not come back cleaner
+// than they went: suspensions and blocks are remembered by mailbox key.
+async function comeBack(w: World, who: U, newId: string): Promise<U> {
+  await sendEmailCode(w.verify(), newId, { email: who.email });
+  await checkEmailCode(w.verify(), newId, { email: who.email, code: CODE });
+  await setProfile(w.friends(), newId, { firstName: "Back", lastName: "Again", phoneHash: who.hash });
+  await setSettings(w.friends(), newId, { visible: true });
+  return { ...who, id: newId };
+}
+
+Deno.test("friends deletion: a suspended user who leaves and verifies again is still suspended and found by nobody", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await w.store.setSuspended(noor.id, w.at);
+  await leaveFriends(w.store, noor.id);
+  assert.strictEqual(w.store.tombstones.size, 1);
+
+  const back = await comeBack(w, noor, "user-noor-new");
+  assert.notStrictEqual(w.store.profiles.get(back.id)!.suspendedAt, null);
+  assert.strictEqual(w.store.tombstones.size, 1);
+  // Nobody finds them and they find nobody.
+  assert.deepStrictEqual(await upload(w, maya, [back]), { candidates: [], friends: [], boops: [] });
+  assert.deepStrictEqual(await upload(w, back, [maya]), { candidates: [], friends: [], boops: [] });
+  assert.strictEqual((await w.store.matchesFrom(maya.id)).length, 0);
+
+  // Leaving again changes nothing: still remembered.
+  await leaveFriends(w.store, back.id);
+  const again = await comeBack(w, noor, "user-noor-third");
+  assert.notStrictEqual(w.store.profiles.get(again.id)!.suspendedAt, null);
+});
+
+Deno.test("friends deletion: a blocked user who leaves and verifies again is still blocked, on both sides", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await upload(w, maya, [noor]);
+  await upload(w, noor, [maya]);
+  await blockUser(w.friends(), maya.id, { userId: noor.id });
+
+  await leaveFriends(w.store, noor.id);
+  assert.strictEqual(w.store.blockRows.size, 0);
+  assert.strictEqual(w.store.blockTombstones.size, 1);
+
+  const back = await comeBack(w, noor, "user-noor-new");
+  assert.ok(w.store.blockRows.has(`${maya.id}>${back.id}`));
+  assert.strictEqual(w.store.blockTombstones.size, 0);
+  assert.deepStrictEqual(await upload(w, maya, [back]), { candidates: [], friends: [], boops: [] });
+  assert.deepStrictEqual(await upload(w, back, [maya]), { candidates: [], friends: [], boops: [] });
+  assert.strictEqual(w.store.matches.size, 0);
+  assert.strictEqual((await listBlocked(w.friends(), maya.id)).blocked.length, 1);
+});
+
+Deno.test("friends deletion: a blocker who leaves and returns gets the block back", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await upload(w, maya, [noor]);
+  await upload(w, noor, [maya]);
+  await blockUser(w.friends(), maya.id, { userId: noor.id });
+
+  await leaveFriends(w.store, maya.id);
+  assert.strictEqual(w.store.blockRows.size, 0);
+  const back = await comeBack(w, maya, "user-maya-new");
+  assert.ok(w.store.blockRows.has(`${back.id}>${noor.id}`));
+  assert.deepStrictEqual(await upload(w, back, [noor]), { candidates: [], friends: [], boops: [] });
+  assert.deepStrictEqual(await upload(w, noor, [back]), { candidates: [], friends: [], boops: [] });
+});
+
+Deno.test("friends deletion: when both sides leave, the block waits for whoever returns second", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await upload(w, maya, [noor]);
+  await upload(w, noor, [maya]);
+  await blockUser(w.friends(), maya.id, { userId: noor.id });
+  await leaveFriends(w.store, maya.id);
+  await leaveFriends(w.store, noor.id);
+  assert.strictEqual(w.store.blockTombstones.size, 1);
+  const a = await comeBack(w, maya, "user-maya-new");
+  assert.strictEqual(w.store.blockRows.size, 0);
+  const b = await comeBack(w, noor, "user-noor-new");
+  assert.ok(w.store.blockRows.has(`${a.id}>${b.id}`));
+  assert.strictEqual(w.store.blockTombstones.size, 0);
+});
+
+Deno.test("friends deletion: leaving removes the user's rate rows, and the sweep ages tombstones out after two years", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await upload(w, maya, [noor]);
+  assert.ok([...w.store.rates.keys()].some((k) => k.endsWith(`:${maya.id}`)));
+  await leaveFriends(w.store, maya.id);
+  assert.strictEqual([...w.store.rates.keys()].some((k) => k.endsWith(`:${maya.id}`)), false);
+  assert.ok([...w.store.rates.keys()].some((k) => k.endsWith(`:${noor.id}`)));
+
+  await w.store.setSuspended(noor.id, w.at);
+  await leaveFriends(w.store, noor.id);
+  assert.strictEqual(w.store.tombstones.size, 1);
+  w.advance(400 * DAY);
+  await w.store.sweep(w.at, new Date(w.at.getTime() - 90 * DAY));
+  assert.strictEqual(w.store.tombstones.size, 1);
+  w.advance(400 * DAY);
+  await w.store.sweep(w.at, new Date(w.at.getTime() - 90 * DAY));
+  assert.strictEqual(w.store.tombstones.size, 0);
 });

@@ -48,7 +48,7 @@ created, and their enrolment rows stay tied to an anonymous id.
 
 ## Design
 
-Two functions, ten tables, one migration
+Two functions, twelve tables, one migration
 (`20261219090000_friends.sql`). Rules live in `_shared/friends.ts` over the
 storage contract `_shared/friendsStore.ts`, which has a memory
 implementation (tests) and a PostgREST one (production), the pattern of the
@@ -62,7 +62,13 @@ agent connection and the Sweeper wake.
   is known).
 - `check` links the verified address to the caller's existing anonymous
   account by creating a `friend_profiles` row. Every failure is the same
-  answer. If the address already belongs to another account (the student
+  answer, and guesses are capped per account (20 an hour) and per mailbox
+  across accounts (10 an hour): a correct guess would take over the mailbox's
+  profile, so the per-mailbox cap is the one that matters.
+- One profile per mailbox, not per address: `x@seas.upenn.edu` and
+  `x@upenn.edu` are the same person, so the key is the local part
+  (`email_key`, a keyed hash of `x@upenn.edu`). A student whose school
+  gives them a differently spelled alias could still hold two. If the address already belongs to another account (the student
   reinstalled, which makes a new anonymous account), the address moves: the
   email proves identity, the old profile is deleted with everything hanging
   off it, and the student enters name and number again.
@@ -120,8 +126,9 @@ never stored or logged.
 
 One live profile per number (a unique index). **A conflict**: the first
 profile to claim a number holds it. A later claimant gets the same answer
-as a success, is stored as a parked claim (`phone_claim_hmac`) and matches
-no one. Neither side is told. The alternatives were worse: letting the
+as a success and is stored as a parked claim (`phone_claim_hmac`); a
+claimant who already held another number keeps it, so their own lists do
+not change and cannot be used to tell that the new number was taken. Neither side is told. The alternatives were worse: letting the
 newcomer take the number lets anyone knock a student out by typing their
 number; freezing both does the same. The cost of first-holder-wins is
 squatting (register a victim's number before they join), which is the
@@ -212,8 +219,9 @@ select * from public.friend_reports_open order by created_at desc;
 -- suspend someone (hidden everywhere, evidence kept)
 update public.friend_profiles set suspended_at = now() where user_id = '<reported_user_id>';
 
--- lift a suspension
+-- lift a suspension (the second line, so it does not come back if they leave and rejoin)
 update public.friend_profiles set suspended_at = null where user_id = '<reported_user_id>';
+delete from public.friend_tombstones where email_key = (select email_key from public.friend_profiles where user_id = '<reported_user_id>');
 
 -- close a report
 update public.friend_reports set status = 'actioned' where id = <report_id>;  -- or 'dismissed'
@@ -232,8 +240,20 @@ within 24 hours; the review notes need both before a submission.
 removes that student's rows **and other people's rows about them**: matches
 to them, blocks of them, boops with them, reports about them. Three ways in:
 `leave`; `delete-account` (which a Canvas disconnect calls), where
-`deleteUserData` deletes the profile first; and the auth user's own cascade
-as the backstop.
+`deleteUserData` deletes the profile right after the Sweeper's rows; and the
+auth user's own cascade as the backstop.
+
+**One thing outlives a profile, on purpose.** Found in review: if deletion
+removed everything, a suspended student, or one somebody blocked, could
+leave, verify the same mailbox again and come back clean. So when a profile
+is deleted, a database trigger keeps two kinds of marker, each a keyed hash
+of a mailbox and nothing else: "this mailbox was suspended", and "this
+mailbox blocked that one". When either mailbox verifies again, a second
+trigger puts the suspension or the block back. No address, name, number or
+class survives, the markers cannot be read back into addresses without the
+pepper, and they are deleted after two years. The proposed privacy text
+says so. Lifting a suspension for good means deleting its marker too (the
+SQL below).
 
 ### Kill switch
 
@@ -258,6 +278,15 @@ the version floor.
 | Three colluding friends | Get a fourth suspended by reporting. | Only people already matched with the target can report; suspension deletes nothing and Olisa lifts it. |
 
 Known weak points, not fixed:
+
+- A friend can ask `course` or `took` about any course code, not only ones
+  you share, so a confirmed friend can learn which classes you are in or
+  took by asking code by code. `took` has to work this way (planned classes
+  exist only on the asker's phone). Hiding a class is the control.
+- Hiding a class and replacing past classes are a delete then an insert,
+  not one transaction; a request landing between the two can see the old
+  list for an instant.
+- A refused boop ("waiting") still counts toward the sender's 30 a day.
 
 - The name is client-sent (above).
 - Phone numbers are unverified (above). The free fix is none; SMS was
@@ -292,7 +321,7 @@ functions.
    - Leave `LHF_FRIENDS_PUSH_ENABLED` unset.
 5. **Migration**: apply `20261219090000_friends.sql` (the same way
    `course_reviews` went: the Management API's `database/query`, or the SQL
-   editor). It is additive and re-runnable. Check: the ten `friend_*`
+   editor). It is additive and re-runnable. Check: the twelve `friend_*`
    tables exist with RLS on and no policies; `select * from
    public.friend_reports_open` returns no rows.
 6. **Functions**, in this order:

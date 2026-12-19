@@ -82,6 +82,12 @@ matches, boops, blocks and reports, and other people's records about you.
 Disconnecting Canvas does the same. Your account goes back to being
 anonymous.
 
+Two things stay after you leave, so that leaving and rejoining cannot be
+used to undo them: if you blocked someone or someone blocked you, and if
+your profile was suspended after reports. We keep each as a scrambled code
+made from the Penn email addresses involved, with no name, number or class
+attached, and delete it after two years.
+
 **Notifications**
 
 If you allow notifications for boops, we keep your phone's notification

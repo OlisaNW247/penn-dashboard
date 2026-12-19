@@ -19,7 +19,8 @@ begin
   foreach t in array array[
     'friend_rate_limits', 'friend_email_codes', 'friend_profiles', 'friend_hidden_courses',
     'friend_past_courses', 'friend_matches', 'friend_blocks', 'friend_boops',
-    'friend_reports', 'friend_push_tokens', 'friend_reports_open'
+    'friend_reports', 'friend_push_tokens', 'friend_tombstones', 'friend_block_tombstones',
+    'friend_reports_open'
   ] loop
     foreach r in array array['anon', 'authenticated'] loop
       foreach p in array array['select', 'insert', 'update', 'delete'] loop
@@ -59,12 +60,14 @@ insert into auth.users (id) values
   ('f21e0000-0000-4000-8000-000000000004'),
   ('f21e0000-0000-4000-8000-000000000005');
 
-insert into public.friend_profiles (user_id, email, verified_at) values
-  ('f21e0000-0000-4000-8000-000000000001', 'maya1@upenn.edu', now()),
-  ('f21e0000-0000-4000-8000-000000000002', 'noah2@upenn.edu', now()),
-  ('f21e0000-0000-4000-8000-000000000003', 'ana3@seas.upenn.edu', now()),
-  ('f21e0000-0000-4000-8000-000000000004', 'li4@upenn.edu', now()),
-  ('f21e0000-0000-4000-8000-000000000005', 'sam5@upenn.edu', now());
+-- email_key is a 64-hex mailbox key; the tests use repeat('a1', 32) and the like
+-- (a1 to e5 for the five users) in place of a real HMAC.
+insert into public.friend_profiles (user_id, email, email_key, verified_at) values
+  ('f21e0000-0000-4000-8000-000000000001', 'maya1@upenn.edu', repeat('a1', 32), now()),
+  ('f21e0000-0000-4000-8000-000000000002', 'noah2@upenn.edu', repeat('b2', 32), now()),
+  ('f21e0000-0000-4000-8000-000000000003', 'ana3@seas.upenn.edu', repeat('c3', 32), now()),
+  ('f21e0000-0000-4000-8000-000000000004', 'li4@upenn.edu', repeat('d4', 32), now()),
+  ('f21e0000-0000-4000-8000-000000000005', 'sam5@upenn.edu', repeat('e5', 32), now());
 
 do $$
 declare
@@ -89,7 +92,7 @@ begin
   if got <> 'contested' then raise exception 'second claim answered %', got; end if;
   if (select phone_hmac from public.friend_profiles where user_id = u2) is not null
      or (select phone_claim_hmac from public.friend_profiles where user_id = u2) <> h then
-    raise exception 'a contested claim must hold nothing and keep the claim';
+    raise exception 'a contested claim must hold nothing new and keep the claim';
   end if;
   delete from public.friend_profiles where user_id = u1;
   got := public.friend_claim_phone(u2, h);
@@ -99,8 +102,8 @@ begin
   end if;
   checks := checks + 6;
 
-  insert into public.friend_profiles (user_id, email, verified_at)
-  values (u1, 'maya1@upenn.edu', now());
+  insert into public.friend_profiles (user_id, email, email_key, verified_at)
+  values (u1, 'maya1@upenn.edu', repeat('a1', 32), now());
 
   -- (c) boop turn: the first send goes, a second from the same sender does
   -- not, the receiver's reply does, and the pair is stored lo < hi.
@@ -196,6 +199,98 @@ begin
     raise exception 'the expired code survived';
   end if;
   checks := checks + 5;
+
+  -- (i) a contested claim KEEPS the caller's current number (clearing it
+  -- would be an oracle for who is registered), and parks the claim.
+  got := public.friend_claim_phone(u4, repeat('4', 64));
+  if got <> 'held' then raise exception 'u4 claim answered %', got; end if;
+  got := public.friend_claim_phone(u5, repeat('5', 64));
+  if got <> 'held' then raise exception 'u5 claim answered %', got; end if;
+  got := public.friend_claim_phone(u5, repeat('4', 64));
+  if got <> 'contested' then raise exception 'u5 contested claim answered %', got; end if;
+  if (select phone_hmac from public.friend_profiles where user_id = u5) is distinct from repeat('5', 64)
+     or (select phone_claim_hmac from public.friend_profiles where user_id = u5) is distinct from repeat('4', 64) then
+    raise exception 'a contested claim must keep the current number and park the claim';
+  end if;
+  checks := checks + 3;
+
+  -- (j) a suspension survives leaving: the tombstone is written by the
+  -- trigger, the same mailbox starts suspended again, the tombstone stays.
+  update public.friend_profiles set suspended_at = now() where user_id = u4;
+  delete from public.friend_profiles where user_id = u4;
+  if (select count(*) from public.friend_tombstones where email_key = repeat('d4', 32)) <> 1 then
+    raise exception 'no suspension tombstone after the delete';
+  end if;
+  insert into public.friend_profiles (user_id, email, email_key, verified_at)
+  values (u4, 'li4@seas.upenn.edu', repeat('d4', 32), now());
+  if (select suspended_at from public.friend_profiles where user_id = u4) is null then
+    raise exception 'a suspended mailbox came back clean';
+  end if;
+  if (select count(*) from public.friend_tombstones where email_key = repeat('d4', 32)) <> 1 then
+    raise exception 'the suspension tombstone did not stay';
+  end if;
+  begin
+    insert into public.friend_profiles (user_id, email, email_key, verified_at)
+    values (u3, 'li4@upenn.edu', repeat('d4', 32), now());
+    raise exception 'two profiles for one mailbox were accepted';
+  exception when unique_violation then
+    null;
+  end;
+  checks := checks + 4;
+
+  -- (k) a block survives either side leaving, in both directions, and the
+  -- tombstone is consumed once the block row is back. The rate rows of a
+  -- deleted user go too.
+  perform public.friend_rate_check('match:' || u5::text, 5, 3600);
+  perform public.friend_rate_check('send:u:' || u5::text, 5, 3600);
+  insert into public.friend_blocks (user_id, blocked_id) values (u1, u5);
+  delete from public.friend_profiles where user_id = u5;
+  if (select count(*) from public.friend_block_tombstones
+       where blocker_key = repeat('a1', 32) and blocked_key = repeat('e5', 32)) <> 1 then
+    raise exception 'no block tombstone after the blocked user left';
+  end if;
+  if exists (select 1 from public.friend_rate_limits where key like ('%:' || u5::text)) then
+    raise exception 'a rate row of the deleted user survived';
+  end if;
+  insert into public.friend_profiles (user_id, email, email_key, verified_at)
+  values (u5, 'sam5@upenn.edu', repeat('e5', 32), now());
+  if not exists (select 1 from public.friend_blocks where user_id = u1 and blocked_id = u5) then
+    raise exception 'the block did not come back when the blocked user returned';
+  end if;
+  if exists (select 1 from public.friend_block_tombstones
+              where blocker_key = repeat('a1', 32) and blocked_key = repeat('e5', 32)) then
+    raise exception 'the block tombstone was not consumed';
+  end if;
+  delete from public.friend_profiles where user_id = u1;
+  if not exists (select 1 from public.friend_block_tombstones
+                  where blocker_key = repeat('a1', 32) and blocked_key = repeat('e5', 32)) then
+    raise exception 'no block tombstone after the blocker left';
+  end if;
+  insert into public.friend_profiles (user_id, email, email_key, verified_at)
+  values (u1, 'maya1@upenn.edu', repeat('a1', 32), now());
+  if not exists (select 1 from public.friend_blocks where user_id = u1 and blocked_id = u5) then
+    raise exception 'the block did not come back when the blocker returned';
+  end if;
+  checks := checks + 6;
+
+  -- (l) sweep removes tombstones older than two years and keeps newer ones.
+  delete from public.friend_profiles where user_id = u4;
+  update public.friend_tombstones set created_at = now() - interval '3 years';
+  insert into public.friend_block_tombstones (blocker_key, blocked_key, created_at)
+  values (repeat('a1', 32), repeat('b2', 32), now() - interval '3 years'),
+         (repeat('a1', 32), repeat('c3', 32), now())
+  on conflict do nothing;
+  perform public.friend_sweep(now() - interval '90 days');
+  if exists (select 1 from public.friend_tombstones) then
+    raise exception 'an old suspension tombstone survived the sweep';
+  end if;
+  if exists (select 1 from public.friend_block_tombstones where blocked_key = repeat('b2', 32)) then
+    raise exception 'an old block tombstone survived the sweep';
+  end if;
+  if not exists (select 1 from public.friend_block_tombstones where blocked_key = repeat('c3', 32)) then
+    raise exception 'a new block tombstone was swept';
+  end if;
+  checks := checks + 3;
 
   raise notice 'friends: % checks passed', checks + 0;
 end $$;

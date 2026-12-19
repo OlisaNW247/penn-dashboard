@@ -241,3 +241,58 @@ Deno.test("friends store: a PostgREST error is thrown, not swallowed", async () 
     },
   );
 });
+
+Deno.test("friends store: phone hashes are chunked at 40, not 200", async () => {
+  await withStub(
+    () => [],
+    async (store, seen) => {
+      const hashes = Array.from({ length: 100 }, (_, i) => i.toString(16).padStart(64, "0"));
+      await store.profilesByPhoneHmacs(hashes);
+      const sizes = seen.map((s) => {
+        const m = /phone_hmac=in\.\(([^)]*)\)/.exec(s.query);
+        assert.ok(m, `no in() list in ${s.query}`);
+        return m[1].split(",").length;
+      });
+      assert.deepStrictEqual(sizes, [40, 40, 20]);
+      // 64 hex characters each: a chunk's URL stays small.
+      for (const s of seen) assert.ok(s.query.length < 4000, String(s.query.length));
+    },
+  );
+});
+
+Deno.test("friends store: blocks and boops are paged past 1000 rows", async () => {
+  const calls = new Map<string, number>();
+  const nth = (key: string) => {
+    const n = (calls.get(key) ?? 0) + 1;
+    calls.set(key, n);
+    return n;
+  };
+  await withStub(
+    (s) => {
+      if (s.path === "friend_blocks" && s.query.includes("user_id=eq.me")) {
+        return nth("mine") === 1 ? Array.from({ length: 1000 }, (_, i) => ({ blocked_id: `b${i}` })) : [{ blocked_id: "last" }];
+      }
+      if (s.path === "friend_blocks") return [{ user_id: "x" }];
+      if (s.path === "friend_boops" && s.query.includes("user_lo=eq.me")) {
+        return nth("lo") === 1
+          ? Array.from({ length: 1000 }, (_, i) => ({ user_lo: "me", user_hi: `h${i}`, last_from: "me", emoji: "👋", last_at: "2026-12-19T00:00:00Z", seen_at: null }))
+          : [];
+      }
+      return [];
+    },
+    async (store, seen) => {
+      const b = await store.blocks("me");
+      assert.strictEqual(b.blocked.length, 1001);
+      assert.strictEqual(b.blocked[1000], "last");
+      assert.deepStrictEqual(b.blockedBy, ["x"]);
+      assert.strictEqual(seen.length, 3);
+
+      seen.length = 0;
+      const boops = await store.boopsOf("me");
+      assert.strictEqual(boops.length, 1000);
+      // Two reads of the lo side (the second is the short page that ends it) and one of the hi side.
+      assert.strictEqual(seen.length, 3);
+      for (const s of seen) assert.match(s.query, /order=/);
+    },
+  );
+});

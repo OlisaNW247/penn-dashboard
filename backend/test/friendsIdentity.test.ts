@@ -5,9 +5,12 @@
 // with a clock the test moves by hand.
 import { strict as assert } from "node:assert";
 import {
+  canonicalEmail,
   checkEmailCode,
+  emailKeyOf,
   leaveFriends,
   listFriends,
+  makeHmac,
   normalizeEmail,
   sendEmailCode,
   setProfile,
@@ -15,7 +18,7 @@ import {
   statusOf,
 } from "../supabase/functions/_shared/friends.ts";
 import type { HttpError } from "../supabase/functions/_shared/http.ts";
-import { befriend, CODE, DAY, failure, onboard, phoneHashOf, START, upload, verified, World } from "./support/friendsHarness.ts";
+import { befriend, CODE, DAY, failure, onboard, PEPPER, phoneHashOf, START, upload, verified, World } from "./support/friendsHarness.ts";
 
 const shape = (e: HttpError) => JSON.stringify({ status: e.status, code: e.code, message: e.message });
 
@@ -86,6 +89,47 @@ Deno.test("friends identity: five wrong attempts, then even the right code fails
   const right = await failure(checkEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu", code: CODE }));
   assert.strictEqual(right.code, "invalid_code");
   assert.strictEqual(w.store.profiles.size, 0);
+});
+
+Deno.test("friends identity: four wrong attempts, then the right code still works; the fifth wrong one ends it", async () => {
+  const w = new World();
+  await sendEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu" });
+  for (let i = 0; i < 4; i++) {
+    assert.strictEqual((await failure(checkEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu", code: "000000" }))).code, "invalid_code");
+  }
+  assert.deepStrictEqual(await checkEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu", code: CODE }), { verified: true });
+  assert.ok(w.store.profiles.has("user-a"));
+});
+
+Deno.test("friends identity: tries counted by racing requests close the door even on the right code", async () => {
+  const w = new World();
+  await sendEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu" });
+  // Five parallel guesses have each taken a number from the atomic counter
+  // before any of them compared anything; the sixth caller is out.
+  for (let i = 0; i < 5; i++) await w.store.bumpCodeAttempts("user-a");
+  const err = await failure(checkEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu", code: CODE }));
+  assert.strictEqual(err.code, "invalid_code");
+  assert.strictEqual(await w.store.getCode("user-a"), null);
+  assert.strictEqual(w.store.profiles.size, 0);
+});
+
+Deno.test("friends identity: ten checks an hour per address across accounts, answered as any other failure", async () => {
+  const w = new World();
+  await sendEmailCode(w.verify(), "user-c", { email: "maya1@upenn.edu" });
+  // Two other accounts spend the address's ten checks.
+  for (let i = 0; i < 6; i++) await failure(checkEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu", code: "000000" }));
+  for (let i = 0; i < 4; i++) await failure(checkEmailCode(w.verify(), "user-b", { email: "maya1@upenn.edu", code: "000000" }));
+  const err = await failure(checkEmailCode(w.verify(), "user-c", { email: "maya1@upenn.edu", code: CODE }));
+  assert.strictEqual(err.status, 400);
+  assert.strictEqual(err.code, "invalid_code");
+  assert.strictEqual(w.store.profiles.size, 0);
+  // The seas spelling is the same mailbox, so it is the same budget.
+  const seas = await failure(checkEmailCode(w.verify(), "user-c", { email: "maya1@seas.upenn.edu", code: CODE }));
+  assert.strictEqual(seas.code, "invalid_code");
+  // An hour on, the window has rolled and a fresh code works.
+  w.advance(61 * 60_000);
+  await sendEmailCode(w.verify(), "user-c", { email: "maya1@upenn.edu" });
+  assert.deepStrictEqual(await checkEmailCode(w.verify(), "user-c", { email: "maya1@upenn.edu", code: CODE }), { verified: true });
 });
 
 Deno.test("friends identity: a resend replaces the code", async () => {
@@ -283,4 +327,84 @@ Deno.test("friends identity: a number held and a number contested answer identic
   const after = w.store.profiles.get(contender.id)!;
   assert.notStrictEqual(after.phoneHmac, null);
   assert.strictEqual(after.phoneClaimHmac, null);
+});
+
+Deno.test("friends identity: one mailbox is one profile, whatever the allowed host", async () => {
+  assert.strictEqual(canonicalEmail("x@seas.upenn.edu"), "x@upenn.edu");
+  assert.strictEqual(canonicalEmail("x@upenn.edu"), "x@upenn.edu");
+  const sign = await makeHmac(PEPPER);
+  assert.strictEqual(await emailKeyOf(sign, "x@wharton.upenn.edu"), await emailKeyOf(sign, "x@upenn.edu"));
+  assert.notStrictEqual(await emailKeyOf(sign, "y@upenn.edu"), await emailKeyOf(sign, "x@upenn.edu"));
+
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  await sendEmailCode(w.verify(), "user-new", { email: "maya1@seas.upenn.edu" });
+  assert.deepStrictEqual(await checkEmailCode(w.verify(), "user-new", { email: "maya1@seas.upenn.edu", code: CODE }), { verified: true });
+  // The same takeover as for the identical address: the old profile is gone.
+  assert.strictEqual(w.store.profiles.has(maya.id), false);
+  assert.strictEqual(w.store.profiles.size, 1);
+  assert.strictEqual(w.store.profiles.get("user-new")!.email, "maya1@seas.upenn.edu");
+
+  // The owner proving another spelling of their own mailbox changes nothing.
+  await sendEmailCode(w.verify(), "user-new", { email: "maya1@upenn.edu" });
+  assert.deepStrictEqual(await checkEmailCode(w.verify(), "user-new", { email: "maya1@upenn.edu", code: CODE }), { verified: true });
+  assert.strictEqual(w.store.profiles.size, 1);
+  assert.strictEqual(w.store.profiles.get("user-new")!.email, "maya1@seas.upenn.edu");
+});
+
+Deno.test("friends identity: the per-address send limit counts the mailbox, not the spelling", async () => {
+  const w = new World();
+  await sendEmailCode(w.verify(), "user-a", { email: "maya1@upenn.edu" });
+  await sendEmailCode(w.verify(), "user-b", { email: "maya1@seas.upenn.edu" });
+  await sendEmailCode(w.verify(), "user-c", { email: "maya1@sas.upenn.edu" });
+  assert.strictEqual(w.email.sent.length, 3);
+  await sendEmailCode(w.verify(), "user-d", { email: "maya1@wharton.upenn.edu" });
+  assert.strictEqual(w.email.sent.length, 3);
+});
+
+Deno.test("friends identity: a contested claim keeps the caller's own number and their results", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  const dana = await onboard(w, "dana1", "Dana", "Lee");
+  await befriend(w, maya, noor);
+  const before = JSON.stringify(await listFriends(w.friends(), maya.id));
+  const heldBefore = w.store.profiles.get(maya.id)!.phoneHmac;
+  assert.notStrictEqual(heldBefore, null);
+
+  // Maya asks for a number someone else holds: the answer is the usual
+  // {"ok":true} and nothing she can see changes, so the claim is no oracle.
+  const answer = await setProfile(w.friends(), maya.id, { phoneHash: dana.hash });
+  assert.strictEqual(JSON.stringify(answer), '{"ok":true}');
+  const stored = w.store.profiles.get(maya.id)!;
+  assert.strictEqual(stored.phoneHmac, heldBefore);
+  const parked = stored.phoneClaimHmac;
+  assert.notStrictEqual(parked, null);
+  assert.strictEqual(JSON.stringify(await listFriends(w.friends(), maya.id)), before);
+  assert.strictEqual(w.store.matches.size, 2);
+
+  // The parked claim is retried by `match` although she holds another number:
+  // once the holder leaves it takes effect.
+  const danaHmac = w.store.profiles.get(dana.id)!.phoneHmac;
+  await leaveFriends(w.store, dana.id);
+  await upload(w, maya, []);
+  const after = w.store.profiles.get(maya.id)!;
+  assert.strictEqual(after.phoneHmac, parked);
+  assert.strictEqual(after.phoneHmac, danaHmac);
+  assert.strictEqual(after.phoneClaimHmac, null);
+});
+
+// The opposite rule was written first and removed in review: wiping matches
+// only when a move SUCCEEDS told a caller, by their own emptied list, that the
+// number they tried was free, and by an unchanged list that it was taken.
+Deno.test("friends identity: moving to a different number changes nothing the caller can see", async () => {
+  const w = new World();
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await befriend(w, maya, noor);
+  const before = JSON.stringify(await listFriends(w.friends(), maya.id));
+
+  await setProfile(w.friends(), maya.id, { phoneHash: await phoneHashOf("maya-new") });
+  assert.strictEqual(w.store.matches.size, 2);
+  assert.strictEqual(JSON.stringify(await listFriends(w.friends(), maya.id)), before);
 });

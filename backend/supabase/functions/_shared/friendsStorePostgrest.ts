@@ -8,11 +8,12 @@
 // hold one phone number or both take one boop turn.
 //
 // Three rules for every query here:
-//   - A list in `.in(...)` is cut into chunks of at most 200 values. The
-//     list travels in the URL, and a thousand uuids would overflow it. An
-//     empty list makes NO request and answers the empty result.
+//   - A list in `.in(...)` is cut into chunks of at most 200 values (40 for
+//     phone hashes, which are 64 characters each). The list travels in the
+//     URL, and a thousand uuids would overflow it. An empty list makes NO
+//     request and answers the empty result.
 //   - PostgREST answers at most 1000 rows per request. Reads that can grow
-//     past that (past classes, enrollments, match rows) are paged with
+//     past that (past classes, enrollments, match rows, blocks, boops) are paged with
 //     `range`, ordered by a stable key, until a page comes back short. The
 //     wrong version is a single read that silently drops everyone after the
 //     thousandth row.
@@ -32,6 +33,9 @@ import {
 } from "./friendsStore.ts";
 
 export const IN_CHUNK = 200;
+/** Phone hashes are 64 hex characters each, so 200 of them make a URL of
+ *  about 13 KB, past what the gateway accepts; 40 stay under 3 KB. */
+export const PHONE_IN_CHUNK = 40;
 const PAGE = 1000;
 
 function chunk<T>(list: T[], size = IN_CHUNK): T[][] {
@@ -54,6 +58,7 @@ function profileFromRow(r: Row): FriendProfile {
   return {
     userId: r.user_id as string,
     email: r.email as string,
+    emailKey: r.email_key as string,
     verifiedAt: new Date(r.verified_at as string),
     firstName: (r.first_name as string | null) ?? null,
     lastName: (r.last_name as string | null) ?? null,
@@ -173,16 +178,17 @@ export class PostgrestFriendsStore implements FriendsStore {
     return out;
   }
 
-  async profileByEmail(email: string): Promise<FriendProfile | null> {
-    const { data, error } = await this.client.from("friend_profiles").select("*").eq("email", email).maybeSingle();
+  async profileByEmailKey(emailKey: string): Promise<FriendProfile | null> {
+    const { data, error } = await this.client.from("friend_profiles").select("*").eq("email_key", emailKey).maybeSingle();
     if (error) throw error;
     return data ? profileFromRow(data as Row) : null;
   }
 
-  async createProfile(userId: string, email: string, now: Date): Promise<void> {
+  async createProfile(userId: string, email: string, emailKey: string, now: Date): Promise<void> {
     const { error } = await this.client.from("friend_profiles").insert({
       user_id: userId,
       email,
+      email_key: emailKey,
       verified_at: now.toISOString(),
     });
     if (error) throw error;
@@ -226,7 +232,7 @@ export class PostgrestFriendsStore implements FriendsStore {
 
   async profilesByPhoneHmacs(hmacs: string[]): Promise<FriendProfile[]> {
     const out: FriendProfile[] = [];
-    for (const list of chunk(unique(hmacs))) {
+    for (const list of chunk(unique(hmacs), PHONE_IN_CHUNK)) {
       const { data, error } = await this.client.from("friend_profiles").select("*").in("phone_hmac", list);
       if (error) throw error;
       for (const r of (data ?? []) as Row[]) out.push(profileFromRow(r));
@@ -419,13 +425,15 @@ export class PostgrestFriendsStore implements FriendsStore {
   }
 
   async blocks(userId: string): Promise<{ blocked: string[]; blockedBy: string[] }> {
-    const mine = await this.client.from("friend_blocks").select("blocked_id").eq("user_id", userId);
-    if (mine.error) throw mine.error;
-    const theirs = await this.client.from("friend_blocks").select("user_id").eq("blocked_id", userId);
-    if (theirs.error) throw theirs.error;
+    const mine = await this.pages((from, to) =>
+      this.client.from("friend_blocks").select("blocked_id").eq("user_id", userId).order("blocked_id").range(from, to)
+    );
+    const theirs = await this.pages((from, to) =>
+      this.client.from("friend_blocks").select("user_id").eq("blocked_id", userId).order("user_id").range(from, to)
+    );
     return {
-      blocked: ((mine.data ?? []) as Row[]).map((r) => r.blocked_id as string),
-      blockedBy: ((theirs.data ?? []) as Row[]).map((r) => r.user_id as string),
+      blocked: mine.map((r) => r.blocked_id as string),
+      blockedBy: theirs.map((r) => r.user_id as string),
     };
   }
 
@@ -438,11 +446,13 @@ export class PostgrestFriendsStore implements FriendsStore {
   }
 
   async boopsOf(userId: string): Promise<BoopRow[]> {
-    const lo = await this.client.from("friend_boops").select("*").eq("user_lo", userId);
-    if (lo.error) throw lo.error;
-    const hi = await this.client.from("friend_boops").select("*").eq("user_hi", userId);
-    if (hi.error) throw hi.error;
-    return [...((lo.data ?? []) as Row[]), ...((hi.data ?? []) as Row[])].map(boopFromRow);
+    const lo = await this.pages((from, to) =>
+      this.client.from("friend_boops").select("*").eq("user_lo", userId).order("user_hi").range(from, to)
+    );
+    const hi = await this.pages((from, to) =>
+      this.client.from("friend_boops").select("*").eq("user_hi", userId).order("user_lo").range(from, to)
+    );
+    return [...lo, ...hi].map(boopFromRow);
   }
 
   async markBoopsSeen(userId: string, fromIds: string[], now: Date): Promise<void> {

@@ -31,8 +31,13 @@
  *  hidden classes, past classes, push tokens). */
 export interface FriendProfile {
   userId: string;
-  /** The verified address, lowercased. Unique: one profile per address. */
+  /** The verified address, lowercased, as typed (where the code was sent). */
   email: string;
+  /** HMAC(pepper, "email:" + canonical address), hex: the identity of the
+   *  MAILBOX (`local@upenn.edu` whatever the allowed host). Unique: one
+   *  profile per mailbox. Also what suspensions and blocks are remembered
+   *  under after the profile is deleted. Never sent to a phone. */
+  emailKey: string;
   verifiedAt: Date;
   /** Null until the phone has sent the name. See `nameSource`. */
   firstName: string | null;
@@ -143,18 +148,28 @@ export interface FriendsStore {
   getProfile(userId: string): Promise<FriendProfile | null>;
   /** Profiles for these ids, in any order; unknown ids are simply absent. */
   getProfiles(userIds: string[]): Promise<FriendProfile[]>;
-  profileByEmail(email: string): Promise<FriendProfile | null>;
+  profileByEmailKey(emailKey: string): Promise<FriendProfile | null>;
   /** Creates the profile of a just-verified account: not visible, no name,
-   *  no number. Fails if the user or the email already has one. */
-  createProfile(userId: string, email: string, now: Date): Promise<void>;
+   *  no number. Fails if the user or the mailbox already has one. A mailbox
+   *  with a suspension tombstone starts suspended, and every block tombstone
+   *  naming it whose other mailbox also has a profile becomes a block again
+   *  (the tombstone is consumed): leaving and coming back clears neither. */
+  createProfile(userId: string, email: string, emailKey: string, now: Date): Promise<void>;
   /** Deletes the profile and, by cascade, every friends row naming the
-   *  user on either side. Deleting nothing is not an error. */
+   *  user on either side. Before it goes, a suspension and every block with
+   *  the user on either side are remembered as tombstones keyed by mailbox
+   *  hash, and the user's rate rows are deleted. Deleting nothing is not an
+   *  error. Postgres does this in a trigger, because the profile is also
+   *  deleted by delete-account and the auth-user cascade. */
   deleteProfile(userId: string): Promise<void>;
   setName(userId: string, firstName: string, lastName: string, now: Date): Promise<void>;
   /** Asks for a number. ATOMIC against the unique index: "held" when this
    *  profile now holds it (or already did), "contested" when another
-   *  profile holds it, in which case `phoneClaimHmac` is set and
-   *  `phoneHmac` is cleared. Asking for a new number releases the old one. */
+   *  profile holds it, in which case `phoneClaimHmac` is set and the
+   *  caller's current `phoneHmac` is KEPT. Clearing it would make the
+   *  caller's own results empty exactly when the number is registered, an
+   *  oracle for who uses Smooth. A "held" claim for a new number releases
+   *  the old one and clears `phoneClaimHmac`. */
   claimPhone(userId: string, phoneHmac: string, now: Date): Promise<"held" | "contested">;
   setVisible(userId: string, visible: boolean): Promise<void>;
   setClassYear(userId: string, classYear: number | null): Promise<void>;
@@ -227,8 +242,9 @@ export interface FriendsStore {
 
   // --- housekeeping -----------------------------------------------------
   /** Deletes what nothing can use any more and returns how many rows went:
-   *  codes past their expiry, rate rows idle for a day, and match rows
-   *  with no reverse row whose `lastSeenAt` is before `staleMatchesBefore`. */
+   *  codes past their expiry, rate rows idle for a day, match rows
+   *  with no reverse row whose `lastSeenAt` is before `staleMatchesBefore`,
+   *  and suspension and block tombstones older than two years. */
   sweep(now: Date, staleMatchesBefore: Date): Promise<number>;
 }
 

@@ -2381,6 +2381,313 @@ error naming the variable, never a value. Deploy with
 `backend/scripts/deploy-sweeper.mjs` (secrets check, the migration, then
 `sweeper-wake` and `delete-account`, then the Vault check).
 
+## Friends (`penn-verify`, `friends`)
+
+An opt-in feature for Penn installs only: a student proves a Penn email
+address, adds a name and a phone number, and sees classmates who are also
+their contacts, with the classes they share. Two functions: `penn-verify`
+(the email code and the student's own profile) and `friends` (matching, the
+list, classes in common, boops, blocks, reports). **Built 2026-12-19, not
+deployed.** Design, privacy argument and threat model:
+`docs/FRIENDS_BACKEND.md`; this section is the wire contract only.
+
+### Common rules
+
+- POST only (plus OPTIONS, 204). Body is a JSON object with `"action"`.
+  Both functions are `verify_jwt = true` and call `requireUser`, so the
+  bearer is the student's own anonymous Supabase JWT. A linked Chrome
+  extension (`deviceOwnerLinked`) is refused with `403 forbidden`.
+- **`X-Smooth-Version` is required** (a new function has no old callers):
+  missing, or below the update floor, is `426 update_required`. `leave` is
+  exempt (see below). The version check runs before the bearer is read.
+- Body caps: `penn-verify` 16 KB, `friends` 256 KB (`413 payload_too_large`).
+  A body that is not a JSON object is `400 bad_request`; so is an unknown
+  action. Errors are `{ "error": { "code", "message" } }` as elsewhere.
+- Kill switch `LHF_FRIENDS_DISABLED=1`: every action answers `503 disabled`
+  except `leave` in both functions and `status` in `penn-verify`.
+- A missing or short (under 32 characters) `LHF_FRIENDS_PEPPER` is `500
+  server_misconfigured` for every action except `leave`.
+- Logging: one line per request, the action name and counts only
+  (`friends: match hashes=812 matched=3`). Never an address, code, hash,
+  user id, name or emoji.
+- **Words used below.** *Active*: the profile exists, has a first name, holds
+  its phone number (a contested number does not count), is `visible` and is
+  not suspended. *Candidate* (for A): user U where A uploaded U's number and
+  U uploaded A's, both active, nobody blocked anybody, and A has neither
+  confirmed nor rejected U. *Friend*: both directed rows are confirmed, both
+  active, no block. A caller who is not active gets the empty shape of the
+  action, never an error that reveals state (exceptions are noted).
+  A user's hidden class codes remove that user from results for that code,
+  current and past; the caller's own hidden codes do not stop the caller
+  seeing friends.
+
+### What the phone computes
+
+- Phone number: normalise to E.164, then `SHA-256(E.164)`, lowercase hex, 64
+  characters. The server sees only that hash and keys it again with
+  `HMAC-SHA256(pepper, "phone:" + hash)`. The raw number never leaves the
+  phone.
+- Course code normal form: `^[A-Z]{2,5} \d{3,4}[A-Z]?$`, so `cis2400`,
+  `CIS-2400` and `CIS 2400` are `CIS 2400`. The server normalises what it is
+  given and drops a Canvas site whose code does not normalise (a club, a
+  program site) from every result.
+- Term: free text, trimmed, lowercased, 1 to 24 characters (`fall 2025`).
+- **The name check is the phone's job.** A candidate comes back with a first
+  and last name only. The phone compares it with the name on the contact
+  card for that number (the first name at least), then sends `confirm` or
+  `reject`. The server compares no names.
+- The phone runs `match` every time the friends screen opens, which also
+  retries a parked number claim (see `profile`).
+
+### `penn-verify`
+
+**`{ "action": "send", "email": "maya1@upenn.edu" }`**: mails a six-digit
+code. Success is always `200 {"sent": true}` for a well-formed Penn address,
+whether or not another account already owns it, so the answer says nothing
+about who uses Smooth. The address is lowercased and trimmed; allowed hosts
+are `upenn.edu` and the `seas.`, `sas.`, `wharton.`, `nursing.` and `design.`
+subdomains (not `alumni.`); the local part matches
+`^[a-z0-9][a-z0-9._-]{0,63}$`. Errors: `400 bad_request` (malformed or not
+Penn), `429 rate_limited` (5 sends an hour per account), `502 email_failed`
+(the provider refused; the stored code is deleted). More than 3 sends an
+hour to one address is **silent**: the same 200, nothing sent. A new send
+replaces any pending code of the caller.
+
+**`{ "action": "check", "email": "maya1@upenn.edu", "code": "123456" }`**:
+`200 {"verified": true}`. Every failure other than rate limiting is the same
+`400 invalid_code` ("that code didn't work"): no pending code, a different
+address, a wrong or expired code, a malformed field, more than five tries
+(each try is counted before the code is compared, so parallel requests
+cannot share one; the fifth wrong try deletes the code), or more than 10
+checks an hour for the same mailbox across all accounts (the same 400, never
+a 429). `429 rate_limited` after 20 checks an hour per account. On success
+the code is deleted; if another profile holds the mailbox (a reinstall made
+a new anonymous account; `x@upenn.edu` and `x@seas.upenn.edu` are one
+mailbox) that old profile is deleted first, with every friends row about
+it; if the caller already has a profile under a different mailbox it is
+deleted too; then the profile is created. A suspension and every block on
+either side of a deleted profile are remembered under keyed hashes of the
+mailbox and come back with the next profile for it. A caller whose profile
+already has this mailbox gets the same 200 and nothing changes.
+
+**`{ "action": "profile", "firstName"?, "lastName"?, "phoneHash"?, "classYear"? }`**:
+`200 {"ok": true}`. Every field is optional and validated before anything is
+written. `409 not_verified` when the caller has no profile.
+- Name: both parts or neither; each 1 to 40 characters, letters of any
+  script plus space, hyphen, apostrophe and period, at least one letter
+  (`400 bad_request`). Allowed when no name is stored. A different name is
+  allowed only 30 days after the last one was set (`409 name_locked`); a
+  change also deletes every match row about the caller so everyone checks
+  the new name. The same name again is a no-op.
+- `phoneHash`: 64 lowercase hex characters (`400 bad_request`). The answer
+  is `{"ok": true}` whether the number was held or already held by another
+  profile (contested): a taken number is never revealed. A contested claim
+  is parked and the caller's current number is kept; the claim is tried
+  again on each `match`. Moving to a different number (held) deletes every
+  match row about the caller so everyone matches again.
+- `classYear`: an integer 2020 to 2040, or `null` to clear.
+
+**`{ "action": "status" }`**:
+```json
+{ "verified": true, "email": "m•••@upenn.edu", "firstName": "Maya", "lastName": "R",
+  "hasPhone": true, "visible": false, "classYear": 2028,
+  "nameLockedUntil": "2027-01-18T15:00:00.000Z" }
+```
+With no profile: `verified: false`, `email`, `firstName`, `lastName`,
+`classYear` and `nameLockedUntil` null, the booleans false. `hasPhone` is true
+for a held or a contested number. `nameLockedUntil` is null when the lock has
+passed. Not behind the kill switch.
+
+**`{ "action": "leave" }`**: deletes the caller's profile (the cascade
+removes every row about them, other people's included; a suspension and the
+blocks on either side stay remembered under keyed mailbox hashes for two
+years and apply again if the mailbox returns), the caller's rate counters,
+the pending email code and every push token. `200 {"left": true}`. Never behind the kill
+switch, the version check or the pepper check.
+
+### `friends`
+
+Shapes used below. `Person` is `{ "id", "firstName", "lastName" }`; `id` is
+the other student's account id, only ever given to someone who may see them.
+`Shared` is `{ "code", "name", "term" }` (`name` and `term` may be null).
+`boop` is `"can_send"` (no row), `"waiting"` (the caller sent last) or
+`"can_reply"` (the friend sent last).
+
+**`list`** (`{ "action": "list" }`) is the shape `match` also returns:
+```json
+{ "candidates": [ { "id": "<uuid>", "firstName": "Priya", "lastName": "S" } ],
+  "friends": [ { "id": "<uuid>", "firstName": "Sam", "lastName": "K", "classYear": 2027,
+                 "shared": [ { "code": "CIS 2400", "name": "Machine Programming", "term": "fall 2026" } ],
+                 "boop": "can_send" } ],
+  "boops": [ { "from": "<uuid>", "emoji": "👋", "at": "2026-12-19T15:00:00.000Z" } ] }
+```
+Candidates and friends are sorted by name. `shared` is the classes both
+students are in now, matched by Canvas course id, from enrollments seen in
+the last 45 days, minus codes the friend hid and minus sites that are not
+classes. `boops` are unseen boops from a friend to the caller, oldest first.
+A caller who is not active gets all three arrays empty.
+
+**`settings`** `{ "visible"?: bool, "hiddenCourses"?: ["cis2400"] }`: answers
+`{ "visible": bool, "hiddenCourses": ["CIS 2400"] }`; with an empty body it
+is the getter. Hidden codes are normalised, invalid ones dropped, at most 60.
+`400 bad_request` for a non-boolean or non-list. `409 not_verified` when
+setting anything without a profile (the getter answers `visible: false` and
+`[]`). `409 not_ready` turning `visible` on without a first name and a phone
+claim (held or contested). Turning it off also deletes the caller's past
+classes.
+
+**`past_courses`** `{ "courses": [ { "code": "CIS 1200", "term": "fall 2025" } ] }`:
+replaces the caller's past classes. Invalid or duplicate entries are
+dropped, at most 80 kept. `{ "stored": n }`. `400 bad_request` for a
+non-list; `409 not_visible` unless the caller is visible.
+
+**`match`** `{ "hashes": ["<64 hex>", ...] }`: at most 1,000 (`400
+bad_request` above that or for a non-list); invalid hashes are dropped and
+duplicates collapsed; 12 calls an hour (`429 rate_limited`). Before matching,
+a parked phone claim is tried again and takes effect if the holder has left.
+The server records, for each active user (not the caller, not blocked either
+way) whose number is in the list, that the caller has them as a contact. The
+uploaded hashes are not stored or logged. Answers the `list` shape, so the
+response is the same whether or not a contact uses Smooth. A caller who is
+not active gets the empty list. Also sweeps stale rows (errors ignored).
+
+**`confirm`** and **`reject`** `{ "userId" }`: `{"ok": true}`. Only a current
+candidate or friend is changed; any other id gets the same answer with
+nothing stored, so ids cannot be probed. Rejecting a friend ends the
+friendship on the caller's side. `400 bad_request` without a string `userId`.
+
+**`course`** `{ "courseId" }` or `{ "code" }`: `{ "friends": [Person] }`, the
+friends currently in that Canvas course (by id when given, else by normalised
+code), minus friends who hid that code. `400 bad_request` when neither is
+usable.
+
+**`took`** `{ "codes": ["CIS 1200"] }` (at most 60, `400 bad_request` above
+that or for a non-list):
+```json
+{ "courses": [ { "code": "CIS 1200",
+    "took":   [ { "id": "<uuid>", "firstName": "Sam", "lastName": "K", "term": "fall 2025" } ],
+    "taking": [ { "id": "<uuid>", "firstName": "Priya", "lastName": "S" } ] } ] }
+```
+One entry per requested code that has anyone; hidden codes respected.
+
+**`friend`** `{ "userId" }`: `404 not_found` unless the id is a friend of an
+active caller. Otherwise
+```json
+{ "id": "<uuid>", "firstName": "Sam", "lastName": "K", "classYear": 2027,
+  "sharedNow": [ { "code": "CIS 2400", "name": "Machine Programming", "term": "fall 2026" } ],
+  "tookYours": [ { "code": "CIS 1200", "term": "fall 2025" } ],
+  "bothTook":  [ { "code": "CIS 1200", "term": "fall 2025" } ],
+  "boop": "can_send" }
+```
+`tookYours` is the friend's past classes that the caller is in now;
+`bothTook` the friend's past classes the caller also took (the friend's term
+is shown). The friend's hidden codes are removed everywhere.
+
+**`boop`** `{ "userId", "emoji" }`: `{ "sent": true }`. `400 bad_request` for
+an emoji not on the list (exact string match). `404 not_found` unless the
+target is a friend (a blocked user is not found). `429 boop_cap` after 30 a
+UTC day. `409 waiting` when the caller sent the last boop and the friend has
+not replied. With `LHF_FRIENDS_PUSH_ENABLED=1` the friend's registered tokens
+get an alert "<first name> booped you <emoji>"; a push failure never fails
+the boop, and a token Apple reports gone is deleted.
+
+**`boops_seen`** `{ "userIds": ["<uuid>"] }`: marks the boops from those
+users as seen. At most 200 ids are read. `{"ok": true}`; `400 bad_request`
+for a non-list.
+
+**`block`** `{ "userId" }`: `{"ok": true}`. For anyone the caller has a match
+row with in either direction (a candidate, a friend, or someone they
+rejected) it stores the block, deletes the match rows and the boop row between
+the two; for any other id nothing is stored. **`unblock`** `{ "userId" }`:
+removes the block, `{"ok": true}`. **`blocks`**: `{ "blocked": [Person] }`,
+the people the caller blocked, so they can unblock; empty for an inactive
+caller.
+
+**`report`** `{ "userId", "reason", "note"? }`: `reason` is one of
+`impersonation`, `harassment`, `not_a_student`, `other`; `note` is trimmed,
+at most 500 characters (`400 bad_request` otherwise). `429 rate_limited`
+after 10 reports a day. The target must be someone the caller has a match
+row with in either direction, or someone the caller blocked, else `{"ok": true}` with nothing stored. Otherwise the
+report is stored, the pair is blocked as above, and when three different
+reporters have reported the target within 7 days the target is suspended
+(`suspended_at`), which takes them out of every result until an operator
+clears it. `{"ok": true}`.
+
+**`push_token`** `{ "token", "environment" }`: `token` is 64 to 200 hex
+characters, `environment` is `production` or `development` (`400
+bad_request`); `409 not_verified` without a profile. `{"ok": true}`. A token
+that moves to another account follows the new owner. **`push_token_delete`**
+`{ "token" }`: deletes the token only if it is the caller's; `{"ok": true}`
+either way.
+
+**`leave`**: as in `penn-verify`; `{ "left": true }`.
+
+### Limits
+
+| What | Value |
+|---|---|
+| Email code lifetime | 10 minutes |
+| Wrong tries per code | 5, then the code is deleted |
+| `send` per account | 5 an hour, `429 rate_limited` |
+| `send` per address | 3 an hour, silent |
+| `check` per account | 20 an hour, `429 rate_limited` |
+| Hashes per `match` | 1,000 |
+| `match` calls per account | 12 an hour, `429 rate_limited` |
+| Boops per sender | 30 per UTC day, `429 boop_cap` |
+| Reports per reporter | 10 a day, `429 rate_limited` |
+| Reporters to suspend | 3 different people within 7 days |
+| Past classes kept | 80 |
+| Hidden codes kept | 60 |
+| Codes per `took` | 60 |
+| Ids per `boops_seen` | 200 |
+| "Current class" window | enrollment seen in the last 45 days |
+| Name change lock | 30 days |
+| One-sided match rows kept | 90 days since last upload |
+| Report note | 500 characters |
+| Boop emoji | 👋 🫶 😂 🔥 💀 📚 ☕ 🍕 🎉 😴 🙏 👀 |
+
+### Tables
+
+All are service role only: RLS on, no policies, privileges revoked from
+`anon` and `authenticated` (`20261219090000_friends.sql`). Rows about a
+profile cascade when it is deleted, whichever side of the row it is on.
+- `friend_rate_limits`: counters for the limits above, keyed by action and
+  account (or a keyed hash of an address); no address, no content.
+- `friend_email_codes`: at most one pending code per account: the address, a
+  keyed hash of the code, expiry and wrong-try count.
+- `friend_profiles`: one per verified student: Penn address, name (as sent
+  by the phone, `name_source` `canvas`), keyed hash of the phone number
+  (unique) and a parked claim when the number was held, class year,
+  `visible`, `suspended_at`.
+- `friend_hidden_courses`: codes a user hides.
+- `friend_past_courses`: code and term a visible user listed.
+- `friend_matches`: directed rows "user has other as a contact", with
+  confirmed and rejected times.
+- `friend_blocks`: who blocked whom.
+- `friend_boops`: one row per pair: last sender, emoji, time, seen time.
+- `friend_reports`: reporter, reported, reason, note, status (`open`,
+  `actioned`, `dismissed`).
+- `friend_push_tokens`: APNs token and environment per user.
+
+SQL functions (service role only): `friend_rate_check` (atomic counter),
+`friend_bump_code_attempts`, `friend_claim_phone` (`held` or `contested`),
+`friend_send_boop` (false when the sender also sent last), `friend_sweep`
+(expired codes, idle rate rows, one-sided match rows past the stale date).
+The view `friend_reports_open` is the operator's queue: open reports with
+both addresses, the reported name, distinct reporters in 7 days and
+`suspended_at`.
+
+### Secrets
+
+`LHF_FRIENDS_PEPPER` (required, at least 32 characters; keys every stored
+phone hash, code hash and address rate key), `RESEND_API_KEY` and
+`LHF_FRIENDS_EMAIL_FROM` (the email provider and sender; a missing one makes
+`send` answer `502 email_failed`), `LHF_FRIENDS_DISABLED` (`1` is the kill
+switch), `LHF_FRIENDS_PUSH_ENABLED` (`1` turns boop pushes on). Boop pushes
+reuse the Sweeper's `LHF_APNS_*` secrets (see "The Sweeper wake"). The code
+and stored data are written against `docs/FRIENDS_BACKEND.md`; nothing here
+is deployed or migrated yet.
+
 ## `pair` — link the Chrome extension to a phone
 
 Request `{ "action": ... }`, all POST, all authenticated as the caller's own
@@ -2436,6 +2743,12 @@ rows (first: a push token is the one row that can still reach their phone),
 then the auth user. Shared
 course material is untouched (it is not the user's data). Response
 `{ "deleted": true }`.
+
+Right after the Sweeper's wake rows it also deletes `friend_push_tokens`,
+`friend_email_codes` and `friend_profiles` (the profile's cascade removes
+other users' match, block, boop and report rows about this user). A table
+that does not exist yet (error `42P01` or `PGRST205`) is ignored, so the
+function keeps working if deployed before the friends migration.
 
 **Idempotent** (since 2026-10-27, hardening BE-14): a second call, or a
 retry after a failure part way, completes the deletion and answers 200
@@ -2541,3 +2854,12 @@ a 502 on a real phone while a 53-word one succeeded.
   minute, bounded by the 2,000-row claim. A caller who knows another
   install's token can take its row over (the row follows the latest
   uploader), which is also how a reinstall follows its new owner.
+- The friends name is sent by the phone (from Canvas) and the server cannot
+  check it, so a modified client can claim any name. Friendships rest on the
+  other student's phone comparing that name with their own contact card.
+- Phone numbers are not verified: whoever claims a number first holds it,
+  and a later claimant is parked as contested and never matched. A stranger
+  who claimed a number first blocks its real owner until they leave.
+- A Canvas site whose name happens to look like a course code ("TAP 2028")
+  passes the server's class filter. Only the phone's own rule for what is a
+  class catches it.
