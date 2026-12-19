@@ -17,16 +17,16 @@ import {
   providerToken,
   readAPNsAnswer,
 } from "./apns.ts";
-import type { BoopPusher } from "./friends.ts";
+import type { BoopPusher, PushKind } from "./friends.ts";
 import type { PushTokenRow } from "./friendsStore.ts";
 
 /** An old boop is not worth showing: an hour. */
 export const BOOP_EXPIRATION_SECONDS = 3600;
 
-export function boopPushBody(text: string): string {
+export function boopPushBody(text: string, kind: PushKind = "boop"): string {
   return JSON.stringify({
-    aps: { alert: { title: "smooth", body: text }, sound: "default", "thread-id": "boops" },
-    lhf: "boop",
+    aps: { alert: { title: "smooth", body: text }, sound: "default", "thread-id": kind === "boop" ? "boops" : "friends" },
+    lhf: kind,
   });
 }
 
@@ -36,6 +36,7 @@ async function sendAlert(
   now: number,
   credentials: ApnsCredentials,
   fetchFn: typeof fetch,
+  kind: PushKind,
 ): Promise<ApnsResult> {
   const jwt = await providerToken(credentials, now);
   let response: Response;
@@ -50,7 +51,7 @@ async function sendAlert(
         "apns-expiration": String(Math.floor(now / 1000) + BOOP_EXPIRATION_SECONDS),
         "content-type": "application/json",
       },
-      body: boopPushBody(text),
+      body: boopPushBody(text, kind),
     });
   } catch (err) {
     // The class only: an error message may hold the URL, and so the token.
@@ -78,16 +79,16 @@ export class ApnsBoopPusher implements BoopPusher {
   /** Sends to each token in turn and returns the ones Apple says are gone
    *  (410 unregistered, or a 400 BadDeviceToken: the token is wrong for this
    *  environment and will never work), so the caller deletes them. */
-  async send(tokens: PushTokenRow[], body: string, now: number): Promise<{ gone: string[] }> {
+  async send(tokens: PushTokenRow[], body: string, now: number, kind: PushKind = "boop"): Promise<{ gone: string[] }> {
     const gone: string[] = [];
     const send = this.fetchFn ?? fetch;
     for (const row of tokens) {
       const credentials = apnsCredentialsFromEnv(row.environment, this.env);
-      let result = await sendAlert(row, body, now, credentials, send);
+      let result = await sendAlert(row, body, now, credentials, send, kind);
       if (result.outcome === "remint") {
         // One retry with a fresh provider token, as the Sweeper does.
         forgetProviderToken(credentials.keyID);
-        result = await sendAlert(row, body, now, credentials, send);
+        result = await sendAlert(row, body, now, credentials, send, kind);
       }
       if (result.outcome === "unregistered" || result.outcome === "badToken") gone.push(row.token);
     }

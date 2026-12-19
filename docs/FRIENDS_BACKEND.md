@@ -28,8 +28,9 @@ Olisa's decisions, which the design follows:
 - Two rules against impersonation: both people have each other's number,
   and the name on your contact card matches the other person's verified
   name.
-- Off by default. One switch, "show me to my contacts". Each class can be
-  hidden. Only course codes, names and terms are ever shown.
+- One switch, "show me to my contacts", on at the end of setup (the owner's
+  call of 2026-12-19; see "The privacy decision"), the server default being
+  off until the phone sends it. Each class can be hidden. Only course codes, names and terms are ever shown.
 - Penn only.
 
 ## The central fact
@@ -182,8 +183,9 @@ non-users to diff against; at most daily is plenty).
 
 ### Visibility
 
-`visible` is off until the student turns it on, and that needs a name and a
-number. **Off means off both ways**: you are in nobody's results and your
+`visible` is off on the server until the phone sets it, which it does when
+the student taps done at the end of setup (the student can turn it off there
+or later), and that needs a name and a number. **Off means off both ways**: you are in nobody's results and your
 own lists are empty. (The alternative, seeing friends while hidden, is
 lurking. This is a product call and easy to flip: one function,
 `isActive`.) Turning it off takes effect on the next request by anyone.
@@ -295,6 +297,24 @@ change.
 
 **App Store privacy label.** Add User Content → **Photos or Videos**,
 linked to the user, used for app functionality, not used for tracking.
+
+### Growth
+
+- **Locked counts.** A signed-up caller who switched visibility off (still
+  "off is off both ways") gets `locked` on `list` and `match`: per current
+  class code, how many people would be in their friends list if they were
+  visible. It runs `list`'s own relation and class rules (`loadRelations`,
+  `sharedByFriend`) on the caller as if visible, so blocked, unconfirmed,
+  hidden, suspended and hidden-class people are not counted. Numbers only; a
+  count of friends per class is the whole teaser.
+- **Joined push.** The step that makes a pair mutually confirmed sends the
+  earlier confirmer one `friend_joined` push (gated like a boop's). It is
+  once per pair because only a candidate's confirm can complete a pair; no
+  new table.
+- **Invites** are sent by the student from their own phone (their own
+  Messages app, a text they send). Contacts who are not on Smooth are never
+  sent to the server or stored on it; the list of them is made and kept on
+  the phone.
 
 ### Kill switch
 
@@ -410,9 +430,11 @@ on-device" and "anonymous account". This feature needs the server to know
 who an opted-in student is and who their friends are. Three things to
 decide together, before a deploy:
 
-1. **Is that trade acceptable at all**, given it is opt-in and off by
-   default, and how is it said? The honest sentence is "if you turn on
-   friends, Smooth's server keeps your name, Penn email, a scrambled form
+1. **Is that trade acceptable at all**, and how is it said? Decided by the
+   owner on 2026-12-19: friends is **on by default at the end of setup**,
+   with the switch shown on the setup screen and one tap to turn it off
+   (the server default stays off until the phone sends it). The honest
+   sentence is "if you leave friends on, Smooth's server keeps your name, Penn email, a scrambled form
    of your number, your class list and who your friends are, until you
    leave." The posture paragraph at the top of `CLAUDE.md` and
    `docs/PRIVACY.md` both have to change in the same commit as the launch.

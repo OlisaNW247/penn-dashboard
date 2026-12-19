@@ -2383,7 +2383,7 @@ error naming the variable, never a value. Deploy with
 
 ## Friends (`penn-verify`, `friends`)
 
-An opt-in feature for Penn installs only: a student proves a Penn email
+A Penn-installs-only feature, turned on by the student in setup (the phone sends `settings {"visible": true}` when the student taps done, with the switch shown on that screen; the server default stays off until then): a student proves a Penn email
 address, adds a name and a phone number, and sees classmates who are also
 their contacts, with the classes they share. Two functions: `penn-verify`
 (the email code and the student's own profile) and `friends` (matching, the
@@ -2527,7 +2527,15 @@ Candidates and friends are sorted by name. `shared` is the classes both
 students are in now, matched by Canvas course id, from enrollments seen in
 the last 45 days, minus codes the friend hid and minus sites that are not
 classes. `boops` are unseen boops from a friend to the caller, oldest first.
-A caller who is not active gets all three arrays empty. A confirmed friend
+A caller who is not active gets all three arrays empty. One case adds a
+field: a caller who has a profile, is not suspended and has `visible: false`
+(they turned it off, or have not finished setup) gets `"locked": { "CIS 2400":
+3, "MATH 1400": 1 }` beside the empty arrays, on `list` and on `match`: for
+each of the caller's current classes, how many people `list` would show for
+that class if the caller were visible (same rules: confirmed both ways, both
+active, no block, a friend's hidden classes left out). Counts only, no ids or
+names; the key is absent when no class has anyone, for a visible caller, a
+suspended one and a caller with no profile. A confirmed friend
 who has a profile picture also carries `"avatar": <version>` (an integer,
 the whole epoch seconds the picture was last set; absent, never null, when
 there is none); `candidates` never carry it, and neither does a friend
@@ -2603,6 +2611,16 @@ UTC day. `409 waiting` when the caller sent the last boop and the friend has
 not replied. With `LHF_FRIENDS_PUSH_ENABLED=1` the friend's registered tokens
 get an alert "<first name> booped you <emoji>"; a push failure never fails
 the boop, and a token Apple reports gone is deleted.
+
+**Joined push.** When `confirm` is the step that makes a pair mutually
+confirmed (the caller was still a candidate and the other side had
+confirmed), and `LHF_FRIENDS_PUSH_ENABLED=1`, the other person's registered
+tokens get one alert "<caller's first name> is now your friend on smooth",
+payload `lhf: "friend_joined"` (a boop's is `"boop"`), `thread-id` `friends`,
+the boop push's alert shape, expiry and failure handling. Both are active and
+unblocked by construction. It cannot repeat: afterwards the caller is a
+friend, never a candidate again, so a repeat `confirm` sends nothing. No new
+table.
 
 **`boops_seen`** `{ "userIds": ["<uuid>"] }`: marks the boops from those
 users as seen. At most 200 ids are read. `{"ok": true}`; `400 bad_request`

@@ -11,19 +11,21 @@ release, and the sentences marked "changes" replace what is there now.
 
 - "Every Penn install talks to the backend through an anonymous account: no
   email, no password, no name" stays true for everyone who has not turned on
-  friends, and needs the words "unless you turn on friends" after it.
+  friends, and needs the words "unless you use friends" after it.
 - "Your name never leaves the phone" needs the same exception.
 - The list of what the server keeps gains the section below.
 
 ## The section
 
-### Friends in your classes (off unless you turn it on)
+### Friends in your classes (on when you finish setup, off in one tap)
 
 Friends shows you which people in your contacts are in your classes, or
-took a class you are taking or planning. It is off until you turn it on,
-and it is for Penn students only.
+took a class you are taking or planning. It is on when you finish setting it
+up, with the switch on that screen so you can turn it off in one tap, and it
+is for Penn students only. When it is off, you see only a count of friends
+per class, never who they are.
 
-**What you give us if you turn it on**
+**What you give us if you leave it on**
 
 - Your Penn email address. We email it a code once, to check you are a Penn
   student, and keep the address so one person has one profile and so we can
@@ -61,6 +63,12 @@ they are taking or planning: course code, course name and term. Never a
 time, a room, a section, a grade, your work or your email. You can hide any
 class. A friend is someone who has your number, whose number you have, and
 whose name matches your contact for them.
+
+**Inviting people**
+
+Inviting someone opens your own Messages with a text that you send. We do
+not send it and we do not see it. The list of contacts who are not on Smooth
+is made and kept on your phone; those contacts are never sent to our server.
 
 **Boops**
 

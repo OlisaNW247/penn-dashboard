@@ -219,8 +219,12 @@ export type BoopState = "can_send" | "waiting" | "can_reply";
 // --- contexts and shapes ------------------------------------------------------
 
 export interface BoopPusher {
-  send(tokens: PushTokenRow[], body: string, now: number): Promise<{ gone: string[] }>;
+  /** `kind` names the payload's `lhf` type; absent means a boop. */
+  send(tokens: PushTokenRow[], body: string, now: number, kind?: PushKind): Promise<{ gone: string[] }>;
 }
+
+/** What the phone reads in the push's `lhf` field to tell the two apart. */
+export type PushKind = "boop" | "friend_joined";
 
 export interface VerifyContext {
   store: FriendsStore;
@@ -272,6 +276,11 @@ export interface ListShape {
   candidates: PersonShape[];
   friends: FriendShape[];
   boops: BoopInShape[];
+  /** Only for a caller who is signed up but not visible: how many people
+   *  would be in their friends list for each of their current classes, by
+   *  course code. Counts only. Absent for a visible caller, for a caller
+   *  with no profile or a suspended one, and when no class has anyone. */
+  locked?: Record<string, number>;
 }
 
 function person(p: FriendProfile): PersonShape {
@@ -600,6 +609,49 @@ async function attachAvatars(store: FriendsStore, people: PersonShape[]): Promis
   }
 }
 
+/** The classes each friend shares with the caller right now (`sharedNow`),
+ *  for `list` and for the locked counts, so both read the same rule. */
+async function sharedByFriend(ctx: FriendsContext, selfId: string, friendIds: string[]): Promise<Map<string, SharedShape[]>> {
+  const out = new Map<string, SharedShape[]>();
+  if (friendIds.length === 0) return out;
+  const [courseRows, hidden] = await Promise.all([
+    ctx.store.currentCourses([selfId, ...friendIds], currentSince(ctx.now)),
+    ctx.store.hiddenCourses(friendIds),
+  ]);
+  const current = classRows(courseRows);
+  const selfCourseIds = new Set<string>();
+  for (const r of current) if (r.userId === selfId && r.courseId !== null) selfCourseIds.add(r.courseId);
+  for (const id of friendIds) out.set(id, sharedNow(id, current, selfCourseIds, hidden));
+  return out;
+}
+
+/** For a signed-up caller who is not visible: per current class code, how
+ *  many people `list` would show for it if they were. It runs `list`'s own
+ *  relation and class rules on the caller as if visible, so a block, an
+ *  unconfirmed pair, a hidden or suspended friend and a hidden class are not
+ *  counted. Nothing but numbers leaves. Empty for anyone else. */
+async function lockedCounts(ctx: FriendsContext, self: FriendProfile): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  if (self.visible || self.suspendedAt !== null) return counts;
+  const rel = await loadRelations(ctx.store, { ...self, visible: true });
+  if (rel.friends.length === 0) return counts;
+  const sharedBy = await sharedByFriend(ctx, self.userId, rel.friends.map((f) => f.userId));
+  for (const shared of sharedBy.values()) {
+    for (const code of new Set(shared.map((c) => c.code))) counts[code] = (counts[code] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** The empty answer for a caller who is not active, plus `locked` when they
+ *  are signed up but switched off. */
+async function emptyFor(ctx: FriendsContext, self: FriendProfile | null): Promise<ListShape> {
+  const result = EMPTY_LIST();
+  if (!self || self.suspendedAt !== null || self.visible) return result;
+  const locked = await lockedCounts(ctx, self);
+  if (Object.keys(locked).length > 0) result.locked = locked;
+  return result;
+}
+
 const EMPTY_LIST = (): ListShape => ({ candidates: [], friends: [], boops: [] });
 
 async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListShape> {
@@ -610,21 +662,17 @@ async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListSh
   if (rel.friends.length === 0) return result;
 
   const friendIds = rel.friends.map((f) => f.userId);
-  const [courseRows, hidden, boopRows] = await Promise.all([
-    ctx.store.currentCourses([self.userId, ...friendIds], currentSince(ctx.now)),
-    ctx.store.hiddenCourses(friendIds),
+  const [sharedBy, boopRows] = await Promise.all([
+    sharedByFriend(ctx, self.userId, friendIds),
     ctx.store.boopsOf(self.userId),
   ]);
-  const current = classRows(courseRows);
-  const selfCourseIds = new Set<string>();
-  for (const r of current) if (r.userId === self.userId && r.courseId !== null) selfCourseIds.add(r.courseId);
 
   result.friends = rel.friends.map((f) => ({
     id: f.userId,
     firstName: f.firstName ?? "",
     lastName: f.lastName ?? "",
     classYear: f.classYear,
-    shared: sharedNow(f.userId, current, selfCourseIds, hidden),
+    shared: sharedBy.get(f.userId) ?? [],
     boop: boopStateFor(boopRows, self.userId, f.userId),
   }));
   await attachAvatars(ctx.store, result.friends);
@@ -639,7 +687,7 @@ async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListSh
 /** `list`. */
 export async function listFriends(ctx: FriendsContext, userId: string): Promise<ListShape> {
   const self = await ctx.store.getProfile(userId);
-  if (!isActive(self)) return EMPTY_LIST();
+  if (!isActive(self)) return emptyFor(ctx, self);
   return listFor(ctx, self);
 }
 
@@ -733,7 +781,7 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
       self = await ctx.store.getProfile(userId);
     }
   }
-  if (!isActive(self)) return EMPTY_LIST();
+  if (!isActive(self)) return emptyFor(ctx, self);
 
   const valid = new Set<string>();
   for (const h of input.hashes) {
@@ -804,7 +852,28 @@ export async function decideMatch(
   const rel = await loadRelations(ctx.store, self);
   const target = input.userId;
   if (rel.candidates.some((p) => p.userId === target) || rel.friends.some((p) => p.userId === target)) {
+    // The one moment a pair becomes mutually confirmed: the caller was still
+    // a candidate (not yet confirmed) and the other side had confirmed. Read
+    // before writing; a repeat confirm finds the caller already a friend or
+    // waiting, never a candidate, so the push goes at most once per pair.
+    let joins = false;
+    if (decision === "confirmed" && rel.candidates.some((p) => p.userId === target)) {
+      const theirs = (await ctx.store.matchesTo(userId, [target])).find((r) => r.userId === target);
+      joins = !!theirs && !!theirs.confirmedAt && !theirs.rejectedAt;
+    }
     await ctx.store.setMatchDecision(userId, target, decision, ctx.now);
+    if (joins && ctx.pushEnabled && ctx.push) {
+      // Same rule as a boop: a push failure never fails the confirm.
+      try {
+        const tokens = await ctx.store.pushTokens(target);
+        if (tokens.length > 0) {
+          const answer = await ctx.push.send(tokens, `${self.firstName} is now your friend on smooth`, ctx.now.getTime(), "friend_joined");
+          for (const token of answer.gone) await ctx.store.deletePushToken(token);
+        }
+      } catch {
+        // Nothing here may name a token.
+      }
+    }
   }
   return { ok: true };
 }

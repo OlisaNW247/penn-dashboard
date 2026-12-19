@@ -15,6 +15,7 @@ import {
   decideMatch,
   type FriendsContext,
   matchContacts,
+  type PushKind,
   sendEmailCode,
   setProfile,
   setSettings,
@@ -28,15 +29,15 @@ export const DAY = 86_400_000;
 export const CODE = "123456";
 
 export class RecordingPusher implements BoopPusher {
-  calls: Array<{ tokens: PushTokenRow[]; body: string }> = [];
+  calls: Array<{ tokens: PushTokenRow[]; body: string; kind: PushKind }> = [];
   /** Set to model APNs being down. */
   fail = false;
   /** Tokens the next answer calls gone. */
   goneTokens: string[] = [];
 
-  send(tokens: PushTokenRow[], body: string, _now: number): Promise<{ gone: string[] }> {
+  send(tokens: PushTokenRow[], body: string, _now: number, kind: PushKind = "boop"): Promise<{ gone: string[] }> {
     if (this.fail) return Promise.reject(new Error("apns is down"));
-    this.calls.push({ tokens, body });
+    this.calls.push({ tokens, body, kind });
     return Promise.resolve({ gone: [...this.goneTokens] });
   }
 }
