@@ -3670,7 +3670,9 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/friends-2026-12-19` (2026-12-19, the friends phone side, flag off): 5291 tests / 565 suites, `swift test --no-parallel` alone on Olisa's Mac (40.9 s, helper domain cleared first), one red: `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), the same date-dependent test the line has carried since 2026-12-12. The iOS simulator Debug `xcodebuild` succeeded and the app was run there. Over `olisa/degree-tab`'s 5182 / 549: the friends suites (`FriendsKitTests`, `FriendsAppStateTests`, `FriendsClientTests`, `FriendsScreensTests`).**
+**Current on `claude/friends-2026-12-19` (2026-12-19, later, with the degree button, "tap" and profile pictures): 5316 tests / 570 suites, the same single red, the same command, simulator build green.**
+
+**Before it the same day (the friends phone side, flag off): 5291 tests / 565 suites, `swift test --no-parallel` alone on Olisa's Mac (40.9 s, helper domain cleared first), one red: `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), the same date-dependent test the line has carried since 2026-12-12. The iOS simulator Debug `xcodebuild` succeeded and the app was run there. Over `olisa/degree-tab`'s 5182 / 549: the friends suites (`FriendsKitTests`, `FriendsAppStateTests`, `FriendsClientTests`, `FriendsScreensTests`).**
 
 **Deno on `claude/friends-2026-12-19` (2026-12-19, the friends backend): 1378 passed, 0 failed, `deno test --no-check` on the GitHub runner (the `tests` workflow on the push of `a46d8a2e`), 79 of them the friends suites (`friendsStorePostgrest` and `friendsIdentity`, `friendsMatching`, `friendsBoops`, `friendsDeletion`, `friendsHandler`); 1299 before the branch. The report-only type check found no error in the friends files (7 old ones elsewhere, `catalog.ts` and `finalExams.ts`). The new `sql` job ran `backend/scripts/sql-check.sh` in Postgres 16: all 23 migrations applied, the friends migration twice, `friends.test.sql` 47 checks passed with every older SQL test. It took three rounds, the third (the review fixes) green at once: the first compile failed 2 of 1361 (a key order in a new test, and an existing test that pins the Sweeper's rows as the first thing account deletion removes), and the SQL test's first insert reused ids an earlier test owned. No Swift changed on this branch; the Swift job runs on the push all the same and its count is `olisa/degree-tab`'s. There is no Deno, Node or Docker on Olisa's Mac: the runner is the only place any of this has run, and its results are read from annotations (`.github/workflows/tests.yml`).**
 
@@ -7417,6 +7419,37 @@ none is a ship line.
   book. Left as built: the boop bar shows on every tab; the Friends page's
   title is lowercase where other pages capitalise; the class filter says
   "· 2 friends"; first and last name are asked only when Canvas gives none.
+  **Later the same day, three asks of Olisa's** ("there should also be
+  button for this in the top right of degree mode where you can see friends
+  in each class and edit settings. you should also be able to set up a
+  profile picture and boop people at this page", then "the term shouldn't
+  be boop it should be 'tap'"): (1) every word a student reads is **"tap"**
+  ("tap", "tap back", "tapped", "maya tapped you"); the wire action, the
+  tables and the Swift names stay `boop`, and a test keeps "boop" out of
+  `FriendsCopy`. (2) A `person.2.fill` squircle in the degree header, left
+  of its two neighbours, pushes the Friends page (`showFriends` in
+  `DegreeProgressView`). (3) The Friends page opens with the student's own
+  picture and name, then "in your classes" (each class with its friends and
+  a tap button beside each), the friends list with tap buttons, then the
+  settings. (4) **Profile pictures**: `FriendAvatarImage.prepared` makes a
+  256 px square JPEG of at most 60,000 bytes from the pixels (no source
+  metadata); `avatar_set` / `avatar_delete` / `avatar` on the `friends`
+  function; table `friend_avatars` (migration `20261219100000`, cascading
+  from the profile, so removing it, leaving or deleting the account takes
+  it away); served only to the owner and to people who already see them in
+  their friends list, every other id getting the same `{jpeg: null}`.
+  `FriendAvatarCache` keeps fetched pictures on the phone by id and
+  version. Runner: Deno 1392 / 0, `friends: 51 checks passed`. In the
+  simulator: the degree button opened the page, and "tap jordan" turned
+  every row of his to "tapped". **Not tried**: picking a photo (the picker,
+  the upload, a friend's picture drawing) and the long-press emoji row.
+  Known: after a reinstall the student's own picture shows as initials
+  until set again (status carries a version, the phone fetches by friend
+  id); pictures are moderated only by report and suspension; the second
+  migration must be applied before the functions are deployed, or `list`,
+  `match` and `status` answer 500. The picture is new personal data:
+  `docs/FRIENDS_PRIVACY_PROPOSED.md` and the privacy label section of
+  `docs/FRIENDS_BACKEND.md` say so, and the live policy is unchanged.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of
