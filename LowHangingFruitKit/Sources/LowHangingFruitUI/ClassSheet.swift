@@ -1,0 +1,397 @@
+import SwiftUI
+import LowHangingFruitKit
+
+/// The class sheet (mock C2), and before setup is done the same sheet with the
+/// three setup rows (mock C1). Opened by tapping a class code on a card, a row
+/// in the degree schedule or from a friend's sheet. Data loads in `.task`,
+/// never in `body`; everything here is behind `friendsAvailable` at the
+/// presenting end (`ContentView`).
+struct ClassSheet: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.friendsUI) private var friendsUI
+    @Environment(\.dismiss) private var dismiss
+
+    let code: String
+    let mode: FriendsClassMode
+
+    @State private var data = FriendsClassData()
+    @State private var loaded = false
+    @State private var emojiFor: String?
+    @State private var line: String?
+
+    // Setup (C1)
+    @State private var email = ""
+    @State private var codeSent = false
+    @State private var digits = ""
+    @State private var phone = ""
+    @State private var first = ""
+    @State private var last = ""
+    @State private var askName = false
+    @State private var busy = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                head
+                if state.friendsNeedsSetup {
+                    setup
+                } else {
+                    classBody
+                }
+                if let line {
+                    Text(line)
+                        .font(.lhfSans(13))
+                        .foregroundStyle(Color.smoothTomatoInk)
+                        .padding(.top, 10)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
+        }
+        .background(Color.smoothPaper.ignoresSafeArea())
+        .lhfSheetTheme()
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task(id: code) {
+            data = await state.friendsClassSheetData(code: code)
+            loaded = true
+        }
+    }
+
+    // MARK: Head
+
+    private var head: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(code.uppercased())
+                    .font(.lhfMono(12, weight: .bold))
+                    .tracking(1)
+                    .foregroundStyle(courseAccentInk(for: code))
+                Text(data.name?.lowercased() ?? state.courseDisplayName(code).lowercased())
+                    .font(.lhfSans(26, weight: .bold))
+                    .foregroundStyle(Color.smoothInk)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.smoothMuted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(FriendsCopy.close)
+        }
+    }
+
+    // MARK: The class
+
+    @ViewBuilder
+    private var classBody: some View {
+        if mode == .tookIt {
+            tookSection
+            hereSection
+        } else {
+            hereSection
+            tookSection
+        }
+        if loaded, data.here.isEmpty, data.took.isEmpty {
+            Text(FriendsCopy.nobodyYet)
+                .font(.lhfSans(14))
+                .foregroundStyle(Color.smoothMuted)
+                .padding(.top, 18)
+        }
+        FriendsRowShell(pad: 16, border: false) {
+            Text(FriendsCopy.showMeInThisClass)
+                .font(.lhfSans(16, weight: .semibold))
+                .foregroundStyle(Color.smoothInk)
+        } trailing: {
+            Toggle(FriendsCopy.showMeInThisClass, isOn: Binding(
+                get: { !hidden },
+                set: { on in Task { await setShown(on) } }))
+                .labelsHidden()
+                .tint(Color.smoothCobalt)
+        }
+        .padding(.top, 6)
+    }
+
+    private var hidden: Bool {
+        let key = FriendsCourseCode.normalize(code)
+        return state.friendsSetup.hiddenCourses.contains { FriendsCourseCode.normalize($0) == key }
+    }
+
+    @ViewBuilder
+    private var hereSection: some View {
+        if !data.here.isEmpty {
+            FriendsSectionLabel(text: FriendsCopy.hereNowCount(data.here.count))
+            ForEach(data.here) { person in
+                VStack(spacing: 0) {
+                    FriendsRowShell(pad: 9) {
+                        personLabel(person.id, first: person.firstName, last: person.lastName)
+                    } trailing: {
+                        FriendsBoopButton(
+                            state: state.friendsBoopState(of: person.id),
+                            onTap: { send(person.id, emoji: "👋") },
+                            onLongPress: { emojiFor = emojiFor == person.id ? nil : person.id },
+                            name: person.firstName.lowercased())
+                    }
+                    if emojiFor == person.id {
+                        FriendsEmojiRow { emoji in send(person.id, emoji: emoji) }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tookSection: some View {
+        if !data.took.isEmpty {
+            FriendsSectionLabel(text: FriendsCopy.tookCount(data.took.count))
+            ForEach(data.took) { person in
+                FriendsRowShell(pad: 9) {
+                    personLabel(person.id, first: person.firstName, last: person.lastName)
+                } trailing: {
+                    if let term = person.term {
+                        Text(term.lowercased())
+                            .font(.lhfMono(12))
+                            .foregroundStyle(Color.smoothMuted)
+                    }
+                }
+            }
+        }
+    }
+
+    private func personLabel(_ id: String, first: String, last: String) -> some View {
+        Button { friendsUI.openFriend(id) } label: {
+            HStack(spacing: 12) {
+                FriendsFace(first: first, last: last, size: 38)
+                Text("\(first) \(last)".lowercased())
+                    .font(.lhfSans(16, weight: .bold))
+                    .foregroundStyle(Color.smoothInk)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func send(_ id: String, emoji: String) {
+        emojiFor = nil
+        Task { line = await state.friendsSendBoop(to: id, emoji: emoji) }
+    }
+
+    private func setShown(_ on: Bool) async {
+        if let error = (await state.friendsSetHidden(code: code, hidden: !on)).error {
+            line = FriendsCopy.message(for: error)
+        }
+    }
+
+    // MARK: Setup (C1)
+
+    private var setup: some View {
+        let setupState = state.friendsSetup
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(FriendsCopy.seeWhosInThisClass)
+                    .font(.lhfSans(20, weight: .bold))
+                    .foregroundStyle(Color.smoothInk)
+                Text(FriendsCopy.fromYourContacts)
+                    .font(.lhfSans(14))
+                    .foregroundStyle(Color.smoothCobaltInk)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.smoothCobalt.opacity(0.30), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.top, 18)
+
+            emailStep(setupState)
+            numberStep(setupState)
+            contactsStep(setupState)
+
+            FriendsRowShell(pad: 16, border: false) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FriendsCopy.showMeToContacts)
+                        .font(.lhfSans(16, weight: .semibold))
+                        .foregroundStyle(Color.smoothInk)
+                    Text(FriendsCopy.classNamesOnly)
+                        .font(.lhfSans(13))
+                        .foregroundStyle(Color.smoothMuted)
+                }
+            } trailing: {
+                Toggle(FriendsCopy.visibleSwitch, isOn: Binding(
+                    get: { state.friendsSetup.visible },
+                    set: { on in Task { await run { await state.friendsSetVisible(on) } } }))
+                    .labelsHidden()
+                    .tint(Color.smoothCobalt)
+            }
+
+            Button { dismiss() } label: {
+                Text(FriendsCopy.done)
+                    .font(.lhfSans(16, weight: .bold))
+                    .foregroundStyle(Color.smoothPaper)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Color.smoothInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 6)
+        }
+    }
+
+    private func stepRow<Trailing: View>(_ title: String, done: Bool,
+                                         @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
+        FriendsRowShell(pad: 13) {
+            HStack(spacing: 12) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 24))
+                    .foregroundStyle(done ? Color.smoothTealInk : Color.smoothRule)
+                Text(title)
+                    .font(.lhfSans(16, weight: .semibold))
+                    .foregroundStyle(done ? Color.smoothMuted : Color.smoothInk)
+            }
+        } trailing: { trailing() }
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(.lhfSans(16))
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(Color.smoothSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            #endif
+    }
+
+    private func smallButton(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.lhfSans(14, weight: .bold))
+                .foregroundStyle(Color.smoothCobaltInk)
+                .padding(.horizontal, 13)
+                .frame(height: 34)
+                .background(Color.smoothCobalt.opacity(0.30), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled || busy)
+        .opacity(enabled ? 1 : 0.5)
+    }
+
+    @ViewBuilder
+    private func emailStep(_ s: FriendsSetup) -> some View {
+        stepRow(FriendsCopy.pennEmail, done: s.verified) {
+            if s.verified {
+                Text(s.email ?? "")
+                    .font(.lhfSans(14))
+                    .foregroundStyle(Color.smoothMuted)
+            }
+        }
+        if !s.verified {
+            VStack(alignment: .leading, spacing: 8) {
+                field(FriendsCopy.emailPlaceholder, text: $email)
+                    #if os(iOS)
+                    .keyboardType(.emailAddress)
+                    #endif
+                if codeSent {
+                    field(FriendsCopy.codePlaceholder, text: $digits)
+                        #if os(iOS)
+                        .keyboardType(.numberPad)
+                        #endif
+                    HStack {
+                        Text(FriendsCopy.codeSent)
+                            .font(.lhfMono(11))
+                            .foregroundStyle(Color.smoothMuted)
+                        Spacer()
+                        smallButton(FriendsCopy.checkCode, enabled: digits.count >= 6) {
+                            Task { await run { await state.friendsCheckCode(email: email, code: digits) } }
+                        }
+                    }
+                } else {
+                    HStack {
+                        Spacer()
+                        smallButton(FriendsCopy.sendCode, enabled: email.contains("@")) {
+                            Task {
+                                await run { await state.friendsSendCode(email: email) } onOK: { codeSent = true }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    @ViewBuilder
+    private func numberStep(_ s: FriendsSetup) -> some View {
+        stepRow(FriendsCopy.yourNumber, done: s.hasPhone) {
+            if s.hasPhone {
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).opacity(0)
+            }
+        }
+        if s.verified, !s.hasPhone {
+            VStack(alignment: .leading, spacing: 8) {
+                if askName {
+                    HStack(spacing: 8) {
+                        field(FriendsCopy.firstNamePlaceholder, text: $first)
+                        field(FriendsCopy.lastNamePlaceholder, text: $last)
+                    }
+                }
+                field(FriendsCopy.numberPlaceholder, text: $phone)
+                    #if os(iOS)
+                    .keyboardType(.phonePad)
+                    #endif
+                HStack {
+                    Spacer()
+                    smallButton(FriendsCopy.save, enabled: !phone.isEmpty) {
+                        Task {
+                            let result = await state.friendsSaveProfile(
+                                phone: phone, firstName: askName ? first : nil, lastName: askName ? last : nil)
+                            if result.error == .needsName, !askName {
+                                // Canvas gave no name: ask for it, starting from the one typed in onboarding.
+                                let suggested = state.friendsSuggestedName
+                                first = suggested.first
+                                last = suggested.last
+                                askName = true
+                            }
+                            line = result.error.map(FriendsCopy.message(for:))
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    @ViewBuilder
+    private func contactsStep(_ s: FriendsSetup) -> some View {
+        stepRow(FriendsCopy.contacts, done: s.contactsAllowed) {
+            if !s.contactsAllowed {
+                smallButton(FriendsCopy.allow) {
+                    Task {
+                        busy = true
+                        let allowed = await state.friendsAllowContacts()
+                        busy = false
+                        line = allowed ? nil : FriendsCopy.message(for: .contactsDenied)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs one setup action, shows its one short line, and clears it on success.
+    private func run(_ action: () async -> FriendsResult, onOK: () -> Void = {}) async {
+        busy = true
+        let result = await action()
+        busy = false
+        if let error = result.error {
+            line = FriendsCopy.message(for: error)
+        } else {
+            line = nil
+            onOK()
+        }
+    }
+}

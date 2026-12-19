@@ -2,7 +2,9 @@
 
 2026-12-19. Olisa picked **C, "the class is the place", with A's blue line
 in the opened card** ("C, as recommended"). Marco's word is not recorded
-yet. Nothing here is built. The mockups are `docs/friends-ui/index.html`
+yet. **Built the same day** behind `FeatureFlags.friends = false` and seen in the
+simulator on sample data; `CLAUDE.md` → Known gaps, first entry, says what is
+and is not verified, and where the build departed from this spec. The mockups are `docs/friends-ui/index.html`
 (row C, and A2 for the line); the server contract is `backend/PROTOCOL.md`
 → "Friends"; the design and the privacy decision are
 `docs/FRIENDS_BACKEND.md`.

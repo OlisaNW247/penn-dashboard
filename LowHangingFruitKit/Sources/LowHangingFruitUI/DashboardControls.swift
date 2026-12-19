@@ -123,6 +123,10 @@ struct ClassFilterMenu: View {
     /// and defaults empty: a caller with no cheap way to count just gets the
     /// plain name back, same as before.
     var counts: [String: Int] = [:]
+    /// Friends in each class (direction C) come from the environment's
+    /// precomputed index; with friends off it is empty and every title is as
+    /// it was.
+    @Environment(\.friendsUI) private var friendsUI
 
     var body: some View {
         Menu {
@@ -175,8 +179,11 @@ struct ClassFilterMenu: View {
     }
 
     private func menuTitle(_ course: (key: String, name: String)) -> String {
-        guard let count = counts[course.key] else { return course.name }
-        return "\(course.name) · \(count)"
+        let base: String
+        if let count = counts[course.key] { base = "\(course.name) · \(count)" } else { base = course.name }
+        let friends = friendsUI.isOn ? friendsUI.index.count(for: course.key) : 0
+        guard friends > 0 else { return base }
+        return "\(base) · \(friends) \(friends == 1 ? "friend" : "friends")"
     }
 }
 

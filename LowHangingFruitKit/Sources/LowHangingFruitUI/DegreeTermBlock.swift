@@ -92,6 +92,11 @@ struct DegreeTermBlock: View {
 
     /// The row whose detail line is open; local, never remembered.
     @State private var openRowID: String?
+    /// Friends (direction C): who took each class in this term, from the one
+    /// `took` call made in `.task`. Empty, and never loaded, while friends is
+    /// off (`friendsUI.isOn`).
+    @Environment(\.friendsUI) private var friendsUI
+    @State private var friendCounts: [String: Int] = [:]
 
     var body: some View {
         let over = DegreeTimeline.isOverLimit(termCode: summary.termCode, credits: summary.credits)
@@ -128,6 +133,20 @@ struct DegreeTermBlock: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: friendsUI.isOn ? summary.rows.map(\.code) : []) {
+            guard friendsUI.isOn, !summary.rows.isEmpty else { friendCounts = [:]; return }
+            friendCounts = Self.friendCounts(from: await friendsUI.loadTook(summary.rows.map(\.code)))
+        }
+    }
+
+    /// Distinct people per normalised code, those who took it and those in it now.
+    static func friendCounts(from courses: [FriendsTookCourse]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for course in courses {
+            let ids = Set(course.took.map(\.id)).union(course.taking.map(\.id))
+            if !ids.isEmpty { out[course.code] = ids.count }
+        }
+        return out
     }
 
     /// Fixed widths, so the heads sit exactly over their figures.
@@ -205,6 +224,7 @@ struct DegreeTermBlock: View {
             .buttonStyle(.plain)
             .accessibilityLabel(rowLabel(row, isNew: isNew))
             .accessibilityHint(isOpen ? "hides the title" : "shows the title")
+            .overlay(alignment: .trailing) { friendsGlyph(row) }
             if isOpen {
                 Text([row.title?.lowercased(), row.state.word].compactMap { $0 }
                     .filter { !$0.isEmpty }.joined(separator: " · "))
@@ -214,6 +234,30 @@ struct DegreeTermBlock: View {
                     .padding(.bottom, 9)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    /// A small people glyph and count before the difficulty figure; a tap
+    /// opens the class sheet in "took it" mode. Laid over the row, right of
+    /// the figures, so nothing in the row moves.
+    @ViewBuilder
+    private func friendsGlyph(_ row: DegreeTermRow) -> some View {
+        if friendsUI.isOn, let key = FriendsCourseCode.normalize(row.code), let count = friendCounts[key], count > 0 {
+            let inset = (showsDifficulty ? Self.difficultyColumn + 10 : 0)
+                + (summary.showsCreditColumn ? Self.cuColumn + 10 : 0)
+            Button { friendsUI.openClass(row.code, .tookIt) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "person.2.fill").font(.system(size: 11))
+                    Text("\(count)").font(.lhfSans(13, weight: .bold))
+                }
+                .foregroundStyle(Color.smoothCobaltInk)
+                .frame(minWidth: 44, minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, inset)
+            .accessibilityLabel(FriendsCopy.friendsTookClass(count))
+            .accessibilityHint("opens this class")
         }
     }
 

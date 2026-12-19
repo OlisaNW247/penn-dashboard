@@ -69,6 +69,29 @@ enum FriendsCopy {
         }
     }
 
+    // MARK: Screens (class sheet, friend sheet, boop bar, Friends page)
+
+    static let allow = "allow"
+    static let reportAndBlock = "report and block"
+    static let dismiss = "dismiss"
+    static let close = "close"
+    static let classesHeader = "classes · who can see you in each"
+    static let menuRow = "Friends"
+
+    static func boopedYou(name: String, emoji: String) -> String { "\(name.lowercased()) booped you \(emoji)" }
+    static func pennYear(_ year: Int?) -> String { year.map { "penn · \($0)" } ?? "penn" }
+    static func reportName(_ name: String) -> String { "report \(name.lowercased())" }
+    static func blockTitle(_ name: String) -> String { "block \(name.lowercased())?" }
+    static func reportConfirmTitle(_ name: String) -> String { "report and block \(name.lowercased())?" }
+    static func shown(_ n: Int) -> String { "\(n) shown" }
+    static func switchSubtitle(name: String?, year: Int?) -> String {
+        [name?.lowercased(), year.map(String.init), "class names only"].compactMap { $0 }.joined(separator: " · ")
+    }
+    static func friendsInClass(_ n: Int) -> String { "\(n) \(n == 1 ? "friend" : "friends") in this class" }
+    static func friendsTookClass(_ n: Int) -> String { "\(n) \(n == 1 ? "friend" : "friends") took this" }
+    static func boopLabel(_ emoji: String) -> String { "boop \(emoji)" }
+    static let emoji = ["👋", "🫶", "😂", "🔥", "📚", "☕"]
+
     // MARK: Hints on cards and rows
 
     /// "CIS 1210 · 2": the muted count after a class code.
@@ -124,7 +147,8 @@ enum FriendsCopy {
          codePlaceholder, checkCode, codeSent, numberPlaceholder, firstNamePlaceholder, lastNamePlaceholder, save,
          allowContacts, visibleSwitch, classesYouTook, friendsHeader, blockedHeader, unblock, nobodyYet, noFriends,
          leaveConfirmTitle, leaveConfirmButton, cancel, done, hereNowHeader, tookItHeader, withYouNow,
-         tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder]
+         tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
+         dismiss, close, classesHeader]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

@@ -555,9 +555,12 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   4. Deploy by the checklist in `docs/FRIENDS_BACKEND.md` (a sending
      domain, a Resend account, three secrets, the migration, three
      functions), each at Olisa's go.
-  5. The phone: contacts permission, E.164 and hashing, the name check,
-     the chosen UI, then `docs/PRIVACY.md`, the privacy label and the
-     review notes in the release commit.
+  5. The phone: **built 2026-12-19 behind `FeatureFlags.friends = false`**,
+     seen in the simulator on sample data (`-LHFDemoData -LHFFriendsDemo`).
+     Still to do there: Olisa and Marco look at it on a phone, the setup
+     steps and a real code once the backend is deployed, two real phones
+     matching each other, then the flag, `docs/PRIVACY.md`, the privacy
+     label and the review notes in the release commit.
   Set aside: add by link or QR (a way round the mutual rule, needs its own
   design), push for boops (needs the APNs key nobody has made), an admin
   screen for reports.

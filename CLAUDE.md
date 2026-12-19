@@ -3670,6 +3670,8 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
+**Current on `claude/friends-2026-12-19` (2026-12-19, the friends phone side, flag off): 5291 tests / 565 suites, `swift test --no-parallel` alone on Olisa's Mac (40.9 s, helper domain cleared first), one red: `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), the same date-dependent test the line has carried since 2026-12-12. The iOS simulator Debug `xcodebuild` succeeded and the app was run there. Over `olisa/degree-tab`'s 5182 / 549: the friends suites (`FriendsKitTests`, `FriendsAppStateTests`, `FriendsClientTests`, `FriendsScreensTests`).**
+
 **Deno on `claude/friends-2026-12-19` (2026-12-19, the friends backend): 1378 passed, 0 failed, `deno test --no-check` on the GitHub runner (the `tests` workflow on the push of `a46d8a2e`), 79 of them the friends suites (`friendsStorePostgrest` and `friendsIdentity`, `friendsMatching`, `friendsBoops`, `friendsDeletion`, `friendsHandler`); 1299 before the branch. The report-only type check found no error in the friends files (7 old ones elsewhere, `catalog.ts` and `finalExams.ts`). The new `sql` job ran `backend/scripts/sql-check.sh` in Postgres 16: all 23 migrations applied, the friends migration twice, `friends.test.sql` 47 checks passed with every older SQL test. It took three rounds, the third (the review fixes) green at once: the first compile failed 2 of 1361 (a key order in a new test, and an existing test that pins the Sweeper's rows as the first thing account deletion removes), and the SQL test's first insert reused ids an earlier test owned. No Swift changed on this branch; the Swift job runs on the push all the same and its count is `olisa/degree-tab`'s. There is no Deno, Node or Docker on Olisa's Mac: the runner is the only place any of this has run, and its results are read from annotations (`.github/workflows/tests.yml`).**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
@@ -7289,7 +7291,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
-| `claude/friends-2026-12-19` | **2026-12-19, off `olisa/degree-tab` `3198c4f4`, pushed, no PR.** The backend for "friends in your classes" (Known gaps, first entry; `docs/FRIENDS_BACKEND.md`) and three front-end directions as mockups (`docs/friends-ui/index.html`). Backend only: no Swift, nothing deployed. It also adds the `sql` job and result annotations to the `tests` workflow. Merge into the line only after Olisa and Marco have made the privacy decision in `docs/FRIENDS_BACKEND.md`; merging is harmless to the app (no phone code calls it) but puts an undeployed migration in `backend/supabase/migrations/`, so whoever next applies migrations must know it is there. |
+| `claude/friends-2026-12-19` | **2026-12-19, off `olisa/degree-tab` `3198c4f4`, pushed, no PR.** The backend for "friends in your classes" (Known gaps, first entry; `docs/FRIENDS_BACKEND.md`) and three front-end directions as mockups (`docs/friends-ui/index.html`). Backend plus, since the same evening, the phone side for direction C behind `FeatureFlags.friends = false`; nothing deployed. It also adds the `sql` job and result annotations to the `tests` workflow. Merge into the line only after Olisa and Marco have made the privacy decision in `docs/FRIENDS_BACKEND.md`; merging is harmless to the app (no phone code calls it) but puts an undeployed migration in `backend/supabase/migrations/`, so whoever next applies migrations must know it is there. |
 | `olisa/degree-tab` | **2026-12-11, off Marco's `design/tab-bar-2026-12-08` `fe2b3b91`, local in the worktree `.claude/worktrees/marco-tab-bar`, uncommitted, not pushed.** Degree as the bar's third tab, alarm / megaphone / menu on home, the calendar and more tab removed, and the degree tab's three block views (What the app does, the first bottom-bar bullet). 5069 / 528 green. **It does not contain Olisa's uncommitted `degree-progress` work** (the plan board, grape what-ifs, the open what-if, which sit in the main checkout and edit degree files Marco's hub rewrote or deleted); bringing those across is a port, not a merge. |
 | `design/tab-bar-2026-12-08` | **The new-UI line, pushed to origin 2026-12-11 for Olisa (Marco: "push this somewhere, so olisa can access").** Olisa's `origin/degree-progress` plus his finals work (merged at `519c21f`), then the bottom bar (home · wizard · more), the Profile split into Classes / Reminders / Settings, the wizard mascots, the more tab on ChatGPT's grid (Alarm, Degree, Classes, Reminders, Calendar), the Calendar page, the Sweeper pushed like the other tiles, and degree mode rebuilt as a hub (the stair miscount fix included). 5079 tests / 527 suites green at `4f19820`; on Marco's phone. Not merged into `v10`/`v11`; Marco intends to adopt it. Install with `scripts/build-to-phone.sh`. |
 | `claude/degree-hub-61d0de` | **2026-12-09, merged into `design/tab-bar-2026-12-08`.** Degree mode redesigned to Marco's spec (What the app does → Degree → "The hub"), with the stair miscount fix ported from the `olisa-degree` worktree. |
@@ -7385,9 +7387,36 @@ none is a ship line.
   The front end is three mockup directions (`docs/friends-ui/index.html`).
   **Olisa picked C on 2026-12-19** ("C, as recommended": the class sheet,
   with A's blue line in the opened card); Marco's word is not recorded.
-  `docs/friends-ui/BUILD_SPEC_C.md` is the phone build spec (behind
-  `FeatureFlags.friends`, off, on sample data until the deploy and the
-  privacy decision). No Swift is written.
+  `docs/friends-ui/BUILD_SPEC_C.md` is the phone build spec.
+  **The phone side is built the same day at his "Yes, build it", behind
+  `FeatureFlags.friends = false`** (so nothing changes in the app until
+  the flag is flipped, and a normal build makes no friends request): the
+  Kit rules in `LowHangingFruitKit/Friends/` (E.164 and the hash, the name
+  check, wire types, snapshot and cache, the "who took" question matcher),
+  `FriendsClient`, the foreground pass in `AppState+Friends.swift`, and the
+  screens (`ClassSheet`, `FriendSheet`, `FriendsPage`, `FriendsBoopBar`,
+  `FriendsUIContext`; the count after a card's class code, the blue line
+  in the opened card, counts in the class filter, the people count on
+  degree rows, the degree chat answering "who took cis 2400?" on the phone
+  with no request to the planner). DEBUG: `-LHFDemoData -LHFFriendsDemo`
+  turns it on with invented friends; add `-LHFShowFriends`,
+  `-LHFShowClassSheet` or `-LHFShowFriendSheet`. **Seen in the iOS
+  simulator** on sample data: home with counts and the boop bar, the opened
+  card's line, the class sheet (from the launch argument and from a tap on
+  the code), the friend sheet, the Friends page, the degree row's count.
+  **Not seen or not run**: the setup steps (email, code, number, contacts
+  permission), the degree chat's local answer (typing into the field did
+  not take in the simulator session; it is pinned by tests only), a boop
+  sent, block and report, the long-press emoji row, the boop bar's swipe,
+  dark mode, a phone, real contacts, real Canvas (the name read from
+  `/api/v1/users/self/profile` and concluded courses copy
+  `CanvasOwnSections`' request pattern and have never met Canvas), and any
+  server. Building it changed the server once: a candidate in a `match`
+  answer now carries the caller's own hash that matched, because without
+  it the phone could only check a verified name against the whole address
+  book. Left as built: the boop bar shows on every tab; the Friends page's
+  title is lowercase where other pages capitalise; the class filter says
+  "· 2 friends"; first and last name are asked only when Canvas gives none.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

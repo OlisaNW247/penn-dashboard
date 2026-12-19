@@ -66,6 +66,8 @@ struct ContentView: View {
     @State private var debugApproveLookup: AgentPendingLookup?
     #endif
     @State private var showAddSheet = false
+    /// The one friends sheet (class or friend), `FriendsHost`.
+    @State private var friendsTarget: FriendsSheetTarget?
     @State private var showAnnouncementFinds = false
     /// The alarm button's "new" dot leaves once the Sweeper page has been opened.
     @AppStorage(SweeperView.pageSeenKey, store: UserDefaults.lhf) private var sweeperPageSeen = false
@@ -143,6 +145,8 @@ struct ContentView: View {
         /// 2026-11-22), so back lands on the tab it was opened over, never
         /// on a page under it.
         case ambassador
+        /// Menu → Friends (`FriendsPage`), only while `friendsAvailable`.
+        case friends
     }
 
     /// How often to silently re-sync while the dashboard is open. 5 minutes is a
@@ -181,8 +185,11 @@ struct ContentView: View {
             // The bar hangs off the stack's root, so a pushed page (profile,
             // degree, ambassador) covers it without any hiding logic.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboardVisible {
-                    SmoothTabBar(selection: $tab, tabs: availableTabs, willSelect: prepareForTab)
+                VStack(spacing: 0) {
+                    if !keyboardVisible { friendsBoopBar }
+                    if !keyboardVisible {
+                        SmoothTabBar(selection: $tab, tabs: availableTabs, willSelect: prepareForTab)
+                    }
                 }
             }
             #if os(iOS)
@@ -240,6 +247,9 @@ struct ContentView: View {
                 case .ambassador:
                     AmbassadorPage()
                         .environmentObject(state)
+                case .friends:
+                    FriendsPage()
+                        .environmentObject(state)
                 }
             }
         }
@@ -253,6 +263,7 @@ struct ContentView: View {
         // Class renames live in AppState but are read by the cards, which are
         // deliberately AppState-free so they still render in previews.
         .environment(\.courseNameOverrides, state.courseNameOverrides)
+        .modifier(FriendsHost(target: $friendsTarget))
         .onAppear {
             // Lets a reminder switch flipped on Profile re-plan from what the
             // dashboard is showing right now, even if reminders were off until
@@ -308,6 +319,21 @@ struct ContentView: View {
                 state.gradeWatcher.loadPreviewSnapshots(SampleData.gradeSnapshots())
                 if args.contains("-LHFShowSettings") { path = [.settings] }
                 if args.contains("-LHFShowSweeper") { path = [.sweeper] }
+                if args.contains("-LHFFriendsDemo") {
+                    // The friends screens on invented friends (flag off).
+                    // `friendsPass` is forced so the sample snapshot is
+                    // published; the arguments below open one screen each.
+                    state.loadFriendsCacheIfNeeded()
+                    Task { await state.friendsPass(force: true) }
+                    if args.contains("-LHFShowFriends") { path = [.friends] }
+                    let sample = SampleData.friendsSnapshot().friends.first
+                    if args.contains("-LHFShowClassSheet"), let code = sample?.shared.first?.code {
+                        friendsTarget = .classSheet(code: code, mode: .here)
+                    }
+                    if args.contains("-LHFShowFriendSheet"), let id = sample?.id {
+                        friendsTarget = .friend(id: id)
+                    }
+                }
                 if args.contains("-LHFDemoAgentState") || args.contains("-LHFDemoAgentOff")
                     || args.contains("-LHFDraftReviewHarness") {
                     let demo = state.installAgentDemo(arguments: args)
@@ -926,12 +952,32 @@ struct ContentView: View {
             Button("Classes") { path.append(.classes) }
             Button("Reminders") { path.append(.reminders) }
             Button("Settings") { path.append(.settings) }
+            if state.friendsAvailable { Button(FriendsCopy.menuRow) { path.append(.friends) } }
         } label: {
             headerButton(icon: "line.3.horizontal", color: .smoothMuted)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("more")
         .help("more")
+    }
+
+    /// The dark bar for the newest pending boop (mock C5), above the tab bar.
+    /// Nothing at all while friends is unavailable or nobody has booped.
+    @ViewBuilder
+    private var friendsBoopBar: some View {
+        if state.friendsAvailable, let boop = state.friends.newestBoop,
+           let friend = state.friends.friend(id: boop.from) {
+            FriendsBoopBar(
+                boop: boop, name: friend.firstName, code: friend.shared.first?.code,
+                onBoopBack: {
+                    Task {
+                        _ = await state.friendsSendBoop(to: boop.from, emoji: boop.emoji)
+                        await state.markBoopsSeen([boop.from])
+                    }
+                },
+                onDismiss: { Task { await state.markBoopsSeen([boop.from]) } })
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     /// Reschedule due-date reminders from the current (override-aware) items.

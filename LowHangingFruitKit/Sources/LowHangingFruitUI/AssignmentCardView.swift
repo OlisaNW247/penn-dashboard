@@ -77,6 +77,9 @@ struct AssignmentCardView: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.courseNameOverrides) private var courseNameOverrides
+    /// Friends (direction C): nothing unless the dashboard put a context in
+    /// the environment, so every other caller draws what it always drew.
+    @Environment(\.friendsUI) private var friendsUI
 
     @State private var confirmingRemoval = false
     @State private var exitOpacity: Double = 1
@@ -244,10 +247,14 @@ struct AssignmentCardView: View {
                 // is now the single marker (see `DashItem.showsNothingToSubmit`);
                 // this row is back to being plain course-code text.
                 HStack(spacing: 6) {
-                    Text(item.assignment.displayCourse(overrides: courseNameOverrides).uppercased())
-                        .font(.lhfCourseCode(10))
-                        .tracking(Font.courseCodeTracking)
-                        .foregroundStyle(courseCodeColor(now: now))
+                    if friendsUI.isOn {
+                        friendsCodeButton(now: now)
+                    } else {
+                        Text(item.assignment.displayCourse(overrides: courseNameOverrides).uppercased())
+                            .font(.lhfCourseCode(10))
+                            .tracking(Font.courseCodeTracking)
+                            .foregroundStyle(courseCodeColor(now: now))
+                    }
                     if isNew {
                         // The header badge's own tomato, so "unread" is one
                         // colour across the app; its type is the paper colour
@@ -338,6 +345,40 @@ struct AssignmentCardView: View {
 
     // MARK: Expanded
 
+    // MARK: Friends (direction C, `docs/friends-ui/BUILD_SPEC_C.md`)
+
+    /// "maya, jordan are in this class", from the precomputed index.
+    private var friendsLine: String? {
+        FriendsCopy.inThisClass(names: friendsUI.index.names(for: item.assignment.course))
+    }
+
+    /// The class code with "· n" after it, a button that opens the class
+    /// sheet. A `Button`, like "edit date", so the touch is claimed here and
+    /// the card's own open/close tap and swipe are untouched.
+    private func friendsCodeButton(now: Date) -> some View {
+        let count = friendsUI.index.count(for: item.assignment.course)
+        let code = item.assignment.displayCourse(overrides: courseNameOverrides).uppercased()
+        return Button { friendsUI.openClass(item.assignment.course, .here) } label: {
+            HStack(spacing: 5) {
+                Text(code)
+                    .font(.lhfCourseCode(10))
+                    .tracking(Font.courseCodeTracking)
+                    .foregroundStyle(courseCodeColor(now: now))
+                if let hint = FriendsCopy.cardHint(count: count) {
+                    Text(hint)
+                        .font(.lhfCourseCode(10))
+                        .tracking(Font.courseCodeTracking)
+                        .foregroundStyle(secondaryTextColor)
+                }
+            }
+            .contentShape(Rectangle().inset(by: -8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel([code, count > 0 ? FriendsCopy.friendsInClass(count) : nil]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint("opens this class")
+    }
+
     /// Shown only once the card is opened. This is where the calendar went: at
     /// this point the student has singled this assignment out, so a date control
     /// is what they are most likely to want and costs nothing when collapsed.
@@ -380,6 +421,21 @@ struct AssignmentCardView: View {
                 .accessibilityLabel("edit due date")
             }
             .padding(.top, 10)
+
+            if friendsUI.isOn, let friendsLine {
+                Button { friendsUI.openClass(item.assignment.course, .here) } label: {
+                    Text(friendsLine)
+                        .font(.lhfSans(13, weight: .medium))
+                        .foregroundStyle(Color.smoothCobaltInk)
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+                .accessibilityLabel(friendsLine)
+                .accessibilityHint("opens this class")
+            }
 
             if let source = item.sourceText {
                 Text(source)

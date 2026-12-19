@@ -250,6 +250,13 @@ struct DegreeConversationView<Header: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if !message.friendNames.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(message.friendNames, id: \.self) { FriendsNameChip(text: $0) }
+                        }
+                    }
+                }
                 if message.canRetry, !busy, messages.last?.id == message.id {
                     textButton("try again") { retry() }
                 }
@@ -610,6 +617,20 @@ struct DegreeConversationView<Header: View>: View {
         let sent = activeAudits ?? audits
         stage = "planning…"
         Task {
+            // "who took cis 2400?" is answered here, from the friends snapshot,
+            // with no model: no request is made to `degree-advisor`, and the
+            // names are never in the document it is sent.
+            if let friendsAnswer = await state.friendsAnswer(to: question) {
+                var line = DegreeAdvisorMessage(
+                    id: UUID(), isUser: false, text: friendsAnswer.text, changes: [], planBefore: nil,
+                    undone: false, failed: false)
+                line.isLocal = true
+                line.friendNames = friendsAnswer.names
+                state.degreeAdvisorMessages.append(line)
+                stage = nil
+                waiting = false
+                return
+            }
             // The model can only ask for a what-if audit from the list of
             // programs the phone holds. It used to load when the chat's page
             // opened; the chat is the degree tab now, so it loads when the

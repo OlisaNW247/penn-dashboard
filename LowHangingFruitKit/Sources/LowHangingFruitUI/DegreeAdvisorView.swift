@@ -33,6 +33,10 @@ struct DegreeAdvisorMessage: Identifiable, Equatable {
     /// memory only (2026-12-11). Never restored from the kept conversation.
     var proposal: DegreeProposal? = nil
     var proposalStatus: DegreeProposalStatus = .open
+    /// A friends answer's name chips ("who took cis 2400?"). Written on the
+    /// phone from the friends snapshot; the message is local, so neither it
+    /// nor the names are ever sent to the advisor as a turn.
+    var friendNames: [String] = []
 }
 
 /// The display lines of an engine plan's card. Pure, so a test can read them
