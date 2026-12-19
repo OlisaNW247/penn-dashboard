@@ -2483,8 +2483,9 @@ written. `409 not_verified` when the caller has no profile.
   is `{"ok": true}` whether the number was held or already held by another
   profile (contested): a taken number is never revealed. A contested claim
   is parked and the caller's current number is kept; the claim is tried
-  again on each `match`. Moving to a different number (held) deletes every
-  match row about the caller so everyone matches again.
+  again on each `match`. Moving to a different number does not reset
+  matches: a reset only when the move succeeds would tell the caller, by
+  their own emptied list, that the number was free.
 - `classYear`: an integer 2020 to 2040, or `null` to clear.
 
 **`{ "action": "status" }`**:
