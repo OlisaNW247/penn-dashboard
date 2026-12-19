@@ -117,7 +117,7 @@ Deno.test("friends handler: two bearers are two users and complete a whole frien
       const first = await (await s.friends("maya", { action: "match", hashes: [noorPhone] })).json();
       assert.deepStrictEqual(first, { candidates: [], friends: [], boops: [] });
       const second = await (await s.friends("noor", { action: "match", hashes: [mayaPhone] })).json();
-      assert.deepStrictEqual(second.candidates, [{ id: IDS.maya, firstName: "Maya", lastName: "Rao" }]);
+      assert.deepStrictEqual(second.candidates, [{ id: IDS.maya, firstName: "Maya", lastName: "Rao", hash: mayaPhone }]);
 
       assert.deepStrictEqual(await (await s.friends("maya", { action: "confirm", userId: IDS.noor })).json(), { ok: true });
       assert.deepStrictEqual(await (await s.friends("noor", { action: "confirm", userId: IDS.maya })).json(), { ok: true });
