@@ -7477,7 +7477,22 @@ none is a ship line.
   passed, 0 failed, its 12 tests among them; the runner's type check reports
   errors only in `finalExams.ts` and `catalog.ts`, which this work did not
   touch; Swift 5296 / 569 with the one known red). **The migration and its
-  SQL test have run nowhere**: the workflow has no Postgres step. Not deployed: migration first, then the function, at
+  SQL test have run nowhere**: the workflow has no Postgres step. **Deployed on
+  2026-12-19 at Olisa's "Deploy it"** (no node on his Mac, so by `curl` to
+  the Management API with the saved token): the
+  migration through `database/query` (three tables RLS on, no policies, anon
+  and authenticated cannot select; both RPCs service-role only; a
+  rolled-back smoke of `replace_registered_sections` and
+  `bump_registration_puts` gave 2 rows, 0 after an empty replace, bumps 1
+  and 2, and left nothing), then `registration` **version 1** (`verify_jwt`
+  on; `OPTIONS` 204, an unsigned POST 401; `ask` 26, `sync` 33,
+  `degree-advisor` 17, `delete-account` 20 unchanged). No signed put has
+  been made. Still unknown: whether Path@Penn's public search answers the
+  Edge runtime at all (from this Mac the same POST came back an empty 202,
+  which reads as a bot check) and its field names; the first real put
+  settles both, read `term_sections.sections` for meetings. The build on
+  Olisa's phone (`a42061ce`) predates the upload, so nothing is sent until a
+  build from `39167abf` or later is installed. Not deployed: migration first, then the function, at
   Olisa's go; until then the phone's upload gets a 404 and does nothing.
   Unverified: that the `reg` row's first field is the CRN (the DEBUG count
   line settles it); the field names of Path@Penn's search results for
