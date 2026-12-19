@@ -7382,8 +7382,12 @@ none is a ship line.
   (a reset only on success would reveal whether a number is registered).
   Not built: adding a friend by link or QR, an admin screen (reports are
   read with documented SQL), a scheduled sweep (it runs inside `match`).
-  The front end is three mockup directions (`docs/friends-ui/index.html`),
-  waiting on Olisa's and Marco's pick; no Swift.
+  The front end is three mockup directions (`docs/friends-ui/index.html`).
+  **Olisa picked C on 2026-12-19** ("C, as recommended": the class sheet,
+  with A's blue line in the opened card); Marco's word is not recorded.
+  `docs/friends-ui/BUILD_SPEC_C.md` is the phone build spec (behind
+  `FeatureFlags.friends`, off, on sample data until the deploy and the
+  privacy decision). No Swift is written.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

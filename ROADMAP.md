@@ -546,9 +546,9 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
   1. Olisa and Marco decide the privacy question (`docs/FRIENDS_BACKEND.md`
      → "The privacy decision"): the server would hold a named profile and a
      friend graph for anyone who opts in.
-  2. They pick a front-end direction (`docs/friends-ui/index.html`;
-     recommended: C, "the class is the place", with A's line in the opened
-     card).
+  2. Front-end direction: **Olisa picked C on 2026-12-19** ("the class is
+     the place", with A's line in the opened card); Marco still to agree.
+     The phone build spec is `docs/friends-ui/BUILD_SPEC_C.md`.
   3. Ask Penn Labs whether Smooth can be an OAuth client of their Platform:
      it would give a name signed by Penn in place of the Canvas name a
      modified client can fake.
