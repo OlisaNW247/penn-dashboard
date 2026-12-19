@@ -264,7 +264,7 @@ Deno.test("friends matching: responses carry exactly the specified keys and noth
   assert.deepStrictEqual(keys(cis.taking[0]), ["firstName", "id", "lastName"]);
 
   const detail = await friendDetail(w.friends(), maya.id, { userId: noor.id });
-  assert.deepStrictEqual(keys(detail), ["bothTook", "boop", "classYear", "firstName", "id", "lastName", "sharedNow", "tookYours"]);
+  assert.deepStrictEqual(keys(detail), ["boop", "bothTook", "classYear", "firstName", "id", "lastName", "sharedNow", "tookYours"]);
   assert.deepStrictEqual(detail.tookYours, [{ code: "CIS 2400", term: "fall 2025" }]);
   assert.deepStrictEqual(detail.bothTook, [{ code: "MATH 1400", term: "spring 2025" }]);
   assert.strictEqual(detail.boop, "can_reply");

@@ -638,7 +638,17 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
   if (!(await ctx.store.rateCheck(`match:${userId}`, MATCH_CALLS_PER_HOUR, HOUR_SECONDS))) {
     throw new HttpError(429, "rate_limited", "too many uploads; try again later");
   }
-  const self = await ctx.store.getProfile(userId);
+  let self = await ctx.store.getProfile(userId);
+  // A parked claim (another profile held the number when this one asked) is
+  // tried again here, the one call every phone makes on open. If the holder
+  // has left since, the claim succeeds and this profile starts matching
+  // without the student doing anything. While the number is still held the
+  // retry changes nothing, and the answer below is the same empty list.
+  if (self && !self.phoneHmac && self.phoneClaimHmac) {
+    if ((await ctx.store.claimPhone(userId, self.phoneClaimHmac, ctx.now)) === "held") {
+      self = await ctx.store.getProfile(userId);
+    }
+  }
   if (!isActive(self)) return EMPTY_LIST();
 
   const valid = new Set<string>();

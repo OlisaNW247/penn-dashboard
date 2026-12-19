@@ -1267,7 +1267,13 @@ export async function upsertDirectoryCache(client: SupabaseClient, key: string, 
  * resolved owner id from a linked device's token -- `delete-account`
  * guards that with `decideDeleteAccount`. */
 export async function deleteUserData(client: SupabaseClient, userId: string): Promise<void> {
-  // Friends in your classes (20261219090000_friends.sql). First, with the
+  // The Sweeper wake (20261118090000_sweeper_wake.sql): the student's device
+  // token and the minutes they asked to be nudged at. First, because a
+  // push token is the one row here that can still reach their phone.
+  const { error: wakesError } = await client.from("sweeper_wakes").delete().eq("user_id", userId);
+  if (wakesError) throw wakesError;
+
+  // Friends in your classes (20261219090000_friends.sql). Next, with the
   // push tokens and the pending email code, because a token can still reach
   // their phone. Deleting the profile cascades to every row that names this
   // user on EITHER side (other people's matches, blocks, boops and reports
@@ -1281,12 +1287,6 @@ export async function deleteUserData(client: SupabaseClient, userId: string): Pr
     const { error } = await client.from(table).delete().eq("user_id", userId);
     if (error && error.code !== "42P01" && error.code !== "PGRST205") throw error;
   }
-
-  // The Sweeper wake (20261118090000_sweeper_wake.sql): the student's device
-  // token and the minutes they asked to be nudged at. First, because a
-  // push token is the one row here that can still reach their phone.
-  const { error: wakesError } = await client.from("sweeper_wakes").delete().eq("user_id", userId);
-  if (wakesError) throw wakesError;
 
   // The agent connection (20261108090000_agent_connection.sql). Drafts and
   // the snapshot first (they hold the student's own work), then connections
