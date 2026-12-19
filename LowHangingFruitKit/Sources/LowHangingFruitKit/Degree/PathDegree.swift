@@ -92,10 +92,18 @@ public struct StudentDegree: Codable, Sendable, Hashable, Identifiable {
 public struct PathHistory: Sendable, Equatable {
     public var completed: [String: [String]]
     public var registered: [String: [String]]
+    /// A course code and a section reference per registration row, by term
+    /// (2026-12-20). Read for the `registration` upload and never drawn, and
+    /// kept out of `timeline()` and of `DegreeSnapshot` on purpose.
+    public var sections: [String: [RegisteredSectionRef]]
 
-    public init(completed: [String: [String]] = [:], registered: [String: [String]] = [:]) {
+    public init(
+        completed: [String: [String]] = [:], registered: [String: [String]] = [:],
+        sections: [String: [RegisteredSectionRef]] = [:]
+    ) {
         self.completed = completed
         self.registered = registered
+        self.sections = sections
     }
 
     /// Term code -> course codes, for `DegreeSnapshot.history`.
@@ -104,6 +112,25 @@ public struct PathHistory: Sendable, Equatable {
         for (term, codes) in registered where !codes.isEmpty { out[term] = codes }
         for (term, codes) in completed where !codes.isEmpty { out[term] = codes }
         return out
+    }
+}
+
+/// One registration row's course and section reference, the only two fields of
+/// a row that leave the page for the `registration` function. The reference is
+/// believed to be the section's CRN; that is not verified.
+public struct RegisteredSectionRef: Codable, Sendable, Hashable {
+    public let code: String
+    public let ref: String
+
+    public init(code: String, ref: String) {
+        self.code = code
+        self.ref = ref
+    }
+
+    /// One to twelve ASCII letters or digits, the page script's own rule.
+    public static func isPlausibleRef(_ ref: String) -> Bool {
+        (1...12).contains(ref.utf8.count)
+            && ref.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) }
     }
 }
 

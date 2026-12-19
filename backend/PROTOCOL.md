@@ -2427,6 +2427,69 @@ may call it; anyone else is `403 not_paired`. Table `device_sync_blobs`
 The server never parses, decrypts or logs `ciphertext`; it validates only
 that it is base64 and within the size cap.
 
+## Registration and term sections
+
+`POST /functions/v1/registration` (`verify_jwt` on; the usual bearer and
+`X-Smooth-Version`, which is required). Holds which sections a student is
+registered in, this term and next, and the meeting times of those terms'
+sections, including next semester's, which `catalog_courses` cannot hold (its
+key is the course code alone and it follows the semester in session by date).
+**Nothing reads these tables yet**: they are collected for the calendar
+feature and the tree. Written 2026-12-20; **not deployed**, and deploying it
+(the migration `20261220090000_registration.sql`, then the function) is a
+production change that needs a person's go.
+
+```json
+{ "action": "put",
+  "terms": { "202710": [ { "code": "CIS 2400", "ref": "12345" } ],
+             "202630": [ { "code": "ACCT 1010", "ref": "23456" } ] } }
+```
+
+Response 200: `{ "stored": <rows kept>, "resolved": <rows whose section number
+is known>, "termsFetched": <section lists fetched this call> }`.
+`{ "action": "delete" }` removes all of the user's rows and answers
+`{ "deleted": true }`. A body that is not an object, not JSON, or a `put`
+whose `terms` is not an object is 400; over 64 KB is 413; more than 50 puts a
+day per user is 429.
+
+- A term key is Path@Penn's six-digit `srcdb` (`YYYY` + 10 spring, 20 summer,
+  30 fall); `semesterFromSrcdb` is the reverse of `pathSrcdb`. A term older
+  than the term before the by-date current one is silently ignored.
+- `code` matches `/^[A-Z]{2,5} [0-9]{3,4}[A-Z]?$/`. `ref` is an opaque token
+  `/^[0-9A-Za-z]{1,12}$/`, believed to be the section's CRN and not verified;
+  it is matched against a section's `crn` first, then its section number
+  `no` (leading zeros ignored).
+- Bounds (drop, never 400): 4 terms, 40 rows per term, a malformed or repeated
+  row skipped. A `put` replaces the user's whole set (one RPC,
+  `replace_registered_sections`, so the delete and insert are one transaction);
+  an empty set clears it.
+- Section lists come from Path@Penn's public `search` (`finalExams.ts`'s
+  endpoint, no sign-in, by course code only), once per distinct (course, term)
+  whose `term_sections` row is missing or older than 24 hours: at most 12
+  fetches, 4 at a time, 6 s each, 20 s overall; a failed fetch is skipped and
+  never fails the request. `meetingTimes` in a search result is read leniently
+  (a JSON string or an array; `meet_day` 0 Monday .. 6 Sunday becomes 1
+  Sunday .. 7 Saturday; "HHMM" with or without a leading zero); a section
+  whose pattern cannot be read is stored with `meetings: []`. **That field
+  shape is from CourseLeaf FOSE's public responses and has not been checked
+  against Penn's live site.** `room` is always `null` (a `details` call per
+  section is a follow-up).
+
+Tables (RLS on, no policies, service role only):
+
+- `registered_sections(user_id, term, course_code, section_ref, section_no,
+  activity, updated_at)`, primary key `(user_id, term, course_code,
+  section_ref)`, `user_id` cascades with `auth.users`.
+- `term_sections(catalog_code, term, sections, fetched_at)`, primary key
+  `(catalog_code, term)`; no user id. `sections` is `[{ crn, no, activity,
+  meetings: [{ weekday, startMinutes, endMinutes, room }] }]`, weekday 1 =
+  Sunday like `ClassMeeting`.
+- `registration_puts(user_id, day, n)`: the daily count, never a course.
+
+What is stored: course codes, the phone's section references and the resolved
+section number and type, per student. What is never stored: a name, a grade,
+the registration row beyond its code and reference. Logs carry counts only.
+
 ## `delete-account`
 
 Request `{}`. From an owner (any user that is not a linked device): deletes

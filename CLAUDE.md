@@ -859,6 +859,38 @@ Keep this current. It is the fastest way for a new session to know what exists.
   the 10 BSEs, 2 Nursing programs and Neuroscience BA; the catalog's course
   pages have terms offered and free-text prerequisites, which Penn Labs
   lacks). Nothing reads it yet.
+- **Registered sections and next term's class times, collected** (2026-12-20,
+  `claude/calendar-sync-2026-12-19`; Olisa: "degree mode or Smooth should
+  have that information anyway ... both should be collected and stored
+  accordingly on the backend", no front-end change; phone half compiled and
+  tested, **server half written without a toolchain and NOT deployed**).
+  Why: class times for the calendar and the tree depend on Canvas sites and
+  on `catalog_courses`, which holds one semester per course (the one in
+  session by date), so next term's classes were unknowable until its Canvas
+  sites appeared. Path@Penn already knows what the student is registered
+  for. **Phone:** `PathScripts.history` returns a third key, `sections`
+  (term → course code and the first field of each `reg` row, the section's
+  reference, believed to be the CRN and not verified; nothing else from a
+  row crosses), decoded into `PathHistory.sections`, kept in memory only
+  (`AppState.registrationSections`). After a successful history read
+  `registrationUploadPass` (`AppState+Registration.swift`,
+  `RegistrationUpload` in the Kit) sends the current and future terms, at
+  most 4 terms and 40 rows each, to the new `registration` function when the
+  payload's fingerprint changed or 7 days passed (`registrationSentFingerprintV1`,
+  `registrationSentAtV1`, cleared with the degree data). Gates:
+  `FeatureFlags.registrationUpload`, the degree feature, a backend, not
+  fixture data; never from the background wake; every failure silent, so an
+  undeployed function is a no-op. A DEBUG build logs counts only, including
+  "refs N · five-digit M", which is how the CRN guess gets confirmed off a
+  phone. **Server:** `registration` (`backend/PROTOCOL.md` → "Registration
+  and term sections"; migration `20261220090000_registration.sql`) replaces
+  the user's `registered_sections` rows in one transaction and, for each
+  (course, term) it has no fresh list for, asks Path@Penn's public course
+  search by course code (at most 12 a call, 20 s in all) and stores the
+  sections in `term_sections` (CRN, section number, activity, weekly
+  meetings; no user id), then resolves each row's section number by CRN,
+  else by number. Rooms are not read (a second request per section). Nothing
+  reads either table yet. `docs/PRIVACY.md` says what is sent.
 - **Calendar sync** (2026-12-19, `claude/calendar-sync-2026-12-19` off
   `olisa/degree-tab` `3198c4f4`; behind `FeatureFlags.calendarSync`; compiled
   for iOS and tested on Olisa's Mac, **never on a phone, never against a real
@@ -3757,7 +3789,7 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
+**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5296 tests / 569 suites after the registered-sections upload (2026-12-20; one red, the same `AnnouncementSheetTests` case; the Deno and SQL halves ran nowhere locally); before it 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 
@@ -7439,6 +7471,19 @@ none is a ship line.
 
 ## Known gaps
 
+- **The `registration` function has never run anywhere** (2026-12-20). It
+  was written on a Mac with no Deno and no Docker; the GitHub runner is its
+  first compile. Not deployed: migration first, then the function, at
+  Olisa's go; until then the phone's upload gets a 404 and does nothing.
+  Unverified: that the `reg` row's first field is the CRN (the DEBUG count
+  line settles it); the field names of Path@Penn's search results for
+  meeting times (`meetingTimes`, `meet_day` 0 = Monday, `HHMM`), taken from
+  CourseLeaf's public shape and never read from Penn here, so a wrong guess
+  stores sections with no meetings and still resolves section numbers; and
+  the SQL, which no Postgres has parsed. Not done: rooms; anything reading
+  the two tables (the calendar's classes still come from Canvas sites and
+  `catalog_courses`); an explicit delete in `delete-account` (the rows go by
+  the `auth.users` cascade).
 - **Calendar sync has never touched a real calendar** (2026-12-19,
   `claude/calendar-sync-2026-12-19`). Everything is proven against fakes.
   Unseen on a device: the system prompt and what a refusal looks like; the

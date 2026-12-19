@@ -340,8 +340,8 @@ public enum PathScripts {
     }
     """
 
-    /// Which semester each course belongs to: course codes per term, and
-    /// nothing else.
+    /// Which semester each course belongs to: course codes per term, and, from
+    /// the registration record only, a section reference beside each code.
     ///
     /// Penn's audit names the courses but not their terms, so a semester table
     /// cannot be drawn from it. The terms are on the student's record, in two
@@ -352,11 +352,14 @@ public enum PathScripts {
     /// section, so a course with a lecture and a recitation appears twice;
     /// each code is sent once per term.
     ///
-    /// Only the course code crosses. The other fields of a row (the section
-    /// number, the credit, the two status fields and the row's proof string)
-    /// are never copied out, and the code itself has to look like one
-    /// ("CIS 1200") or the row is skipped, so a row whose layout changed
-    /// cannot leak a field this was not written for.
+    /// Two things cross from a row and nothing else: the course code, and
+    /// (2026-12-20, `sections`, for the `registration` function) the row's
+    /// first field, a section reference believed to be the section's CRN and
+    /// not verified. The credit, the two letter fields and the row's proof
+    /// string (the last field) are never copied out. The code has to look like
+    /// one ("CIS 1200") and the reference has to be one to twelve letters or
+    /// digits, or the row is skipped, so a row whose layout changed cannot
+    /// leak a field this was not written for. A term keeps at most 40 rows.
     public static let history: String = """
     if (typeof sam === "undefined" || typeof fose === "undefined" || typeof foseStudentDataUtils === "undefined") { return JSON.stringify({ error: "page not ready" }); }
     try {
@@ -384,9 +387,35 @@ public enum PathScripts {
         }
         return out;
       };
+      var isRef = /^[0-9A-Za-z]{1,12}$/;
+      var sectionsOf = function (map) {
+        var out = {};
+        if (!map || typeof map !== "object") { return out; }
+        for (var term in map) {
+          var rows = map[term];
+          if (!isTerm.test(term) || !Array.isArray(rows)) { continue; }
+          var list = [];
+          var seen = {};
+          for (var i = 0; i < rows.length; i++) {
+            if (typeof rows[i] !== "string") { continue; }
+            var parts = rows[i].split("|");
+            var ref = String(parts[0] || "").trim();
+            var code = String(parts[1] || "").trim();
+            if (!isCourse.test(code) || !isRef.test(ref)) { continue; }
+            var key = code + "#" + ref;
+            if (seen[key]) { continue; }
+            seen[key] = true;
+            list.push({ code: code, ref: ref });
+            if (list.length >= 40) { break; }
+          }
+          if (list.length > 0) { out[term] = list; }
+        }
+        return out;
+      };
       return JSON.stringify({
         completed: codesOf(record.getProperty("hist"), 0),
-        registered: codesOf(record.getProperty("reg"), 1)
+        registered: codesOf(record.getProperty("reg"), 1),
+        sections: sectionsOf(record.getProperty("reg"))
       });
     } catch (e) {
       return JSON.stringify({ error: String((e && e.message) || e).slice(0, 120) });
@@ -548,7 +577,30 @@ public enum PathBridgeDecoder {
             }
             return out
         }
-        return PathHistory(completed: termMap(root["completed"]), registered: termMap(root["registered"]))
+        return PathHistory(
+            completed: termMap(root["completed"]), registered: termMap(root["registered"]),
+            sections: sectionMap(root["sections"]))
+    }
+
+    /// `sections` of `PathScripts.history`: lenient, never throws. A missing
+    /// key is empty, an entry that is not a code and a reference is skipped,
+    /// and the reference's shape is checked again here.
+    static func sectionMap(_ value: Any?) -> [String: [RegisteredSectionRef]] {
+        var out: [String: [RegisteredSectionRef]] = [:]
+        guard let dict = value as? [String: Any] else { return out }
+        for (term, entry) in dict {
+            guard term.count == 6, term.allSatisfy({ $0.isNumber }), let list = entry as? [Any] else { continue }
+            var rows: [RegisteredSectionRef] = []
+            for item in list {
+                guard let row = item as? [String: Any],
+                      let code = row["code"] as? String, !code.isEmpty,
+                      let ref = row["ref"] as? String,
+                      RegisteredSectionRef.isPlausibleRef(ref) else { continue }
+                rows.append(RegisteredSectionRef(code: code, ref: ref))
+            }
+            if !rows.isEmpty { out[term] = rows }
+        }
+        return out
     }
 
     public static func dictionaries(_ json: String) -> PathDictionaries? {

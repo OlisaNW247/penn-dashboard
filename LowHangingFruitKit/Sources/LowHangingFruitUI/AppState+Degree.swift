@@ -550,6 +550,10 @@ extension AppState {
         degreeAdvisorPendingPrompt = nil
         degreePlanLoaded = false
         clearCourseReviews()
+        // A reconnect must send the registration again.
+        registrationSections = [:]
+        registrationDefaults.removeObject(forKey: Self.registrationSentFingerprintKey)
+        registrationDefaults.removeObject(forKey: Self.registrationSentAtKey)
         degree = .empty
         degreeStatus = .idle
         UserDefaults.lhf.removeObject(forKey: Self.pathTokenObtainedAtKey)
@@ -721,6 +725,15 @@ extension AppState {
             if !map.isEmpty, map != degree.history {
                 degree.history = map
                 persistDegree()
+            }
+            // The section references stay in memory and go to the server in a
+            // task of their own, so nothing here waits on the network.
+            registrationSections = terms.sections
+            let sections = terms.sections
+            let registrationGeneration = degreeGeneration
+            Task { @MainActor [weak self] in
+                await self?.registrationUploadPass(
+                    sections: sections, now: Date(), generation: registrationGeneration)
             }
         }
 

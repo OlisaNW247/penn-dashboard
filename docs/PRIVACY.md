@@ -201,8 +201,10 @@ audit.
   Penn's audit against your own record. Since 2026-11-11 also which
   semester each of your courses belongs to (the course code under its term,
   for semesters you finished and the ones you are registered in), so the
-  semester table can lay them out. Nothing else from those records is taken:
-  not the section, the credit, a status or a grade.
+  semester table can lay them out. Since 2026-12-20 also which section of
+  each course you are registered in (Penn's reference for the section,
+  beside the course code). Nothing else from those records is taken: not the
+  credit, a status or a grade.
 - **What Penn's page sends to Penn:** what it sends when you use Path@Penn in a
   browser, which includes your registered, cart and planned courses so the
   audit can count them. That exchange is between Penn's page and Penn. Smooth
@@ -216,7 +218,17 @@ audit.
   Nothing about your degree goes to a paired laptop, to iCloud or to "the
   tree", and nothing goes to our server unless you use "plan with ai"
   (next).
-- **Plan with AI (the one time degree data leaves the phone):** the degree
+- **Your registered sections go to our server (since 2026-12-20; not in a
+  released build, and nothing is sent until the server half is switched
+  on):** for this term and the terms ahead, the course codes you are
+  registered for and Penn's reference for each section, under the anonymous
+  account, with no name, id, grade or credit. Our server uses them to look
+  up when and where those sections meet from Path@Penn's public course
+  search, which it asks by course code only, and keeps both so Smooth can
+  show and sync your class times before a term's Canvas sites exist. They
+  are replaced each time your registration changes and deleted when you
+  disconnect Canvas.
+- **Plan with AI (the other time degree data leaves the phone):** the degree
   screen is a conversation that can answer questions about
   your audit and add, move or remove courses in your plan. Each message you
   send there goes to our server with a text summary of what the screen

@@ -206,6 +206,18 @@ enum FeatureFlags {
     /// upload and display; nothing is deleted.
     static let courseReviews = true
 
+    /// **The registered sections go to the `registration` function**
+    /// (2026-12-20, Olisa's ask: collect the section of each class a student is
+    /// registered for). After a successful degree history read, a Penn install
+    /// sends, for the current term and up to three after it, each registered
+    /// course's code and the section reference Penn's record carries beside
+    /// it, under the anonymous account: no name, no id, no credit, no grade.
+    /// Only when the registration changed or a week has passed. The server half
+    /// must be deployed before this does anything; a 404 from an undeployed
+    /// function is a silent no-op. Setting it to `false` stops every send;
+    /// nothing is deleted.
+    static let registrationUpload = true
+
     /// **The server wake for the Sweeper: a silent push that makes the phone
     /// ask Canvas whether work was handed in, 15 and 3 minutes before a ring.**
     /// While this is true a Penn install with reminders and the Sweeper on

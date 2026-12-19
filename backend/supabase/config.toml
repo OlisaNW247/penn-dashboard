@@ -64,3 +64,8 @@ verify_jwt = false
 # resolves the caller in code.
 [functions.course-reviews]
 verify_jwt = true
+
+# Registration and term sections (backend/PROTOCOL.md). The phone calls it with
+# the student's own JWT, so the gateway check stays on.
+[functions.registration]
+verify_jwt = true

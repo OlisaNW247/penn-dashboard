@@ -564,6 +564,16 @@ final class AppState: ObservableObject {
     /// Test seam: stands in for `canUseSweeperWake`'s install facts.
     var sweeperWakeAvailabilityForTesting: Bool?
 
+    // Registration upload (`AppState+Registration.swift`, 2026-12-20): the
+    // section references of the last history read, kept in memory only (the
+    // snapshot on disk does not hold them), the in-flight guard, where the two
+    // "last acknowledged" keys live, and the seams a test replaces.
+    var registrationSections: [String: [RegisteredSectionRef]] = [:]
+    var isRegistrationUploadRunning = false
+    var registrationDefaults: UserDefaults = .lhf
+    var registrationTransportForTesting: RegistrationTransport?
+    var registrationBackendForTesting: Bool?
+
     // Calendar sync (`AppState+CalendarSync.swift`). `calendarSync` is the
     // persisted connection (`calendarSyncStateV1`, never a token), read once
     // here and written through `setCalendarSync`. The rest is memory only:

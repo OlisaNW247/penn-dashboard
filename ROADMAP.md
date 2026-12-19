@@ -44,6 +44,15 @@ dates.
 
 ## Now: before the next release
 
+- **Registered sections and next term's class times** (2026-12-20,
+  `claude/calendar-sync-2026-12-19`). Collected by the phone and a new
+  `registration` function, which is written and not deployed. Next: green on
+  the runner; Olisa's go to deploy (migration, then the function); read the
+  DEBUG "five-digit" line off his phone to confirm the CRN guess; check one
+  stored `term_sections` row has meetings; then have calendar sync and the
+  tree read the tables so spring classes show before Canvas sites exist, and
+  add rooms.
+
 - **Calendar sync, before it ships** (2026-12-19,
   `claude/calendar-sync-2026-12-19`; `docs/CALENDAR_SYNC.md`). Built and
   compiled, never on a phone. In order: (1) Olisa runs the phone test in that
