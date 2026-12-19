@@ -52,6 +52,16 @@ extension AppState {
         #endif
     }
 
+    /// `-LHFFriendsLockedDemo`: with the two demo arguments, starts with the
+    /// switch off and sample locked counts.
+    var friendsLockedDemoArgument: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-LHFFriendsLockedDemo")
+        #else
+        return false
+        #endif
+    }
+
     /// The live client, or the test's fake.
     var friendsAPI: (any FriendsAPI)? {
         if let friendsAPIOverride { return friendsAPIOverride }
@@ -125,6 +135,11 @@ extension AppState {
         friendsDefaults.removeObject(forKey: Self.friendsLastFullMatchKey)
         friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         friendsDefaults.removeObject(forKey: Self.friendsEverUsedKey)
+        friendsDefaults.removeObject(forKey: FriendsJoined.announcedKey)
+        friendsInvitable = []
+        friendsInvited = []
+        friendsJoinedNotice = nil
+        friendsJoinedToNotify = []
     }
 
     /// The Canvas disconnect's half: leave on the server if a profile may
@@ -197,7 +212,17 @@ extension AppState {
         }
         // Until verified, named, holding a number and visible, the server answers
         // the empty shape; there is nothing to do and nothing to say.
-        guard friendsSetup.isActive else { return }
+        guard friendsSetup.isActive else {
+            // Finished setup with the switch off: the server answers counts
+            // only (`locked`), which the cards and the page show as a hint.
+            // Stamped with no date so the first fill after the switch goes on
+            // is a first fill and announces nobody.
+            if friendsSetup.isSwitchedOff, let list = try? await api.list(), generation == friendsGeneration,
+               !list.locked.isEmpty || !friends.locked.isEmpty {
+                publishFriends(FriendsSnapshot(candidates: [], friends: [], boops: [], updatedAt: nil, locked: list.locked))
+            }
+            return
+        }
 
         var index: FriendsContactIndex?
         var list: FriendsList?
@@ -246,7 +271,10 @@ extension AppState {
             if decided, let refreshed = try? await api.list() { current = refreshed }
         }
         guard generation == friendsGeneration else { return }
-        publishFriends(FriendsSnapshot(list: current, at: now))
+        let previous = friends
+        let next = FriendsSnapshot(list: current, at: now)
+        recordFriendsJoined(previous: previous, current: next)
+        publishFriends(next)
 
         await uploadFriendsPastCoursesIfChanged(api: api, generation: generation, now: now)
     }
@@ -283,7 +311,14 @@ extension AppState {
     }
 
     private func applyFriendsFixture(now: Date) {
-        if friends.friends.isEmpty && friends.candidates.isEmpty { friends = SampleData.friendsSnapshot(now: now) }
+        if friends.friends.isEmpty && friends.candidates.isEmpty && friends.locked.isEmpty {
+            if friendsLockedDemoArgument {
+                friends = SampleData.friendsLockedSnapshot()
+                friendsSetup = SampleData.friendsSetup(visible: false)
+            } else {
+                friends = SampleData.friendsSnapshot(now: now)
+            }
+        }
         if !friendsSetup.loaded { friendsSetup = SampleData.friendsSetup() }
     }
 
@@ -369,6 +404,8 @@ extension AppState {
     func friendsSetVisible(_ on: Bool) async -> FriendsResult {
         if isUsingFixtureData {
             friendsSetup.visible = on
+            // The locked demo: turning the switch on reveals the sample friends.
+            if on, friends.friends.isEmpty, !friends.locked.isEmpty { friends = SampleData.friendsSnapshot() }
             return .ok
         }
         guard let api = friendsAPI else { return .failed(.offline) }

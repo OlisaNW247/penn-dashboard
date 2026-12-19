@@ -154,15 +154,20 @@ public struct FriendsList: Decodable, Hashable, Sendable {
     /// by screens, and a phone-number hash belongs in neither. Empty for a
     /// `list` answer, whose candidates carry no hash.
     public var candidateHashes: [String: String]
+    /// Class code to how many friends are in it, sent when the student has
+    /// finished setup but the switch is off: counts only, no names. Absent
+    /// (an older server, or the switch on) reads as none.
+    public var locked: [String: Int]
 
     public static let empty = FriendsList(candidates: [], friends: [], boops: [])
 
     public init(candidates: [FriendsPerson], friends: [FriendsFriend], boops: [FriendsBoop],
-                candidateHashes: [String: String] = [:]) {
+                candidateHashes: [String: String] = [:], locked: [String: Int] = [:]) {
         self.candidates = candidates
         self.friends = friends
         self.boops = boops
         self.candidateHashes = candidateHashes
+        self.locked = locked
     }
 
     /// One candidate's id and optional hash, read on its own so a malformed
@@ -180,7 +185,7 @@ public struct FriendsList: Decodable, Hashable, Sendable {
         }
     }
 
-    enum CodingKeys: String, CodingKey { case candidates, friends, boops }
+    enum CodingKeys: String, CodingKey { case candidates, friends, boops, locked }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -192,6 +197,12 @@ public struct FriendsList: Decodable, Hashable, Sendable {
             if let hash = tagged.hash { hashes[tagged.id] = hash }
         }
         candidateHashes = hashes
+        // One bad count costs only itself, and a count under one is nothing.
+        var counts: [String: Int] = [:]
+        if let raw = try? c.decodeIfPresent([String: LenientElement<Int>].self, forKey: .locked) {
+            for (code, element) in raw { if let n = element.value, n > 0 { counts[code] = n } }
+        }
+        locked = counts
     }
 }
 

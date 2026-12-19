@@ -9,22 +9,49 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
     public var friends: [FriendsFriend]
     public var boops: [FriendsBoop]
     public var updatedAt: Date?
+    /// Friends per class code while the switch is off (counts, no names).
+    public var locked: [String: Int]
 
     public static let empty = FriendsSnapshot(candidates: [], friends: [], boops: [], updatedAt: nil)
 
     public init(candidates: [FriendsPerson] = [], friends: [FriendsFriend] = [],
-                boops: [FriendsBoop] = [], updatedAt: Date? = nil) {
+                boops: [FriendsBoop] = [], updatedAt: Date? = nil, locked: [String: Int] = [:]) {
         self.candidates = candidates
         self.friends = friends
         self.boops = boops
         self.updatedAt = updatedAt
+        self.locked = locked
     }
 
     public init(list: FriendsList, at date: Date? = nil) {
-        self.init(candidates: list.candidates, friends: list.friends, boops: list.boops, updatedAt: date)
+        self.init(candidates: list.candidates, friends: list.friends, boops: list.boops, updatedAt: date,
+                  locked: list.locked)
     }
 
-    public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty }
+    enum CodingKeys: String, CodingKey { case candidates, friends, boops, updatedAt, locked }
+
+    /// A file written before `locked` existed has no such key, and must still
+    /// load: the cache is the card's first paint.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        candidates = try c.decode([FriendsPerson].self, forKey: .candidates)
+        friends = try c.decode([FriendsFriend].self, forKey: .friends)
+        boops = try c.decode([FriendsBoop].self, forKey: .boops)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
+        locked = (try? c.decodeIfPresent([String: Int].self, forKey: .locked)) ?? [:]
+    }
+
+    public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty && locked.isEmpty }
+
+    /// Friends in a class while the switch is off, from the server's counts.
+    public func lockedCount(for code: String) -> Int {
+        guard let key = FriendsCourseCode.normalize(code) else { return 0 }
+        return locked.first { FriendsCourseCode.normalize($0.key) == key }?.value ?? 0
+    }
+
+    /// The most friends any one class holds: a lower bound on how many people
+    /// the switch hides, since the server gives per-class counts only.
+    public var lockedPeople: Int { locked.values.max() ?? 0 }
 
     /// Friends in the class right now. `code` is normalised first, so a card's
     /// "cis1210" and the server's "CIS 1210" meet.
@@ -107,6 +134,27 @@ public struct FriendsSetup: Hashable, Sendable {
         self.visible = visible
         self.contactsAllowed = contactsAllowed
         self.hiddenCourses = hiddenCourses
+    }
+
+    /// Setup finished (verified, named, a number held) with the switch off:
+    /// the state in which the server sends `locked` counts.
+    public var isSwitchedOff: Bool {
+        verified && hasPhone && !visible && !(firstName ?? "").isEmpty && !(lastName ?? "").isEmpty
+    }
+
+    /// What the setup's last-step switch shows before the student touches it:
+    /// on for a profile being set up now (no number yet when the sheet
+    /// opened), and whatever the server holds for an existing one, which is
+    /// never flipped on its behalf.
+    public static func switchDefault(startedWithoutNumber: Bool, serverVisible: Bool) -> Bool {
+        serverVisible || startedWithoutNumber
+    }
+
+    /// What "done" sends: the switch's value, only when it differs from the
+    /// server's and the profile can take it (verified, holding a number).
+    public static func doneAction(want: Bool, serverVisible: Bool, verified: Bool, hasPhone: Bool) -> Bool? {
+        guard verified, hasPhone, want != serverVisible else { return nil }
+        return want
     }
 
     /// The server will give this student results: verified, a number held and

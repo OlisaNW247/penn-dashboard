@@ -28,9 +28,21 @@ extension SampleData {
             updatedAt: now)
     }
 
-    static func friendsSetup() -> FriendsSetup {
+    static func friendsSetup(visible: Bool = true) -> FriendsSetup {
         FriendsSetup(loaded: true, verified: true, email: "m•••@upenn.edu", firstName: "Marco", lastName: "Sample",
-                     hasPhone: true, visible: true, contactsAllowed: true, hiddenCourses: [])
+                     hasPhone: true, visible: visible, contactsAllowed: true, hiddenCourses: [])
+    }
+
+    /// The switch-off demo: counts and nothing else, as the server sends them.
+    static func friendsLockedSnapshot() -> FriendsSnapshot {
+        FriendsSnapshot(locked: ["CIS 1210": 2, "MGMT 1010": 2, "MEAM 1010": 1])
+    }
+
+    /// Three invented people for the invite list. Nothing is sent to them.
+    static func friendsInvitable() -> [FriendsInviteContact] {
+        [FriendsInviteContact(id: "demo-contact-1", name: "Dana Whitfield", number: "(215) 555-0101"),
+         FriendsInviteContact(id: "demo-contact-2", name: "Eli Park", number: "(215) 555-0102"),
+         FriendsInviteContact(id: "demo-contact-3", name: "Zoe Marsh", number: "(215) 555-0103")]
     }
 
     /// `took` for the demo: friends who took a class and who is in it now.

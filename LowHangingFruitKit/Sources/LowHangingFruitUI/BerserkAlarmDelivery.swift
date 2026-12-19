@@ -1,4 +1,5 @@
 import Foundation
+import LowHangingFruitKit
 import os
 import UserNotifications
 
@@ -314,10 +315,12 @@ extension NotificationScheduler {
             // The Duo notice (`duo:wait`) is spared the same way. It is posted
             // for delivery at once, so it is rarely pending at all; one slot
             // against the 60-slot budget needs no reservation (the cap has
-            // headroom), so `reservedForeignSlots` is unchanged.
+            // headroom), so `reservedForeignSlots` is unchanged. The same goes
+            // for "maya joined" (`friends:joined:*`), posted for delivery at once.
             let stale = pending.filter {
                 !plannedIDs.contains($0) && !AmbassadorReminders.isAmbassadorIdentifier($0)
                     && !DuoWaitNotice.isDuoIdentifier($0)
+                    && !FriendsJoined.isJoinedIdentifier($0)
             }
             if !stale.isEmpty {
                 sink.removePending(identifiers: stale)

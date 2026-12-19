@@ -71,6 +71,23 @@ struct FriendsPage: View {
                     ForEach(state.friends.friends) { friend in friendRow(friend) }
                 }
 
+                if state.friendsAvailable, !state.friendsInvitable.isEmpty {
+                    NavigationLink { FriendsInvitePage() } label: {
+                        FriendsRowShell(pad: 14) {
+                            Text(FriendsCopy.inviteFriends(count: state.friendsInvitable.count))
+                                .font(.lhfSans(16, weight: .semibold))
+                                .foregroundStyle(Color.smoothInk)
+                        } trailing: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.smoothMuted)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
+                }
+
                 section(FriendsCopy.settingsHeader)
                 switchCard(setup)
 
@@ -133,6 +150,7 @@ struct FriendsPage: View {
         .lhfSheetTheme()
         .task {
             blocked = await state.friendsBlocked()
+            await state.friendsLoadInvitable()
             past = await state.friendsAllPastCourses()
         }
         .task(id: GroupInput(snapshot: state.friends, courses: state.visibleCourseCodes())) {
@@ -259,7 +277,7 @@ struct FriendsPage: View {
                 Text(FriendsCopy.showMeToContacts)
                     .font(.lhfSans(17, weight: .bold))
                     .foregroundStyle(Color.smoothInk)
-                Text(FriendsCopy.switchSubtitle(name: name.isEmpty ? nil : name, year: nil))
+                Text(lockedHint ?? FriendsCopy.switchSubtitle(name: name.isEmpty ? nil : name, year: nil))
                     .font(.lhfSans(13))
                     .foregroundStyle(Color.smoothCobaltInk)
             }
@@ -275,6 +293,13 @@ struct FriendsPage: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background(Color.smoothCobalt.opacity(0.30), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    /// "n friends are in your classes" while the switch is off and the server
+    /// sent counts.
+    private var lockedHint: String? {
+        let n = state.friends.lockedPeople
+        return !state.friendsSetup.visible && n > 0 ? FriendsCopy.lockedPeople(n) : nil
     }
 
     private func classRow(_ course: String, setup: FriendsSetup) -> some View {

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Smooth</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+         max-width: 30rem; margin: 4rem auto; padding: 0 1.25rem;
+         color: #222; line-height: 1.6; background: #faf9f6; text-align: center; }
+  h1 { font-size: 1.5rem; margin-bottom: .5rem; }
+  p { margin: .5rem 0 1.75rem; color: #444; }
+  .button { display: inline-block; padding: .85rem 1.6rem; border-radius: 1rem;
+            background: #222; color: #faf9f6; text-decoration: none; font-weight: 600; }
+  footer { margin-top: 3rem; font-size: .85rem; color: #777; }
+  a { color: #1a56a0; }
+</style>
+</head>
+<body>
+<h1 id="line">see who&#39;s in your classes</h1>
+<p>Smooth puts your Canvas and Gradescope work in one list, and shows which of your friends are in your classes.</p>
+<a class="button" href="https://apps.apple.com/app/id6783911002">get smooth on the app store</a>
+<footer>This page keeps nothing and loads nothing from anywhere else. <a href="privacy.html">privacy</a></footer>
+<script>
+(function () {
+  // The link carries a class code and a first name, typed by whoever sent it.
+  // Treat both as hostile: cap them, keep only letters, digits, spaces and
+  // hyphens, and write them with textContent so nothing is ever parsed as markup.
+  function clean(value) {
+    if (typeof value !== "string") return "";
+    return value.slice(0, 40).replace(/[^\p{L}\p{N} \-]/gu, "").trim();
+  }
+  var params = new URLSearchParams(window.location.search);
+  var c = clean(params.get("c") || "");
+  var n = clean(params.get("n") || "");
+  if (n && c) {
+    document.getElementById("line").textContent = n + " is in " + c + " on smooth";
+  } else if (n) {
+    document.getElementById("line").textContent = n + " is on smooth";
+  }
+})();
+</script>
+</body>
+</html>

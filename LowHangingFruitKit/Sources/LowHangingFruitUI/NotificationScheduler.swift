@@ -793,6 +793,22 @@ final class NotificationScheduler: ObservableObject {
         return (try? await center.add(DuoWaitNotice.request())) != nil
     }
 
+    /// "maya joined · in 2 of your classes" (`FriendsJoined`). Same rules as
+    /// the Duo notice: reminders on, no permission prompt. The identifier
+    /// carries the friend's id so a second join never replaces the first.
+    func postFriendsJoinedNotification(_ notice: FriendsJoinedNotice) async {
+        guard isEnabled else { return }
+        await refreshAuthStatus()
+        guard authStatus == .authorized || authStatus == .provisional else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Smooth"
+        content.body = notice.text
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: FriendsJoined.identifierPrefix + notice.id,
+                                            content: content, trigger: nil)
+        try? await center.add(request)
+    }
+
     /// "Claude drafted Problem Set 7", one per new agent draft
     /// (`AgentDraftNotices`). Same rules as the turned-in confirmations: no
     /// permission prompt, nothing when reminders are off. Identifiers use the

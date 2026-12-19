@@ -660,6 +660,15 @@ final class AppState: ObservableObject {
     /// Test seam: replaces `friendsAvailable` outright (the flag is a compile-time
     /// false, so a pass could otherwise never be driven from a test).
     var friendsAvailableOverrideForTesting: Bool?
+    /// Contacts who are not on Smooth, for the invite list. Memory only: names
+    /// are read from the address book for this and never saved or sent.
+    @Published var friendsInvitable: [FriendsInviteContact] = []
+    /// Who was invited this session (the Messages composer said sent).
+    @Published var friendsInvited: Set<String> = []
+    /// "maya joined", shown once on the dashboard until dismissed or opened.
+    @Published var friendsJoinedNotice: FriendsJoinedNotice?
+    /// Joins found by a pass that still wait for a local notification.
+    var friendsJoinedToNotify: [FriendsJoinedNotice] = []
     /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),
     /// keyed by catalog code ("CIS 1200") through `CourseReviewIndex`. Public
     /// numbers with no student in them, kept in a file of their own.

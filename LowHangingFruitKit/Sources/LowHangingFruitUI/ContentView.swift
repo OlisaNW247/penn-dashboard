@@ -608,6 +608,12 @@ struct ContentView: View {
                 .buttonStyle(.plain)
             }
 
+            // "maya joined · in 2 of your classes": a friend the last pass did
+            // not have. A tap opens her sheet; the xmark puts it away.
+            if state.friendsAvailable, let joined = state.friendsJoinedNotice {
+                friendsJoinedLine(joined)
+            }
+
             // Gradescope's own line, for a student whose connection the
             // server stopped recognising on two runs an hour apart
             // (`GradescopeReauthRule`). One line, no second-guessing
@@ -1074,6 +1080,37 @@ struct ContentView: View {
         }
     }
 
+    private func friendsJoinedLine(_ notice: FriendsJoinedNotice) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                state.dismissFriendsJoinedNotice()
+                friendsTarget = .friend(id: notice.id)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.badge.checkmark")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(notice.text)
+                        .font(.lhfSans(11))
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { state.dismissFriendsJoinedNotice() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(FriendsCopy.dismiss)
+        }
+        .foregroundStyle(Color.v2DateText)
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .padding(.top, 6)
+    }
+
     private func agentConnectedLine(_ text: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle")
@@ -1329,6 +1366,7 @@ struct ContentView: View {
         // Friends: after the snapshot passes, foreground only, throttled to ten
         // minutes, silent, and a no-op while `FeatureFlags.friends` is false.
         await state.friendsPass()
+        await state.postFriendsJoinedNoticesIfDue(scheduler: scheduler, appActive: scenePhase == .active)
         await settleAfterFetch()
         await announceGradeChanges()
         await announceTurnedIn()

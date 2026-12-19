@@ -28,13 +28,19 @@ struct ClassSheet: View {
     @State private var last = ""
     @State private var askName = false
     @State private var busy = false
+    /// Whether the student had no number saved when the sheet opened: that is
+    /// a profile being set up now, whose last-step switch starts ON. Nothing
+    /// is made visible until "done".
+    @State private var startedWithoutNumber: Bool?
+    /// The switch as the student left it; nil until they touch it.
+    @State private var wantsVisible: Bool?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 head
                 if state.friendsNeedsSetup {
-                    setup
+                    if lockedHere { lockedBody } else { setup }
                 } else {
                     classBody
                 }
@@ -53,10 +59,88 @@ struct ClassSheet: View {
         .lhfSheetTheme()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onAppear {
+            if startedWithoutNumber == nil { startedWithoutNumber = !state.friendsSetup.hasPhone }
+        }
         .task(id: code) {
             data = await state.friendsClassSheetData(code: code)
             loaded = true
         }
+    }
+
+    // MARK: Invites
+
+    private var inviteCode: String { FriendsCourseCode.normalize(code) ?? code.uppercased() }
+
+    private var inviteText: String {
+        FriendsInvite.message(code: inviteCode, link: state.friendsInviteLink(code: inviteCode))
+    }
+
+    private var chatText: String {
+        FriendsInvite.classChatMessage(
+            code: inviteCode, friends: max(data.here.count, state.friends.classCount(for: code)),
+            link: state.friendsInviteLink(code: inviteCode))
+    }
+
+    /// The big button of an empty class.
+    private var inviteButton: some View {
+        ShareLink(item: inviteText) {
+            Text(FriendsCopy.inviteSomeone(in: inviteCode))
+                .font(.lhfSans(16, weight: .bold))
+                .foregroundStyle(Color.smoothPaper)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Color.smoothInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .padding(.top, 12)
+    }
+
+    private func shareRow(_ title: String, text: String) -> some View {
+        ShareLink(item: text) {
+            FriendsRowShell(pad: 14, border: false) {
+                Text(title)
+                    .font(.lhfSans(16, weight: .semibold))
+                    .foregroundStyle(Color.smoothCobaltInk)
+            } trailing: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.smoothCobaltInk)
+            }
+            .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: Locked (the switch is off, the server sent counts)
+
+    private var lockedHere: Bool {
+        state.friendsSetup.isSwitchedOff && state.friends.lockedCount(for: code) > 0
+    }
+
+    private var lockedBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.smoothCobaltInk)
+            Text(FriendsCopy.friendsInClass(state.friends.lockedCount(for: code)))
+                .font(.lhfSans(20, weight: .bold))
+                .foregroundStyle(Color.smoothInk)
+            Button {
+                Task {
+                    await run { await state.friendsSetVisible(true) } onOK: {}
+                    data = await state.friendsClassSheetData(code: code)
+                }
+            } label: {
+                Text(FriendsCopy.turnOnToSee)
+                    .font(.lhfSans(16, weight: .bold))
+                    .foregroundStyle(Color.smoothPaper)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Color.smoothInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+        }
+        .padding(.top, 18)
     }
 
     // MARK: Head
@@ -97,11 +181,16 @@ struct ClassSheet: View {
             hereSection
             tookSection
         }
-        if loaded, data.here.isEmpty, data.took.isEmpty {
-            Text(FriendsCopy.nobodyYet)
+        if loaded, data.here.isEmpty {
+            Text(FriendsCopy.noFriendsHere)
                 .font(.lhfSans(14))
                 .foregroundStyle(Color.smoothMuted)
                 .padding(.top, 18)
+            inviteButton
+        }
+        if loaded {
+            if !data.here.isEmpty { shareRow(FriendsCopy.invite, text: inviteText) }
+            shareRow(FriendsCopy.shareToClassChat, text: chatText)
         }
         FriendsRowShell(pad: 16, border: false) {
             Text(FriendsCopy.showMeInThisClass)
@@ -216,19 +305,21 @@ struct ClassSheet: View {
                     Text(FriendsCopy.showMeToContacts)
                         .font(.lhfSans(16, weight: .semibold))
                         .foregroundStyle(Color.smoothInk)
-                    Text(FriendsCopy.classNamesOnly)
+                    Text(FriendsCopy.contactsCanSee)
                         .font(.lhfSans(13))
                         .foregroundStyle(Color.smoothMuted)
                 }
             } trailing: {
+                // On by default for a profile being set up; nothing is sent
+                // until "done", so nobody is visible before they finish.
                 Toggle(FriendsCopy.visibleSwitch, isOn: Binding(
-                    get: { state.friendsSetup.visible },
-                    set: { on in Task { await run { await state.friendsSetVisible(on) } } }))
+                    get: { switchValue },
+                    set: { wantsVisible = $0 }))
                     .labelsHidden()
                     .tint(Color.smoothCobalt)
             }
 
-            Button { dismiss() } label: {
+            Button { Task { await finishSetup() } } label: {
                 Text(FriendsCopy.done)
                     .font(.lhfSans(16, weight: .bold))
                     .foregroundStyle(Color.smoothPaper)
@@ -239,6 +330,28 @@ struct ClassSheet: View {
             .buttonStyle(.plain)
             .padding(.top, 6)
         }
+    }
+
+    private var switchValue: Bool {
+        wantsVisible ?? FriendsSetup.switchDefault(
+            startedWithoutNumber: startedWithoutNumber ?? false, serverVisible: state.friendsSetup.visible)
+    }
+
+    /// "done": sends the switch once, only when it differs from the server's
+    /// and the profile can take it, then closes.
+    private func finishSetup() async {
+        let setup = state.friendsSetup
+        if let want = FriendsSetup.doneAction(
+            want: switchValue, serverVisible: setup.visible, verified: setup.verified, hasPhone: setup.hasPhone) {
+            busy = true
+            let result = await state.friendsSetVisible(want)
+            busy = false
+            if let error = result.error {
+                line = FriendsCopy.message(for: error)
+                return
+            }
+        }
+        dismiss()
     }
 
     private func stepRow<Trailing: View>(_ title: String, done: Bool,

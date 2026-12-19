@@ -35,6 +35,8 @@ enum FriendsSheetTarget: Identifiable, Hashable {
 struct FriendsCardIndex: Equatable {
     var counts: [String: Int] = [:]
     var names: [String: [String]] = [:]
+    /// Friends per class while the switch is off (counts only).
+    var locked: [String: Int] = [:]
 
     static let empty = FriendsCardIndex()
 
@@ -50,7 +52,19 @@ struct FriendsCardIndex: Equatable {
                 names[key, default: []].append(short)
             }
         }
-        return FriendsCardIndex(counts: counts, names: names)
+        var locked: [String: Int] = [:]
+        for (code, n) in snapshot.locked {
+            if let key = FriendsCourseCode.normalize(code), n > 0 { locked[key] = n }
+        }
+        return FriendsCardIndex(counts: counts, names: names, locked: locked)
+    }
+
+    /// The number after the code: friends when there are any, else the
+    /// locked count, so a card still says "· 2" with the switch off.
+    func hintCount(for code: String) -> Int {
+        let shown = count(for: code)
+        if shown > 0 { return shown }
+        return FriendsCourseCode.normalize(code).flatMap { locked[$0] } ?? 0
     }
 
     func count(for code: String) -> Int {

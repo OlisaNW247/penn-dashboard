@@ -356,7 +356,7 @@ struct AssignmentCardView: View {
     /// sheet. A `Button`, like "edit date", so the touch is claimed here and
     /// the card's own open/close tap and swipe are untouched.
     private func friendsCodeButton(now: Date) -> some View {
-        let count = friendsUI.index.count(for: item.assignment.course)
+        let count = friendsUI.index.hintCount(for: item.assignment.course)
         let code = item.assignment.displayCourse(overrides: courseNameOverrides).uppercased()
         return Button { friendsUI.openClass(item.assignment.course, .here) } label: {
             HStack(spacing: 5) {

@@ -97,6 +97,25 @@ enum FriendsCopy {
     static func boopLabel(_ emoji: String) -> String { "tap \(emoji)" }
     static let emoji = ["👋", "🫶", "😂", "🔥", "📚", "☕"]
 
+    // MARK: Invites, locked counts and joins
+
+    static let contactsCanSee = "friends in your contacts can see your classes"
+    static let noFriendsHere = "no friends here yet"
+    static let invite = "invite"
+    static let invited = "invited"
+    static let shareToClassChat = "share to class chat"
+    static let inviteTitle = "invite friends"
+    static let searchContacts = "search contacts"
+    static let turnOnToSee = "turn on to see who"
+    static let inviteNoContacts = "no one to invite"
+
+    /// "invite someone in CIS 1210": the code stays as the server writes it.
+    static func inviteSomeone(in code: String) -> String { "invite someone in \(code)" }
+    static func inviteFriends(count: Int) -> String { "invite friends \u{00B7} \(count) not on smooth" }
+    static func lockedPeople(_ n: Int) -> String {
+        n == 1 ? "1 friend is in your classes" : "\(n) friends are in your classes"
+    }
+
     // MARK: Hints on cards and rows
 
     /// "CIS 1210 · 2": the muted count after a class code.
@@ -154,6 +173,7 @@ enum FriendsCopy {
             pennYear(2028), reportName("Maya"), blockTitle("Maya"), reportConfirmTitle("Maya"), shown(2),
             switchSubtitle(name: "maya", year: 2028), friendsInClass(2), friendsTookClass(2), hereNowCount(2),
             tookCount(2), inThisClass(names: ["maya", "jordan"]) ?? "",
+            inviteSomeone(in: "CIS 1210"), inviteFriends(count: 3), lockedPeople(1), lockedPeople(2),
         ] + emoji
     }
 
@@ -166,7 +186,8 @@ enum FriendsCopy {
          leaveConfirmTitle, leaveConfirmButton, cancel, done, hereNowHeader, tookItHeader, withYouNow,
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
          dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
-         couldntSavePhoto]
+         couldntSavePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
+         searchContacts, turnOnToSee, inviteNoContacts]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

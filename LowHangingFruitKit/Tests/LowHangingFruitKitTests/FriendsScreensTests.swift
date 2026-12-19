@@ -83,7 +83,7 @@ struct FriendsScreensSourceTests {
         #expect(card.contains("if friendsUI.isOn {\n                        friendsCodeButton(now: now)"))
         #expect(card.contains("if friendsUI.isOn, let friendsLine"))
         // The collapsed code reads its count from the precomputed index.
-        #expect(card.contains("friendsUI.index.count(for:"))
+        #expect(card.contains("friendsUI.index.hintCount(for:"))
         #expect(!card.contains("friendsWhoTook("))
         #expect(!card.contains("FriendsCardIndex.make("))
         // A Button, so the swipe and the open tap are untouched.
@@ -151,7 +151,7 @@ struct FriendsScreensSourceTests {
     @Test("the setup rows show only before setup is done, and data loads in a task")
     func classSheet() throws {
         let sheet = try src("ClassSheet.swift")
-        #expect(sheet.contains("if state.friendsNeedsSetup {\n                    setup"))
+        #expect(sheet.contains("if state.friendsNeedsSetup {\n                    if lockedHere { lockedBody } else { setup }"))
         #expect(sheet.contains(".task(id: code)"))
         #expect(sheet.contains("state.friendsClassSheetData(code: code)"))
         #expect(sheet.contains("presentationDetents"))
@@ -230,6 +230,7 @@ struct FriendsScreensSourceTests {
                 || text.contains("friendsAnswer") || text.contains("friendsSendBoop") || text.contains("markBoopsSeen")
                 || text.contains("state.friends") || text.contains("-LHF") || text.contains("loadFriendsCache")
                 || text.contains("sample") || text.contains("FriendsBoopBar") || text.contains("friendsDemo")
+                || text.contains("friendsJoinedLine")
             #expect(gated, "ungated friends line: \(text)")
         }
     }
