@@ -158,6 +158,43 @@ Deno.test("friends handler: two bearers are two users and complete a whole frien
   });
 });
 
+Deno.test("friends handler: avatar_set, avatar and avatar_delete are routed and log no picture data", async () => {
+  await withServer(async (s) => {
+    const mayaPhone = await phoneHashOf("maya");
+    const noorPhone = await phoneHashOf("noor");
+    const bytes = new Uint8Array(64).fill(0x41);
+    bytes.set([0xff, 0xd8, 0xff], 0);
+    const jpeg = btoa(String.fromCharCode(...bytes));
+    const { lines } = await captureLogs(async () => {
+      await signUp(s, "maya", "maya1@upenn.edu", "Maya", "Rao", mayaPhone);
+      await signUp(s, "noor", "noor1@upenn.edu", "Noor", "Khan", noorPhone);
+      await s.friends("maya", { action: "match", hashes: [noorPhone] });
+      await s.friends("noor", { action: "match", hashes: [mayaPhone] });
+      await s.friends("maya", { action: "confirm", userId: IDS.noor });
+      await s.friends("noor", { action: "confirm", userId: IDS.maya });
+
+      const set = await (await s.friends("maya", { action: "avatar_set", jpeg })).json();
+      assert.strictEqual(set.ok, true);
+      assert.strictEqual(typeof set.avatar, "number");
+      const bad = await s.friends("maya", { action: "avatar_set", jpeg: "AAAA" });
+      assert.strictEqual(bad.status, 400);
+      assert.strictEqual((await bad.json()).error, "invalid_image");
+
+      assert.deepStrictEqual(await (await s.friends("noor", { action: "avatar", id: IDS.maya })).json(), { jpeg, avatar: set.avatar });
+      assert.deepStrictEqual(await (await s.friends("noor", { action: "avatar", id: "no-such-user" })).json(), { jpeg: null });
+      const list = await (await s.friends("noor", { action: "list" })).json();
+      assert.strictEqual(list.friends[0].avatar, set.avatar);
+      assert.strictEqual((await (await s.verify("maya", { action: "status" })).json()).avatar, set.avatar);
+
+      assert.deepStrictEqual(await (await s.friends("maya", { action: "avatar_delete" })).json(), { ok: true });
+      assert.deepStrictEqual(await (await s.friends("noor", { action: "avatar", id: IDS.maya })).json(), { jpeg: null });
+    });
+    const text = lines.join("\n");
+    assert.ok(!text.includes(jpeg));
+    assert.ok(!text.includes("/9j/"));
+  });
+});
+
 Deno.test("friends handler: the version header is required and the floor is enforced, but leave always works", async () => {
   await withServer(async (s) => {
     assert.strictEqual((await s.friends("maya", { action: "list" }, {})).status, 426);

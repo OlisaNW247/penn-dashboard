@@ -5,7 +5,7 @@
 // client builds the requests; only `fetch` is replaced.
 import { strict as assert } from "node:assert";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.115.0";
-import { PostgrestFriendsStore } from "../supabase/functions/_shared/friendsStorePostgrest.ts";
+import { bytesToPgHex, pgHexToBytes, PostgrestFriendsStore } from "../supabase/functions/_shared/friendsStorePostgrest.ts";
 
 interface Seen {
   method: string;
@@ -293,6 +293,72 @@ Deno.test("friends store: blocks and boops are paged past 1000 rows", async () =
       // Two reads of the lo side (the second is the short page that ends it) and one of the hi side.
       assert.strictEqual(seen.length, 3);
       for (const s of seen) assert.match(s.query, /order=/);
+    },
+  );
+});
+
+Deno.test("friends store: pictures travel as \\x hex strings and versions are whole seconds", async () => {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x0a]);
+  assert.strictEqual(bytesToPgHex(bytes), "\\xffd8ff000a");
+  assert.deepStrictEqual(pgHexToBytes("\\xffd8ff000a"), bytes);
+  assert.deepStrictEqual(pgHexToBytes("\\xFFD8FF000A"), bytes);
+  assert.deepStrictEqual(pgHexToBytes("\\x"), new Uint8Array(0));
+  for (const bad of ["ffd8ff", "\\xffd8f", "\\xzz", 5, null]) assert.throws(() => pgHexToBytes(bad));
+
+  await withStub(
+    (s) => (s.method === "GET" ? [{ jpeg: "\\xffd8ff000a", updated_at: "2026-12-19T12:00:00.250+00:00" }] : []),
+    async (store, seen) => {
+      const version = await store.setAvatar("u1", bytes, new Date("2026-12-19T12:00:00.750Z"));
+      assert.strictEqual(version, Math.floor(Date.parse("2026-12-19T12:00:00Z") / 1000));
+      assert.strictEqual(seen[0].method + " " + seen[0].path, "POST friend_avatars");
+      assert.match(seen[0].query, /on_conflict=user_id/);
+      assert.deepStrictEqual(seen[0].body, { user_id: "u1", jpeg: "\\xffd8ff000a", updated_at: "2026-12-19T12:00:00.750Z" });
+
+      const got = await store.avatar("u1");
+      assert.strictEqual(seen[1].method + " " + seen[1].path, "GET friend_avatars");
+      assert.match(seen[1].query, /user_id=eq\.u1/);
+      assert.deepStrictEqual(got, { jpeg: bytes, version });
+
+      await store.deleteAvatar("u1");
+      assert.strictEqual(seen[2].method + " " + seen[2].path, "DELETE friend_avatars");
+      assert.match(seen[2].query, /user_id=eq\.u1/);
+    },
+  );
+});
+
+Deno.test("friends store: avatarVersions never selects the bytes, chunks at 40 and skips an empty list", async () => {
+  await withStub(
+    (s) => (s.query.includes("u0,") ? [{ user_id: "u0", updated_at: "2026-12-19T12:00:05+00:00" }] : []),
+    async (store, seen) => {
+      assert.strictEqual((await store.avatarVersions([])).size, 0);
+      assert.strictEqual(seen.length, 0);
+      const ids = Array.from({ length: 90 }, (_, i) => `u${i}`);
+      const versions = await store.avatarVersions(ids);
+      assert.strictEqual(seen.length, 3);
+      for (const s of seen) {
+        assert.strictEqual(s.method + " " + s.path, "GET friend_avatars");
+        assert.ok(!s.query.includes("jpeg"), s.query);
+      }
+      const sizes = seen.map((s) => /user_id=in\.\(([^)]*)\)/.exec(s.query)![1].split(",").length);
+      assert.deepStrictEqual(sizes, [40, 40, 10]);
+      assert.deepStrictEqual([...versions], [["u0", Math.floor(Date.parse("2026-12-19T12:00:05Z") / 1000)]]);
+    },
+  );
+});
+
+Deno.test("friends store: a missing picture is null and an error is thrown", async () => {
+  await withStub(
+    () => [],
+    async (store) => {
+      assert.strictEqual(await store.avatar("u1"), null);
+    },
+  );
+  await withStub(
+    () => new Failure(500, { message: "boom", code: "XX000", details: null, hint: null }),
+    async (store) => {
+      await assert.rejects(() => store.avatar("u1"));
+      await assert.rejects(() => store.setAvatar("u1", new Uint8Array([1, 2, 3, 4]), NOW));
+      await assert.rejects(() => store.avatarVersions(["u1"]));
     },
   );
 });

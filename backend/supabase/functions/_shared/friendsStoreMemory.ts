@@ -44,6 +44,8 @@ export class MemoryFriendsStore implements FriendsStore {
   readonly boops = new Map<string, BoopRow>();
   reports: ReportRow[] = [];
   readonly tokens = new Map<string, PushTokenRow>();
+  /** `friend_avatars`: one picture per profile, removed with it. */
+  readonly avatars = new Map<string, { jpeg: Uint8Array; version: number }>();
   /** `friend_tombstones`: a suspension that outlives its profile, by mailbox key. */
   readonly tombstones = new Map<string, { suspendedAt: Date; createdAt: number }>();
   /** `friend_block_tombstones`: a block that outlives either profile, keyed
@@ -213,6 +215,7 @@ export class MemoryFriendsStore implements FriendsStore {
     for (const [token, row] of [...this.tokens]) {
       if (row.userId === userId) this.tokens.delete(token);
     }
+    this.avatars.delete(userId);
   }
 
   deleteProfile(userId: string): Promise<void> {
@@ -454,6 +457,37 @@ export class MemoryFriendsStore implements FriendsStore {
 
   pushTokens(userId: string): Promise<PushTokenRow[]> {
     return Promise.resolve([...this.tokens.values()].filter((t) => t.userId === userId).map((t) => ({ ...t })));
+  }
+
+  // --- profile pictures -------------------------------------------------------
+
+  setAvatar(userId: string, jpeg: Uint8Array, now: Date): Promise<number> {
+    // The foreign key: no profile, no picture.
+    if (!this.profiles.has(userId)) return Promise.reject(new Error("no friend profile for this user"));
+    // The table's check, so a test cannot store what Postgres would refuse.
+    if (jpeg.length < 4 || jpeg.length > 65536) return Promise.reject(new Error("avatar size check failed"));
+    const version = Math.floor(now.getTime() / 1000);
+    this.avatars.set(userId, { jpeg: new Uint8Array(jpeg), version });
+    return Promise.resolve(version);
+  }
+
+  deleteAvatar(userId: string): Promise<void> {
+    this.avatars.delete(userId);
+    return Promise.resolve();
+  }
+
+  avatar(userId: string): Promise<{ jpeg: Uint8Array; version: number } | null> {
+    const row = this.avatars.get(userId);
+    return Promise.resolve(row ? { jpeg: new Uint8Array(row.jpeg), version: row.version } : null);
+  }
+
+  avatarVersions(userIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const id of userIds) {
+      const row = this.avatars.get(id);
+      if (row) out.set(id, row.version);
+    }
+    return Promise.resolve(out);
   }
 
   // --- housekeeping -----------------------------------------------------------

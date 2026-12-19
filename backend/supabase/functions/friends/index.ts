@@ -21,6 +21,7 @@ import {
   type BoopPusher,
   decideMatch,
   deletePushTokenFor,
+  fetchAvatar,
   friendDetail,
   type FriendsContext,
   friendsInCourse,
@@ -28,8 +29,10 @@ import {
   listBlocked,
   listFriends,
   matchContacts,
+  putAvatar,
   putPastCourses,
   putPushToken,
+  removeAvatar,
   reportUser,
   requirePepper,
   sendBoopTo,
@@ -145,6 +148,15 @@ export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Re
         break;
       case "report":
         result = await reportUser(ctx, userId, record);
+        break;
+      case "avatar_set":
+        result = await putAvatar(ctx, userId, record);
+        break;
+      case "avatar_delete":
+        result = await removeAvatar(ctx, userId);
+        break;
+      case "avatar":
+        result = await fetchAvatar(ctx, userId, record);
         break;
       case "push_token":
         result = await putPushToken(ctx, userId, record);

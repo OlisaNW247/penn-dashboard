@@ -240,6 +240,22 @@ export interface FriendsStore {
   deletePushTokens(userId: string): Promise<void>;
   pushTokens(userId: string): Promise<PushTokenRow[]>;
 
+  // --- profile pictures -------------------------------------------------
+  /** Stores (or replaces) the user's picture and returns its version: the
+   *  whole epoch seconds of `now`, which is also the row's `updated_at`, so a
+   *  phone can cache by version and refetch only when it changes. The bytes
+   *  are already validated by `friends.ts`; the table's check is a second
+   *  line. The user must have a profile (the row hangs off it). */
+  setAvatar(userId: string, jpeg: Uint8Array, now: Date): Promise<number>;
+  /** Removes the picture. Removing nothing is not an error. */
+  deleteAvatar(userId: string): Promise<void>;
+  /** The picture and its version, or null. Deleting the profile removes the
+   *  picture by cascade, so there is no separate cleanup. */
+  avatar(userId: string): Promise<{ jpeg: Uint8Array; version: number } | null>;
+  /** Versions only, never bytes, for these users; a user with no picture is
+   *  absent from the map. */
+  avatarVersions(userIds: string[]): Promise<Map<string, number>>;
+
   // --- housekeeping -----------------------------------------------------
   /** Deletes what nothing can use any more and returns how many rows went:
    *  codes past their expiry, rate rows idle for a day, match rows

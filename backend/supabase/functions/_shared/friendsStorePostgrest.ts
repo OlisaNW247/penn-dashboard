@@ -48,6 +48,26 @@ function unique<T>(list: T[]): T[] {
   return [...new Set(list)];
 }
 
+/** PostgREST sends and reads a bytea column as a `\\x` hex string. */
+export function bytesToPgHex(bytes: Uint8Array): string {
+  let out = "\\x";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+
+export function pgHexToBytes(value: unknown): Uint8Array {
+  if (typeof value !== "string" || !/^\\x(?:[0-9a-fA-F]{2})*$/.test(value)) throw new Error("bytea column was not a hex string");
+  const hex = value.slice(2);
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+/** A picture's version: whole epoch seconds of `updated_at`. */
+function versionOf(updatedAt: unknown): number {
+  return Math.floor(new Date(updatedAt as string).getTime() / 1000);
+}
+
 function date(v: unknown): Date | null {
   return typeof v === "string" && v.length > 0 ? new Date(v) : null;
 }
@@ -523,6 +543,42 @@ export class PostgrestFriendsStore implements FriendsStore {
       userId: r.user_id as string,
       environment: r.environment as "production" | "development",
     }));
+  }
+
+  // --- profile pictures -------------------------------------------------
+
+  async setAvatar(userId: string, jpeg: Uint8Array, now: Date): Promise<number> {
+    const { error } = await this.client.from("friend_avatars").upsert(
+      { user_id: userId, jpeg: bytesToPgHex(jpeg), updated_at: now.toISOString() },
+      { onConflict: "user_id" },
+    );
+    if (error) throw error;
+    return Math.floor(now.getTime() / 1000);
+  }
+
+  async deleteAvatar(userId: string): Promise<void> {
+    const { error } = await this.client.from("friend_avatars").delete().eq("user_id", userId);
+    if (error) throw error;
+  }
+
+  async avatar(userId: string): Promise<{ jpeg: Uint8Array; version: number } | null> {
+    const { data, error } = await this.client.from("friend_avatars").select("jpeg, updated_at").eq("user_id", userId).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const r = data as Row;
+    return { jpeg: pgHexToBytes(r.jpeg), version: versionOf(r.updated_at) };
+  }
+
+  async avatarVersions(userIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    // `jpeg` is not selected: a list needs versions, and 40 pictures in one
+    // answer would be megabytes.
+    for (const ids of chunk(unique(userIds), 40)) {
+      const { data, error } = await this.client.from("friend_avatars").select("user_id, updated_at").in("user_id", ids);
+      if (error) throw error;
+      for (const r of (data ?? []) as Row[]) out.set(r.user_id as string, versionOf(r.updated_at));
+    }
+    return out;
   }
 
   // --- housekeeping -----------------------------------------------------

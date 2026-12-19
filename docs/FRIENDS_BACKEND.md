@@ -255,6 +255,47 @@ pepper, and they are deleted after two years. The proposed privacy text
 says so. Lifting a suspension for good means deleting its marker too (the
 SQL below).
 
+### Profile pictures
+
+Added 2026-12-19, in its own migration (`20261219100000_friend_avatars.sql`)
+so the first one can be applied and tested without it.
+
+**What is stored.** At most one JPEG per profile in `friend_avatars`, 4 to
+65,536 bytes, with the time it was set. The phone resizes it (a small
+square) and removes metadata, including location data, before sending. The
+server checks the size, strict base64 and the JPEG signature, and does not
+decode or re-encode: it cannot promise the bytes are a real picture, only
+that they are small and start like one. Setting is limited to 10 a day per
+student. A picture is not moderated beyond report and suspension.
+
+**Who can fetch it.** The owner, and a person who would appear in the
+owner's confirmed `friends` list at that moment, by the same relation
+rule `list` uses (both confirmed, both active, no block, nobody
+suspended). Everyone else gets `{ "jpeg": null }`, the same answer as for a
+person with no picture or an id that does not exist, so the action cannot
+be used to probe for who uses Smooth. A candidate who has not been
+confirmed gets nothing. Turning visibility off or being suspended stops it
+being served at once, without deleting it.
+
+**Versions.** The picture's version is the epoch seconds it was set. Each
+friend in `list`, `match` and `course` carries it as `avatar`, and the
+caller's own is in `status`, so a phone fetches bytes only when a version
+is new.
+
+**Deletion.** The table hangs off `friend_profiles` with `on delete
+cascade`, so `leave`, `delete-account`, the auth-user cascade and an
+operator's delete all remove the picture with no extra code. `avatar_delete`
+removes only the picture.
+
+**Deploy.** Apply the second migration after the first (additive,
+re-runnable), then redeploy `friends` and `penn-verify` (`status` carries
+`avatar`). The migration must come first: with the new code and no table,
+`list`, `match` and `status` would answer 500. `delete-account` needs no
+change.
+
+**App Store privacy label.** Add User Content → **Photos or Videos**,
+linked to the user, used for app functionality, not used for tracking.
+
 ### Kill switch
 
 `LHF_FRIENDS_DISABLED=1` makes both functions answer 503 to everything

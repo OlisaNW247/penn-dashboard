@@ -67,6 +67,12 @@ whose name matches your contact for them.
 A boop is one emoji from a short list. We keep only the latest boop between
 two people, not a history.
 
+**A profile picture**
+
+You can add a picture, and it is optional. Your phone shrinks it and removes
+any location data from it before it is sent. Only friends who can already
+see you can see it. Remove it, or leave friends, and it is deleted.
+
 **Blocking and reporting**
 
 You can block anyone you are matched with; neither of you sees the other

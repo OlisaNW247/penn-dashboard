@@ -35,6 +35,8 @@ P -f /m/20261128090000_course_reviews.sql >/dev/null 2>&1 || { echo "FAIL: cours
 echo "course_reviews migration: idempotent"
 P -f /m/20261219090000_friends.sql >/dev/null 2>&1 || { echo "FAIL: friends migration is not idempotent"; exit 1; }
 echo "friends migration: idempotent"
+P -f /m/20261219100000_friend_avatars.sql >/dev/null 2>&1 || { echo "FAIL: friend_avatars migration is not idempotent"; exit 1; }
+echo "friend_avatars migration: idempotent"
 P -f /t/rls.test.sql 2>&1 | tail -1 || exit 1
 P -f /t/claim_fact_extraction.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1
 P -f /t/finish_fact_extraction.test.sql 2>&1 | grep -E 'passed|ERROR' | tail -1

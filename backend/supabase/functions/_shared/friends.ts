@@ -47,6 +47,15 @@ export const NAME_CHANGE_LOCK_MS = 30 * 24 * 60 * 60 * 1000;
 export const STALE_MATCH_MS = 90 * 24 * 60 * 60 * 1000;
 export const HOUR_SECONDS = 3600;
 export const DAY_SECONDS = 86400;
+/** A picture is resized on the phone; this is the server's own ceiling, also
+ *  the table's check. */
+export const AVATAR_MAX_BYTES = 65536;
+export const AVATAR_MIN_BYTES = 4;
+export const AVATAR_SETS_PER_DAY = 10;
+/** Base64 of the largest picture: ceil(65536 / 3) * 4. Anything longer is
+ *  refused before it is decoded. */
+const AVATAR_MAX_BASE64 = 87384;
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 export const BOOP_EMOJI: readonly string[] = ["👋", "🫶", "😂", "🔥", "💀", "📚", "☕", "🍕", "🎉", "😴", "🙏", "👀"];
 export const REPORT_REASONS: readonly string[] = ["impersonation", "harassment", "not_a_student", "other"];
@@ -239,6 +248,10 @@ export interface PersonShape {
   /** Only on a candidate in a `match` answer: the caller's own uploaded
    *  hash that matched this person. */
   hash?: string;
+  /** The version of this person's picture, only on a confirmed friend and
+   *  only when they have one. Absent otherwise (never null), so a person
+   *  without a picture looks exactly as before. */
+  avatar?: number;
 }
 export interface SharedShape {
   code: string;
@@ -454,6 +467,8 @@ export interface StatusShape {
   visible: boolean;
   classYear: number | null;
   nameLockedUntil: string | null;
+  /** The caller's own picture version; absent when they have none. */
+  avatar?: number;
 }
 
 export async function statusOf(ctx: { store: FriendsStore; now: Date }, userId: string): Promise<StatusShape> {
@@ -462,7 +477,8 @@ export async function statusOf(ctx: { store: FriendsStore; now: Date }, userId: 
     return { verified: false, email: null, firstName: null, lastName: null, hasPhone: false, visible: false, classYear: null, nameLockedUntil: null };
   }
   const lockEnds = p.nameSetAt ? p.nameSetAt.getTime() + NAME_CHANGE_LOCK_MS : 0;
-  return {
+  const avatar = (await ctx.store.avatarVersions([userId])).get(userId);
+  const status: StatusShape = {
     verified: true,
     email: maskEmail(p.email),
     firstName: p.firstName,
@@ -472,6 +488,8 @@ export async function statusOf(ctx: { store: FriendsStore; now: Date }, userId: 
     classYear: p.classYear,
     nameLockedUntil: lockEnds > ctx.now.getTime() ? new Date(lockEnds).toISOString() : null,
   };
+  if (avatar !== undefined) status.avatar = avatar;
+  return status;
 }
 
 /** `leave`: never gated by the kill switch or the version floor, because a
@@ -569,6 +587,19 @@ function boopStateFor(rows: Array<{ userLo: string; userHi: string; lastFrom: st
   return row.lastFrom === selfId ? "waiting" : "can_reply";
 }
 
+/** Adds `avatar: <version>` to each person who has a picture, with one store
+ *  call for the whole array. Only ever called on CONFIRMED friends, who came
+ *  out of `loadRelations` (active, not blocked, not suspended): a candidate
+ *  has not been confirmed by the caller, so their picture is not shown. */
+async function attachAvatars(store: FriendsStore, people: PersonShape[]): Promise<void> {
+  if (people.length === 0) return;
+  const versions = await store.avatarVersions(people.map((p) => p.id));
+  for (const p of people) {
+    const v = versions.get(p.id);
+    if (v !== undefined) p.avatar = v;
+  }
+}
+
 const EMPTY_LIST = (): ListShape => ({ candidates: [], friends: [], boops: [] });
 
 async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListShape> {
@@ -596,6 +627,7 @@ async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListSh
     shared: sharedNow(f.userId, current, selfCourseIds, hidden),
     boop: boopStateFor(boopRows, self.userId, f.userId),
   }));
+  await attachAvatars(ctx.store, result.friends);
   const friendSet = new Set(friendIds);
   result.boops = boopRows
     .filter((r) => r.lastFrom !== self.userId && friendSet.has(r.lastFrom) && r.seenAt === null)
@@ -795,7 +827,9 @@ export async function friendsInCourse(ctx: FriendsContext, userId: string, input
     const same = courseId !== null ? r.courseId === courseId : r.code === code;
     if (same && !hides(hidden, r.userId, r.code)) inCourse.add(r.userId);
   }
-  return { friends: rel.friends.filter((f) => inCourse.has(f.userId)).map(person) };
+  const people = rel.friends.filter((f) => inCourse.has(f.userId)).map(person);
+  await attachAvatars(ctx.store, people);
+  return { friends: people };
 }
 
 export interface TookEntry {
@@ -1032,6 +1066,87 @@ export async function reportUser(ctx: FriendsContext, userId: string, input: Rec
   const reporters = await ctx.store.distinctReporters(target, new Date(ctx.now.getTime() - AUTO_HOLD_WINDOW_MS));
   if (reporters >= AUTO_HOLD_REPORTERS) await ctx.store.setSuspended(target, ctx.now);
   return { ok: true };
+}
+
+// =============================================================================
+// friends: profile pictures
+// =============================================================================
+
+function invalidImage(): HttpError {
+  return new HttpError(400, "invalid_image", "that picture can't be used");
+}
+
+/** Strict base64 to bytes, or null. The pattern is checked first so `atob`
+ *  never sees whitespace or URL-safe characters it would be lenient about. */
+function decodeStrictBase64(raw: string): Uint8Array | null {
+  if (raw.length === 0 || raw.length > AVATAR_MAX_BASE64 || !BASE64.test(raw)) return null;
+  try {
+    const binary = atob(raw);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  // In slices: spreading 64 KB into one call overflows the argument limit.
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** `avatar_set`. The picture is the student's own, optional, and shown only
+ *  to friends who can already see them. The server checks what it can
+ *  without decoding the image: valid base64, 4 to 65,536 bytes, and the
+ *  three-byte JPEG signature. It does not re-encode, so a file that starts
+ *  like a JPEG but is not one is stored; the phone resizes and strips
+ *  location data before sending, and the server only bounds the damage
+ *  (a size cap, a daily limit, report and suspension). */
+export async function putAvatar(ctx: FriendsContext, userId: string, input: Record<string, unknown>): Promise<{ ok: true; avatar: number }> {
+  const bytes = typeof input.jpeg === "string" ? decodeStrictBase64(input.jpeg) : null;
+  if (!bytes || bytes.length < AVATAR_MIN_BYTES || bytes.length > AVATAR_MAX_BYTES) throw invalidImage();
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw invalidImage();
+  const profile = await ctx.store.getProfile(userId);
+  if (!profile) throw new HttpError(409, "not_verified", "verify your Penn email first");
+  if (!(await ctx.store.rateCheck(`avatar:${userId}`, AVATAR_SETS_PER_DAY, DAY_SECONDS))) {
+    throw new HttpError(429, "rate_limited", "too many picture changes today");
+  }
+  const avatar = await ctx.store.setAvatar(userId, bytes, ctx.now);
+  return { ok: true, avatar };
+}
+
+export async function removeAvatar(ctx: FriendsContext, userId: string): Promise<{ ok: true }> {
+  await ctx.store.deleteAvatar(userId);
+  return { ok: true };
+}
+
+/** `avatar`. The caller's own picture, or the picture of someone who would
+ *  appear in the caller's `friends` list right now (`loadRelations`, the
+ *  rule `list` uses: both confirmed, both active, not suspended, no block).
+ *  Every other case, a person with no picture included, is the same
+ *  `{ jpeg: null }` 200, so the answer never says whether an id exists, is
+ *  a candidate, is blocked or has hidden themselves. The wrong version is a
+ *  404 for the strangers, which is an id oracle. */
+export async function fetchAvatar(
+  ctx: FriendsContext,
+  userId: string,
+  input: Record<string, unknown>,
+): Promise<{ jpeg: string; avatar: number } | { jpeg: null }> {
+  if (typeof input.id !== "string") throw bad("id is required");
+  const none = { jpeg: null } as const;
+  const target = input.id;
+  const self = await ctx.store.getProfile(userId);
+  if (!self) return none;
+  if (target !== userId) {
+    if (!isActive(self)) return none;
+    const rel = await loadRelations(ctx.store, self);
+    if (!rel.friends.some((f) => f.userId === target)) return none;
+  }
+  const row = await ctx.store.avatar(target);
+  if (!row) return none;
+  return { jpeg: encodeBase64(row.jpeg), avatar: row.version };
 }
 
 // =============================================================================

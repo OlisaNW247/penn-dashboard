@@ -20,7 +20,7 @@ begin
     'friend_rate_limits', 'friend_email_codes', 'friend_profiles', 'friend_hidden_courses',
     'friend_past_courses', 'friend_matches', 'friend_blocks', 'friend_boops',
     'friend_reports', 'friend_push_tokens', 'friend_tombstones', 'friend_block_tombstones',
-    'friend_reports_open'
+    'friend_avatars', 'friend_reports_open'
   ] loop
     foreach r in array array['anon', 'authenticated'] loop
       foreach p in array array['select', 'insert', 'update', 'delete'] loop
@@ -291,6 +291,31 @@ begin
     raise exception 'a new block tombstone was swept';
   end if;
   checks := checks + 3;
+
+  -- (m) a profile picture: the size check holds in the table itself, and
+  -- deleting the profile removes the picture (the cascade is the whole
+  -- deletion story for it). u1 exists again from (k).
+  insert into public.friend_avatars (user_id, jpeg) values (u1, decode('ffd8ffe0', 'hex'));
+  if not exists (select 1 from public.friend_avatars where user_id = u1) then
+    raise exception 'the picture was not stored';
+  end if;
+  begin
+    update public.friend_avatars set jpeg = decode(repeat('ff', 70000), 'hex') where user_id = u1;
+    raise exception 'a 70000 byte picture was accepted';
+  exception when check_violation then
+    null;
+  end;
+  begin
+    update public.friend_avatars set jpeg = decode('ffd8ff', 'hex') where user_id = u1;
+    raise exception 'a 3 byte picture was accepted';
+  exception when check_violation then
+    null;
+  end;
+  delete from public.friend_profiles where user_id = u1;
+  if exists (select 1 from public.friend_avatars where user_id = u1) then
+    raise exception 'a picture survived its profile';
+  end if;
+  checks := checks + 4;
 
   raise notice 'friends: % checks passed', checks + 0;
 end $$;

@@ -2492,9 +2492,10 @@ written. `409 not_verified` when the caller has no profile.
 ```json
 { "verified": true, "email": "m•••@upenn.edu", "firstName": "Maya", "lastName": "R",
   "hasPhone": true, "visible": false, "classYear": 2028,
-  "nameLockedUntil": "2027-01-18T15:00:00.000Z" }
+  "nameLockedUntil": "2027-01-18T15:00:00.000Z", "avatar": 1766156400 }
 ```
-With no profile: `verified: false`, `email`, `firstName`, `lastName`,
+`avatar` is the version of the caller's own profile picture and is absent
+when they have none. With no profile: `verified: false`, `email`, `firstName`, `lastName`,
 `classYear` and `nameLockedUntil` null, the booleans false. `hasPhone` is true
 for a held or a contested number. `nameLockedUntil` is null when the lock has
 passed. Not behind the kill switch.
@@ -2526,7 +2527,12 @@ Candidates and friends are sorted by name. `shared` is the classes both
 students are in now, matched by Canvas course id, from enrollments seen in
 the last 45 days, minus codes the friend hid and minus sites that are not
 classes. `boops` are unseen boops from a friend to the caller, oldest first.
-A caller who is not active gets all three arrays empty.
+A caller who is not active gets all three arrays empty. A confirmed friend
+who has a profile picture also carries `"avatar": <version>` (an integer,
+the whole epoch seconds the picture was last set; absent, never null, when
+there is none); `candidates` never carry it, and neither does a friend
+suspended or hidden, who is not in the list at all. The same field is on the
+people in `course`'s `friends`.
 
 **`settings`** `{ "visible"?: bool, "hiddenCourses"?: ["cis2400"] }`: answers
 `{ "visible": bool, "hiddenCourses": ["CIS 2400"] }`; with an empty body it
@@ -2627,6 +2633,25 @@ that moves to another account follows the new owner. **`push_token_delete`**
 `{ "token" }`: deletes the token only if it is the caller's; `{"ok": true}`
 either way.
 
+**`avatar_set`** `{ "jpeg": "<base64>" }`: stores the caller's profile
+picture, replacing any earlier one, and answers `{ "ok": true, "avatar":
+<version> }`. The phone resizes it and removes location data first. The
+server checks the base64 is strict, the decoded size is 4 to 65,536 bytes
+and the first three bytes are `FF D8 FF`, else `400 invalid_image`; it does
+not decode or re-encode the image. `409 not_verified` without a profile;
+`429 rate_limited` after 10 sets a day (an invalid image does not count).
+
+**`avatar_delete`**: removes the caller's picture, `{ "ok": true }`, also
+when there is none.
+
+**`avatar`** `{ "id": "<uuid>" }`: `{ "jpeg": "<base64>", "avatar": <version> }`
+when `id` is the caller or a person who would be in the caller's `friends`
+array right now (the rule `list` uses: both confirmed, both active, neither
+suspended, no block). In every other case, including a person with no
+picture, a candidate, a blocked or hidden person and an id that does not
+exist, the answer is exactly `200 { "jpeg": null }`, so it never says
+whether someone exists. `400 bad_request` when `id` is not a string.
+
 **`leave`**: as in `penn-verify`; `{ "left": true }`.
 
 ### Limits
@@ -2647,6 +2672,7 @@ either way.
 | Hidden codes kept | 60 |
 | Codes per `took` | 60 |
 | Ids per `boops_seen` | 200 |
+| Profile picture | 4 to 65,536 bytes, JPEG signature, 10 sets a day, `429 rate_limited` |
 | "Current class" window | enrollment seen in the last 45 days |
 | Name change lock | 30 days |
 | One-sided match rows kept | 90 days since last upload |
@@ -2675,6 +2701,9 @@ profile cascade when it is deleted, whichever side of the row it is on.
 - `friend_reports`: reporter, reported, reason, note, status (`open`,
   `actioned`, `dismissed`).
 - `friend_push_tokens`: APNs token and environment per user.
+- `friend_avatars` (`20261219100000_friend_avatars.sql`): at most one JPEG
+  (4 to 65,536 bytes) per profile and its `updated_at`; deleted with the
+  profile by cascade.
 
 SQL functions (service role only): `friend_rate_check` (atomic counter),
 `friend_bump_code_attempts`, `friend_claim_phone` (`held` or `contested`),
@@ -2808,6 +2837,12 @@ found on 2026-10-23 when one 255-word Canvas announcement failed twice with
 a 502 on a real phone while a 53-word one succeeded.
 
 ## Limitations recorded on purpose
+
+- Friends profile pictures are not moderated beyond report and suspension.
+  The server checks size and the JPEG signature only, never the content, and
+  does not re-encode, so a file that begins like a JPEG is stored as sent.
+  Only confirmed friends who can already see the owner can fetch it, and
+  suspending a profile stops it being served.
 
 - Enrollment is asserted by the client, not proven. A tampered client could
   list a course id it is not enrolled in and read that course's material.
