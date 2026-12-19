@@ -1,0 +1,243 @@
+// Pins what `PostgrestFriendsStore` sends: the rpc names and parameters of
+// the atomic operations, the mapping of their answers, that empty lists make
+// no request, that long `.in()` lists are chunked, that a match upload never
+// resets a decision, and that an error is thrown and not swallowed. The real
+// client builds the requests; only `fetch` is replaced.
+import { strict as assert } from "node:assert";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.115.0";
+import { PostgrestFriendsStore } from "../supabase/functions/_shared/friendsStorePostgrest.ts";
+
+interface Seen {
+  method: string;
+  path: string;
+  query: string;
+  body: unknown;
+}
+
+/** An answer with a status other than 200. */
+class Failure {
+  constructor(public readonly status: number, public readonly body: unknown) {}
+}
+
+async function withStub<T>(
+  answer: (seen: Seen) => unknown,
+  run: (store: PostgrestFriendsStore, seen: Seen[]) => Promise<T>,
+): Promise<T> {
+  const original = globalThis.fetch;
+  const seen: Seen[] = [];
+  globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(String(input), init);
+    const url = new URL(request.url);
+    const text = await request.clone().text();
+    const entry: Seen = {
+      method: request.method,
+      path: url.pathname.replace("/rest/v1/", ""),
+      query: decodeURIComponent(url.search.slice(1)),
+      body: text ? JSON.parse(text) : null,
+    };
+    seen.push(entry);
+    const a = answer(entry);
+    if (a instanceof Failure) {
+      return new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify(a), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    const client = createClient("http://supabase.test", "service-key", { auth: { persistSession: false, autoRefreshToken: false } });
+    return await run(new PostgrestFriendsStore(client as unknown as SupabaseClient), seen);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+const NOW = new Date("2026-12-19T12:00:00Z");
+
+Deno.test("friends store: rateCheck and bumpCodeAttempts call their rpc with named parameters", async () => {
+  await withStub(
+    (s) => (s.path === "rpc/friend_rate_check" ? false : 0),
+    async (store, seen) => {
+      assert.strictEqual(await store.rateCheck("send:u:abc", 5, 3600), false);
+      assert.strictEqual(seen[0].method + " " + seen[0].path, "POST rpc/friend_rate_check");
+      assert.deepStrictEqual(seen[0].body, { p_key: "send:u:abc", p_limit: 5, p_window_seconds: 3600 });
+
+      assert.strictEqual(await store.bumpCodeAttempts("u1"), 0);
+      assert.strictEqual(seen[1].path, "rpc/friend_bump_code_attempts");
+      assert.deepStrictEqual(seen[1].body, { p_user: "u1" });
+    },
+  );
+});
+
+Deno.test("friends store: rateCheck is true only when the rpc says true", async () => {
+  await withStub(
+    () => true,
+    async (store) => {
+      assert.strictEqual(await store.rateCheck("k", 1, 60), true);
+    },
+  );
+});
+
+Deno.test("friends store: claimPhone maps the rpc's text answer", async () => {
+  let answer = "held";
+  await withStub(
+    () => answer,
+    async (store, seen) => {
+      assert.strictEqual(await store.claimPhone("u1", "a".repeat(64), NOW), "held");
+      assert.strictEqual(seen[0].path, "rpc/friend_claim_phone");
+      assert.deepStrictEqual(seen[0].body, { p_user: "u1", p_hmac: "a".repeat(64) });
+      answer = "contested";
+      assert.strictEqual(await store.claimPhone("u2", "a".repeat(64), NOW), "contested");
+    },
+  );
+});
+
+Deno.test("friends store: sendBoop passes the ids and the emoji and returns the boolean", async () => {
+  let answer = true;
+  await withStub(
+    () => answer,
+    async (store, seen) => {
+      assert.strictEqual(await store.sendBoop("u1", "u2", "👋", NOW), true);
+      assert.strictEqual(seen[0].path, "rpc/friend_send_boop");
+      assert.deepStrictEqual(seen[0].body, { p_from: "u1", p_to: "u2", p_emoji: "👋" });
+      answer = false;
+      assert.strictEqual(await store.sendBoop("u1", "u2", "👋", NOW), false);
+    },
+  );
+});
+
+Deno.test("friends store: sweep sends only the stale cut-off and returns the count", async () => {
+  await withStub(
+    () => 7,
+    async (store, seen) => {
+      assert.strictEqual(await store.sweep(NOW, new Date("2026-09-20T00:00:00Z")), 7);
+      assert.strictEqual(seen[0].path, "rpc/friend_sweep");
+      assert.deepStrictEqual(seen[0].body, { p_stale_before: "2026-09-20T00:00:00.000Z" });
+    },
+  );
+});
+
+Deno.test("friends store: an empty list makes no request", async () => {
+  await withStub(
+    () => [],
+    async (store, seen) => {
+      assert.deepStrictEqual(await store.getProfiles([]), []);
+      assert.deepStrictEqual(await store.profilesByPhoneHmacs([]), []);
+      assert.deepStrictEqual(await store.matchesTo("u1", []), []);
+      assert.deepStrictEqual(await store.pastCourses(["u1"], []), []);
+      assert.deepStrictEqual(await store.currentCourses([], NOW), []);
+      assert.strictEqual((await store.hiddenCourses([])).size, 0);
+      await store.recordMatches("u1", [], NOW);
+      await store.markBoopsSeen("u1", [], NOW);
+      assert.strictEqual(seen.length, 0);
+    },
+  );
+});
+
+Deno.test("friends store: an in() list over 200 values is chunked", async () => {
+  await withStub(
+    () => [],
+    async (store, seen) => {
+      const ids = Array.from({ length: 450 }, (_, i) => `u${i}`);
+      await store.getProfiles(ids);
+      assert.strictEqual(seen.length, 3);
+      const sizes = seen.map((s) => {
+        const m = /user_id=in\.\(([^)]*)\)/.exec(s.query);
+        assert.ok(m, `no in() list in ${s.query}`);
+        return m[1].split(",").length;
+      });
+      assert.deepStrictEqual(sizes, [200, 200, 50]);
+      for (const s of seen) assert.strictEqual(s.method + " " + s.path, "GET friend_profiles");
+    },
+  );
+});
+
+Deno.test("friends store: currentCourses reads enrollments then courses and joins them in code", async () => {
+  await withStub(
+    (s) => {
+      if (s.path === "enrollments") {
+        return [
+          { user_id: "u1", course_id: 11, last_seen_at: "2026-12-10T00:00:00Z" },
+          { user_id: "u2", course_id: 11, last_seen_at: "2026-12-11T00:00:00Z" },
+          { user_id: "u2", course_id: 12, last_seen_at: "2026-12-11T00:00:00Z" },
+        ];
+      }
+      if (s.path === "courses") return [{ course_id: 11, code: "CIS 2400", name: "Machine Org", term: "fall 2026" }];
+      return [];
+    },
+    async (store, seen) => {
+      const rows = await store.currentCourses(["u1", "u2"], new Date("2026-11-01T00:00:00Z"));
+      assert.strictEqual(seen.length, 2);
+      assert.strictEqual(seen[0].path, "enrollments");
+      assert.match(seen[0].query, /user_id=in\.\(u1,u2\)/);
+      assert.match(seen[0].query, /last_seen_at=gte\.2026-11-01T00:00:00\.000Z/);
+      assert.strictEqual(seen[1].path, "courses");
+      assert.match(seen[1].query, /course_id=in\.\(11,12\)/);
+      // Course 12 has no courses row, so it has no code and is left out.
+      assert.deepStrictEqual(rows, [
+        { userId: "u1", courseId: "11", code: "CIS 2400", name: "Machine Org", term: "fall 2026" },
+        { userId: "u2", courseId: "11", code: "CIS 2400", name: "Machine Org", term: "fall 2026" },
+      ]);
+    },
+  );
+});
+
+Deno.test("friends store: recordMatches inserts new rows and only moves last_seen_at on existing ones", async () => {
+  await withStub(
+    (s) => (s.method === "GET" ? [{ other_id: "b" }] : null),
+    async (store, seen) => {
+      await store.recordMatches("a", ["b", "c"], NOW);
+      assert.strictEqual(seen.length, 3);
+
+      assert.strictEqual(seen[0].method + " " + seen[0].path, "GET friend_matches");
+      assert.match(seen[0].query, /user_id=eq\.a/);
+      assert.match(seen[0].query, /other_id=in\.\(b,c\)/);
+
+      assert.strictEqual(seen[1].method + " " + seen[1].path, "POST friend_matches");
+      assert.match(seen[1].query, /on_conflict=user_id,other_id/);
+      assert.deepStrictEqual(seen[1].body, [
+        { user_id: "a", other_id: "c", matched_at: NOW.toISOString(), last_seen_at: NOW.toISOString() },
+      ]);
+
+      assert.strictEqual(seen[2].method + " " + seen[2].path, "PATCH friend_matches");
+      assert.match(seen[2].query, /user_id=eq\.a/);
+      assert.match(seen[2].query, /other_id=in\.\(b\)/);
+      assert.deepStrictEqual(seen[2].body, { last_seen_at: NOW.toISOString() });
+      // No write names a decision column, so none can be reset.
+      for (const s of seen) assert.ok(!JSON.stringify(s.body).includes("confirmed_at"));
+    },
+  );
+});
+
+Deno.test("friends store: boop rows are addressed by the ordered pair and the receiver's side", async () => {
+  await withStub(
+    () => [],
+    async (store, seen) => {
+      await store.deleteBoopsBetween("u9", "u1");
+      assert.strictEqual(seen[0].method + " " + seen[0].path, "DELETE friend_boops");
+      assert.match(seen[0].query, /user_lo=eq\.u1/);
+      assert.match(seen[0].query, /user_hi=eq\.u9/);
+
+      await store.markBoopsSeen("me", ["a", "me", "b"], NOW);
+      assert.strictEqual(seen.length, 3);
+      assert.match(seen[1].query, /user_lo=eq\.me/);
+      assert.match(seen[2].query, /user_hi=eq\.me/);
+      for (const s of seen.slice(1)) {
+        assert.strictEqual(s.method + " " + s.path, "PATCH friend_boops");
+        assert.match(s.query, /last_from=in\.\(a,b\)/);
+        assert.match(s.query, /seen_at=is\.null/);
+        assert.deepStrictEqual(s.body, { seen_at: NOW.toISOString() });
+      }
+    },
+  );
+});
+
+Deno.test("friends store: a PostgREST error is thrown, not swallowed", async () => {
+  await withStub(
+    () => new Failure(500, { message: "boom", code: "XX000", details: null, hint: null }),
+    async (store) => {
+      await assert.rejects(() => store.rateCheck("k", 1, 60));
+      await assert.rejects(() => store.getProfile("u1"));
+      await assert.rejects(() => store.matchesFrom("u1"));
+      await assert.rejects(() => store.sendBoop("u1", "u2", "👋", NOW));
+    },
+  );
+});

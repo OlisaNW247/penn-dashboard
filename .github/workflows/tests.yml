@@ -18,7 +18,7 @@ name: tests
 
 on:
   push:
-    branches: [v11, v12, degree-progress, olisa/degree-tab, v10, v8, main]
+    branches: [v11, v12, degree-progress, olisa/degree-tab, v10, v8, main, "claude/friends-*"]
     paths:
       - "LowHangingFruitKit/**"
       - "backend/**"
@@ -133,7 +133,28 @@ jobs:
           deno-version: v2.x
       - name: Test
         working-directory: backend
-        run: deno test --no-check --allow-env --allow-net --allow-read=test/fixtures test/
+        run: |
+          set -o pipefail
+          deno test --no-check --allow-env --allow-net --allow-read=test/fixtures test/ 2>&1 | tee deno.log
+      # The result as annotations (2026-12-19): a job's log needs a signed-in
+      # admin, annotations can be read through the public API, and the Macs
+      # this is written on have no Deno. The count line, then the ERRORS
+      # section in pieces (GitHub shows ten error annotations a step).
+      - name: Annotate
+        if: always()
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import re
+          text = re.sub(r"\x1b\[[0-9;]*m", "", open("deno.log", errors="replace").read())
+          tail = [l for l in text.splitlines() if re.search(r"\d+ passed", l)]
+          print("::notice::deno: " + (tail[-1].strip()[:200] if tail else "no result line: the run probably did not start"))
+          start = text.find(" ERRORS ")
+          body = text[start:] if start >= 0 else ""
+          esc = lambda t: t.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          for i in range(0, min(len(body), 9 * 3500), 3500):
+              print("::error::" + esc(body[i:i + 3500]))
+          PY
       # The degree planner's types (2026-12-13): the sample-plan work was
       # written on a Mac with no Deno, so this is its only type check. It
       # does not fail the job: Deno 2.9 reports three old `Timeout` errors in
@@ -161,6 +182,24 @@ jobs:
               print(f"::error file=backend/{path},line={line}::{code} {message[:180]}")
           PY
           exit $code
+      # The friends functions' types, report only, for the same reason as
+      # the degree planner's above: written where no Deno exists.
+      - name: Type-check friends (report only)
+        if: always()
+        continue-on-error: true
+        working-directory: backend
+        run: |
+          set +e
+          deno check --no-lock supabase/functions/friends/index.ts supabase/functions/penn-verify/index.ts supabase/functions/delete-account/index.ts > fcheck.log 2>&1
+          python3 - <<'PY'
+          import re
+          text = re.sub(r"\x1b\[[0-9;]*m", "", open("fcheck.log", errors="replace").read())
+          found = re.findall(r"(TS\d+) \[ERROR\]: (.*?)\n(?:.*?\n)*?\s+at file://\S*?/backend/(\S+?):(\d+):\d+", text)
+          mine = [e for e in found if re.search(r"friend|penn-verify|email\.ts", e[2])]
+          print(f"::notice::deno check friends: {len(found)} error(s), {len(mine)} in the friends files")
+          for code, message, path, line in mine[:9]:
+              print(f"::error file=backend/{path},line={line}::{code} {path}:{line} {message[:180]}")
+          PY
 
   extension:
     name: chrome-extension npm test
@@ -174,3 +213,27 @@ jobs:
       - name: Test
         working-directory: chrome-extension
         run: npm test
+
+  # The schema as a Supabase project would see it (2026-12-19): every
+  # migration in order in a throwaway Postgres, the re-runnable ones twice,
+  # then the SQL tests. `backend/scripts/sql-check.sh` needs Docker, which
+  # the developers' Macs do not always have and this runner does.
+  sql:
+    name: sql-check (postgres 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        run: |
+          set -o pipefail
+          bash backend/scripts/sql-check.sh 2>&1 | tee sql.log
+      - name: Annotate
+        if: always()
+        run: |
+          python3 - <<'PY'
+          text = open("sql.log", errors="replace").read()[-6000:]
+          esc = lambda t: t.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          kind = "error" if ("FAIL" in text or "ERROR" in text) else "notice"
+          print(f"::{kind}::" + esc(text))
+          PY
