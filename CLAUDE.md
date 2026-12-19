@@ -891,6 +891,27 @@ Keep this current. It is the fastest way for a new session to know what exists.
   meetings; no user id), then resolves each row's section number by CRN,
   else by number. Rooms are not read (a second request per section). Nothing
   reads either table yet. `docs/PRIVACY.md` says what is sent.
+- **Exam weeks on the Calendar page** (2026-12-19, Olisa: "highlight
+  especially busy weeks for students in terms of exams way ahead of time";
+  he picked option A of four sketches, "you should see that when you open
+  Calendar"; compiled and tested, installed on his phone, not yet looked
+  at). The page opens with a tomato "exam weeks" section, `ExamWeeksStrip`:
+  the term's name ("spring 2027"), one line ("2 heavy weeks ahead", "1 busy
+  week ahead", "no heavy weeks ahead", "no exams found yet"), one block per
+  Monday-to-Sunday week shaded by exam count (1 faint, 2 = busy, 3 or more =
+  heavy; past weeks fainter), a dot under this week, and the tapped week's
+  exams listed under it ("mon feb 22 · CIS 2400 · midterm 1"). It opens on
+  the first heavy week ahead. Rules in `ExamWeeks` (Kit, pure, day strings):
+  at Penn the weeks run from the term's first class week through ten days
+  past its last class day (finals), and the term shown is the first whose
+  finals have not ended (`PennTermDates`); any other school gets the next 16
+  weeks. The exams are the dashboard's own exam cards with a date
+  (`AppState.examWeekExams`, the calendar's detection, finished ones
+  included, fact-cancelled ones not), computed in the page's `.task`, never
+  in `body`. It shows whether or not a calendar is connected and writes
+  nothing anywhere. The thresholds are a first guess. No alert yet (four
+  ideas were put to him; none chosen). Until spring syllabi exist the strip
+  reads "no exams found yet". Tests: `CalendarSyncExamWeeksTests`.
 - **Calendar sync** (2026-12-19, `claude/calendar-sync-2026-12-19` off
   `olisa/degree-tab` `3198c4f4`; behind `FeatureFlags.calendarSync`; compiled
   for iOS and tested on Olisa's Mac, **never on a phone, never against a real
@@ -3789,7 +3810,7 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5296 tests / 569 suites after the registered-sections upload (2026-12-20; one red, the same `AnnouncementSheetTests` case; the Deno and SQL halves ran nowhere locally); before it 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
+**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5303 tests / 570 suites after the exam-weeks strip (2026-12-19; one red, the same `AnnouncementSheetTests` case; +7 / +1, `CalendarSyncExamWeeksTests`); before it 5296 tests / 569 suites after the registered-sections upload (2026-12-20; one red, the same `AnnouncementSheetTests` case; the Deno and SQL halves ran nowhere locally); before it 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 

@@ -13,7 +13,10 @@ import LowHangingFruitKit
 /// reads the ledger itself.
 struct CalendarSyncPage: View {
     @EnvironmentObject var state: AppState
+    /// The dashboard's own list, for the exam-weeks strip. Never the ledger.
+    var items: [DashItem] = []
     let runSync: () async -> Void
+    @State private var examWeeks: ExamWeeks.Strip?
     @State private var confirmingDisconnect = false
     @State private var working = false
 
@@ -26,11 +29,26 @@ struct CalendarSyncPage: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             .listRowSeparator(.hidden)
 
+            if let examWeeks {
+                Section {
+                    ExamWeeksStrip(strip: examWeeks)
+                } header: {
+                    SmoothSectionHeader(ExamWeeksStripCopy.header, accent: .smoothTomato)
+                }
+                .smoothSectionBackground(.smoothTomato)
+            }
+
             if let provider = state.calendarSync.provider {
                 connectedSection(provider)
             } else {
                 connectSection
             }
+        }
+        // Computed here and not in `body`: it runs the exam detector over
+        // every card (the badge-in-body trap).
+        .task(id: items.map(\.id)) {
+            examWeeks = AppState.examWeekStrip(
+                items: items, isPenn: state.canvasInstallation.id == CanvasInstallation.penn.id, now: Date(), timeZone: .current)
         }
         .formStyle(.grouped)
         .font(.lhfSecondary(15))

@@ -226,7 +226,7 @@ struct ContentView: View {
                     // A choice or a connect syncs at once from the
                     // dashboard's own items; popping the page reloads like
                     // the others.
-                    CalendarSyncPage(runSync: { await state.calendarSyncPass(items: vm.items) })
+                    CalendarSyncPage(items: vm.items, runSync: { await state.calendarSyncPass(items: vm.items) })
                         .environmentObject(state)
                 case .settings:
                     SettingsPage()

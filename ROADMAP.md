@@ -44,6 +44,11 @@ dates.
 
 ## Now: before the next release
 
+- **Exam weeks strip on the Calendar page** (2026-12-19, built, on Olisa's
+  phone, not yet looked at; CLAUDE.md → What the app does). Next, his to
+  pick: an alert for a heavy week (a notification three weeks out was the
+  recommendation), and whether 2 = busy / 3 = heavy is right.
+
 - **Registered sections and next term's class times** (2026-12-20,
   `claude/calendar-sync-2026-12-19`). Collected by the phone and a new
   `registration` function, which is written and not deployed. Next: green on
