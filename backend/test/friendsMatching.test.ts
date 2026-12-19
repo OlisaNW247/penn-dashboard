@@ -50,8 +50,10 @@ Deno.test("friends matching: mutual numbers make candidates on both sides, with 
   const { w, maya, noor } = await pair();
   await upload(w, maya, [noor]);
   const noorSide = await upload(w, noor, [maya]);
-  assert.deepStrictEqual(noorSide.candidates, [{ id: maya.id, firstName: "Maya", lastName: "Rao" }]);
-  assert.deepStrictEqual(keys(noorSide.candidates[0]), ["firstName", "id", "lastName"]);
+  // A `match` answer also says which of the caller's own uploaded hashes
+  // matched, so the phone checks the name against that one contact card.
+  assert.deepStrictEqual(noorSide.candidates, [{ id: maya.id, firstName: "Maya", lastName: "Rao", hash: maya.hash }]);
+  assert.deepStrictEqual(keys(noorSide.candidates[0]), ["firstName", "hash", "id", "lastName"]);
   const mayaSide = await listFriends(w.friends(), maya.id);
   assert.deepStrictEqual(mayaSide.candidates, [{ id: noor.id, firstName: "Noor", lastName: "Khan" }]);
   assert.deepStrictEqual(mayaSide.friends, []);

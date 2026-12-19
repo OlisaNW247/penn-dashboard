@@ -236,6 +236,9 @@ export interface PersonShape {
   id: string;
   firstName: string;
   lastName: string;
+  /** Only on a candidate in a `match` answer: the caller's own uploaded
+   *  hash that matched this person. */
+  hash?: string;
 }
 export interface SharedShape {
   code: string;
@@ -707,13 +710,30 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
   }
   const sign = await makeHmac(ctx.pepper);
   const hmacs: string[] = [];
-  for (const h of valid) hmacs.push(await sign(`phone:${h}`));
+  // Which of the caller's own hashes each server key came from, kept for
+  // this request only. It lets the answer say, for a candidate, WHICH
+  // uploaded number matched, so the phone can compare the verified name with
+  // that one contact card. Without it the phone can only ask "do I know
+  // anyone called Maya", which lets a stranger who took a friend's number
+  // pass as any Maya in the address book.
+  const clientHashByHmac = new Map<string, string>();
+  for (const h of valid) {
+    const key = await sign(`phone:${h}`);
+    hmacs.push(key);
+    clientHashByHmac.set(key, h);
+  }
 
   let matched = 0;
+  const uploadedHashByUser = new Map<string, string>();
   if (hmacs.length > 0) {
     const [found, blocks] = await Promise.all([ctx.store.profilesByPhoneHmacs(hmacs), ctx.store.blocks(userId)]);
     const hidden = new Set<string>([...blocks.blocked, ...blocks.blockedBy]);
-    const ids = found.filter((p) => p.userId !== userId && isActive(p) && !hidden.has(p.userId)).map((p) => p.userId);
+    const usable = found.filter((p) => p.userId !== userId && isActive(p) && !hidden.has(p.userId));
+    for (const p of usable) {
+      const h = p.phoneHmac ? clientHashByHmac.get(p.phoneHmac) : undefined;
+      if (h) uploadedHashByUser.set(p.userId, h);
+    }
+    const ids = usable.map((p) => p.userId);
     matched = ids.length;
     if (ids.length > 0) await ctx.store.recordMatches(userId, ids, ctx.now);
   }
@@ -724,7 +744,17 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
   } catch {
     // Housekeeping must never fail an upload.
   }
-  return listFor(ctx, self);
+  const result = await listFor(ctx, self);
+  // Only candidates carry `hash`, and a candidate is already someone who
+  // uploaded the caller's number too. A hash is never echoed for a number
+  // that merely belongs to a user: that would be the enumeration this
+  // function exists to prevent. A candidate from an earlier upload that is
+  // not in this one has no `hash`; the phone leaves it undecided.
+  for (const c of result.candidates) {
+    const h = uploadedHashByUser.get(c.id);
+    if (h) c.hash = h;
+  }
+  return result;
 }
 
 /** `confirm` and `reject`. Only for a current candidate or friend: any other

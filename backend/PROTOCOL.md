@@ -2549,7 +2549,13 @@ a parked phone claim is tried again and takes effect if the holder has left.
 The server records, for each active user (not the caller, not blocked either
 way) whose number is in the list, that the caller has them as a contact. The
 uploaded hashes are not stored or logged. Answers the `list` shape, so the
-response is the same whether or not a contact uses Smooth. A caller who is
+response is the same whether or not a contact uses Smooth. One addition: a
+candidate whose number is in THIS upload also carries `"hash"`, the caller's
+own uploaded hash that matched, so the phone compares the verified name with
+that one contact card and no other. A candidate is already mutual, so this
+reveals nothing new; a hash is never echoed for anyone who is not a
+candidate. A candidate without `hash` (found by an earlier upload) is left
+undecided by the phone until an upload contains the number again. A caller who is
 not active gets the empty list. Also sweeps stale rows (errors ignored).
 
 **`confirm`** and **`reject`** `{ "userId" }`: `{"ok": true}`. Only a current
