@@ -64,3 +64,12 @@ verify_jwt = false
 # resolves the caller in code.
 [functions.course-reviews]
 verify_jwt = true
+
+# Friends in your classes (docs/FRIENDS_BACKEND.md). Phone functions: the
+# gateway checks the student's JWT and `requireUser` resolves the caller.
+# `penn-verify` proves a Penn email; `friends` does the contact matching.
+[functions.penn-verify]
+verify_jwt = true
+
+[functions.friends]
+verify_jwt = true

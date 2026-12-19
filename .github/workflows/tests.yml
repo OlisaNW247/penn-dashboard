@@ -232,7 +232,8 @@ jobs:
         if: always()
         run: |
           python3 - <<'PY'
-          text = open("sql.log", errors="replace").read()[-6000:]
+          lines = [l for l in open("sql.log", errors="replace").read().splitlines() if not any(w in l for w in ("Pull", "Download", "fs layer", "Digest", "Status:"))]
+          text = "\n".join(lines)[-6000:]
           esc = lambda t: t.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
           kind = "error" if ("FAIL" in text or "ERROR" in text) else "notice"
           print(f"::{kind}::" + esc(text))

@@ -1267,6 +1267,21 @@ export async function upsertDirectoryCache(client: SupabaseClient, key: string, 
  * resolved owner id from a linked device's token -- `delete-account`
  * guards that with `decideDeleteAccount`. */
 export async function deleteUserData(client: SupabaseClient, userId: string): Promise<void> {
+  // Friends in your classes (20261219090000_friends.sql). First, with the
+  // push tokens and the pending email code, because a token can still reach
+  // their phone. Deleting the profile cascades to every row that names this
+  // user on EITHER side (other people's matches, blocks, boops and reports
+  // about them), which is the point: nothing of theirs may outlive the
+  // account in someone else's list. The tables may not exist yet, because
+  // delete-account must keep working if it is deployed before the migration,
+  // so a missing table is ignored (the same rule as `isMissingTable` in
+  // auth.ts, inlined here: auth.ts builds Supabase clients and db.ts should
+  // not depend on it).
+  for (const table of ["friend_push_tokens", "friend_email_codes", "friend_profiles"]) {
+    const { error } = await client.from(table).delete().eq("user_id", userId);
+    if (error && error.code !== "42P01" && error.code !== "PGRST205") throw error;
+  }
+
   // The Sweeper wake (20261118090000_sweeper_wake.sql): the student's device
   // token and the minutes they asked to be nudged at. First, because a
   // push token is the one row here that can still reach their phone.

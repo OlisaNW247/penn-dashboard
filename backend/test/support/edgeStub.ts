@@ -46,6 +46,8 @@ export interface StubRequest {
   body: string;
   /** The request's abort signal, so a route can model a call that hangs until it is cancelled. */
   signal?: AbortSignal;
+  /** The request's headers, so a route can tell callers apart by their bearer token. */
+  headers: Headers;
 }
 
 export interface StubOptions {
@@ -154,7 +156,8 @@ export function installStub(options: StubOptions): Stub {
 
     if (options.route) {
       const body = request ? await request.clone().text() : String(init?.body ?? "");
-      const answered = await options.route({ method: request?.method ?? init?.method ?? "GET", url, body, signal });
+      const headers = new Headers(request?.headers ?? init?.headers ?? {});
+      const answered = await options.route({ method: request?.method ?? init?.method ?? "GET", url, body, signal, headers });
       if (answered) {
         stub.log.push(`route:${url.pathname}`);
         return answered;
