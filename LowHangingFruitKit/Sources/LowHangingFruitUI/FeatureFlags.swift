@@ -259,6 +259,25 @@ enum FeatureFlags {
     /// can confirm it, that is the place to let it ring again.
     static let mcgrawHillReader = false
 
+    /// **Calendar sync (2026-12-19): Smooth writes the student's exams, and
+    /// where known their classes, onto a calendar of its own.** The page is
+    /// "Calendar" in home's menu; the student connects Apple Calendar
+    /// (EventKit) or Google Calendar and picks off, exams or classes +
+    /// exams. Everything runs on the phone with the student's own access:
+    /// nothing goes to Smooth's backend, nothing runs from a background
+    /// wake, and preview and demo data never write to a real calendar.
+    /// False hides the menu row and the onboarding block and stops every
+    /// pass; events already written stay where they are (the student can
+    /// delete the "Smooth" calendar themselves).
+    static let calendarSync = true
+
+    /// **Google Calendar is off until a client id exists and the owner says
+    /// go (2026-12-19).** `GoogleCalendarConfig.clientID` is a placeholder;
+    /// Apple Calendar needs nothing from Google and is unaffected. With this
+    /// false the Google row is never drawn and no sign-in can start, so a
+    /// placeholder id can never send a student to an error page.
+    static let googleCalendar = false
+
     /// Evaluates a token-store read only while the experiment is enabled.
     /// Keeping the guard around the closure (rather than around its result)
     /// is load-bearing: Keychain reads are synchronous and must not happen at

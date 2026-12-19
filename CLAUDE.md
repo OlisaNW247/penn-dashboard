@@ -110,7 +110,14 @@ anonymous count**: after Canvas is connected, the school's Canvas host and
 `new` or `existing`, once, with no id, to the poster-scan site, which keeps a
 per-school daily tally (`docs/PRIVACY.md` → "One anonymous count: which
 school"). It is the first thing a non-Penn install has ever sent, so "non-Penn
-installs run fully on-device" now has that one exception. There is no
+installs run fully on-device" now has that one exception. Since 2026-12-19
+(`claude/calendar-sync-2026-12-19`, compiled, never on a phone) a student who
+connects a calendar under Menu → Calendar has their exam times and rooms
+(and, where offered, their own sections' class times) written from the phone
+into a calendar named "Smooth" in Apple Calendar (their iCloud, or the phone)
+or Google Calendar (their own Google account, Google behind a flag that is
+off). Smooth's servers never see any of it; the Google access is kept in this
+phone's Keychain, this-device-only; `docs/PRIVACY.md` → "Calendar sync". There is no
 tracking and no third-party SDK; say "no tracking", not "no analytics", from
 that build on. Don't say "everything is on-device" (untrue since
 `assistant-ui`) or "no server" (untrue since the backend). `docs/PRIVACY.md`
@@ -851,6 +858,64 @@ Keep this current. It is the fastest way for a new session to know what exists.
   the 10 BSEs, 2 Nursing programs and Neuroscience BA; the catalog's course
   pages have terms offered and free-text prerequisites, which Penn Labs
   lacks). Nothing reads it yet.
+- **Calendar sync** (2026-12-19, `claude/calendar-sync-2026-12-19` off
+  `olisa/degree-tab` `3198c4f4`; behind `FeatureFlags.calendarSync`; compiled
+  for iOS and tested on Olisa's Mac, **never on a phone, never against a real
+  calendar**). Why: three students Olisa interviewed asked unprompted (one
+  copies exam dates into Apple Calendar by hand, one maps class times into
+  Google Calendar by hand, one said homework on his calendar would make him
+  ignore all of it), so exams are the default, classes the one extra, and
+  assignments are not offered. `docs/CALENDAR_SYNC.md` is the design record.
+  **This is not the month grid Olisa had removed on 2026-12-11**: nothing is
+  drawn in the app; it writes to the student's own calendar app.
+  - **Where.** Home's menu gains a "Calendar" row between Reminders and
+    Settings (Olisa picked the menu row over a fourth header squircle from a
+    mockup, 2026-12-19), hidden in preview and demo. It pushes
+    `CalendarSyncPage` (`DashRoute.calendar`): not connected, "add your exams
+    to your calendar?" over "apple calendar" and "google calendar" (the Google
+    row only when `GoogleCalendarConfig.isReady`); connected, the off · exams ·
+    classes + exams switch, the connected app's name and "disconnect". The
+    same two buttons sit on onboarding's reminders step under the sweeper
+    (no picker there; the default is exams). Copy in `CalendarSyncCopy`.
+  - **Apple** (`EventKitCalendarBackend`, an actor): one system prompt for
+    full access (`NSCalendarsFullAccessUsageDescription` in both `project.yml`
+    and `App/Info.plist`; write-only access cannot read or move even Smooth's
+    own events), then a calendar titled "Smooth" on the iCloud source, else
+    the local one. A refusal changes nothing on screen.
+  - **Google** (`GoogleCalendarBackend`, `GoogleCalendarSignIn`): OAuth with
+    PKCE in `ASWebAuthenticationSession`, no SDK, no client secret, scope
+    `calendar.app.created` (checked 2026-12-19 against Google's reference
+    pages for calendar create/get/delete and event insert/update/delete), a
+    secondary calendar "Smooth". Tokens in `GoogleCalendarTokenStore`
+    (Keychain, this-device-only). **Off**: `FeatureFlags.googleCalendar =
+    false` and the client id is a placeholder until Olisa does the Google
+    Cloud steps in `docs/CALENDAR_SYNC.md`.
+  - **What is written.** Exams are the dashboard's own exam cards
+    (`AppState.calendarDesiredDrafts` over `vm.items`: unfinished, dated,
+    `ExamDetection.isExam(title:override:)`), so one event per card by
+    construction, from today on, at the card's own (edit-aware) date; an
+    end-of-day date is an all-day event; a Registrar final brings its end
+    time and room. Classes are the student's own sections as weekly events
+    (`CalendarEventBuilder.classDrafts`, America/New_York), **not offered
+    yet**: `PennTermDates.terms` is empty because the app holds no Penn
+    academic calendar and Olisa has not chosen a source, so every install
+    sees off · exams.
+  - **Keeping it in step.** `CalendarSyncPlanner` (Kit, pure) compares the
+    wanted events with the stored map (key → event id, content hash, last
+    day; `calendarSyncStateV1` in `UserDefaults.lhf`, never a token) and
+    returns creates, updates and deletes; it can only name ids Smooth stored.
+    An exam's key is its course and `ExamIdentity.sourceKey`, so a sitting the
+    syllabus found and an announcement later moved is one event, updated. An
+    exam whose day has passed is never deleted. `calendarSyncPass` is the
+    last line of `settleAfterFetch` (scene active only) and runs when the
+    choice changes; never from `BackgroundRefresh.swift` (a test scans for
+    it). A deleted Smooth calendar is recreated on the next pass with
+    something to write; a revoked Google token or withdrawn Apple access
+    sets `needsReconnect`, one quiet line on the page.
+  - **Disconnect** asks "remove smooth's events from your calendar?" (remove
+    / keep / cancel). Disconnecting Canvas removes the Smooth calendar too,
+    and its existing confirmation gains "also removes smooth's calendar."
+    while one is connected.
 - **Degree is the third tab; classes, reminders and the alarm sit on home's
   top right; no calendar** (2026-12-11, branch `olisa/degree-tab` off
   `design/tab-bar-2026-12-08`, Olisa: "I really like Marcos new layout,
@@ -3669,6 +3734,8 @@ account signed into Xcode. Submitting for review is a separate, manual
 step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
+
+**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5272 tests / 564 suites, `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 
@@ -7287,6 +7354,7 @@ it holds work that exists nowhere else.
 
 | Branch | What |
 |---|---|
+| `claude/calendar-sync-2026-12-19` | **2026-12-19, off `origin/olisa/degree-tab` `3198c4f4`, in the worktree `.claude/worktrees/calendar-sync`, pushed, no PR.** Calendar sync (What the app does → "Calendar sync"; `docs/CALENDAR_SYNC.md`). Compiled and tested; never on a phone. Merge into `olisa/degree-tab` only after Olisa has tried it on his phone. |
 | `olisa/degree-tab` | **2026-12-11, off Marco's `design/tab-bar-2026-12-08` `fe2b3b91`, local in the worktree `.claude/worktrees/marco-tab-bar`, uncommitted, not pushed.** Degree as the bar's third tab, alarm / megaphone / menu on home, the calendar and more tab removed, and the degree tab's three block views (What the app does, the first bottom-bar bullet). 5069 / 528 green. **It does not contain Olisa's uncommitted `degree-progress` work** (the plan board, grape what-ifs, the open what-if, which sit in the main checkout and edit degree files Marco's hub rewrote or deleted); bringing those across is a port, not a merge. |
 | `design/tab-bar-2026-12-08` | **The new-UI line, pushed to origin 2026-12-11 for Olisa (Marco: "push this somewhere, so olisa can access").** Olisa's `origin/degree-progress` plus his finals work (merged at `519c21f`), then the bottom bar (home · wizard · more), the Profile split into Classes / Reminders / Settings, the wizard mascots, the more tab on ChatGPT's grid (Alarm, Degree, Classes, Reminders, Calendar), the Calendar page, the Sweeper pushed like the other tiles, and degree mode rebuilt as a hub (the stair miscount fix included). 5079 tests / 527 suites green at `4f19820`; on Marco's phone. Not merged into `v10`/`v11`; Marco intends to adopt it. Install with `scripts/build-to-phone.sh`. |
 | `claude/degree-hub-61d0de` | **2026-12-09, merged into `design/tab-bar-2026-12-08`.** Degree mode redesigned to Marco's spec (What the app does → Degree → "The hub"), with the stair miscount fix ported from the `olisa-degree` worktree. |
@@ -7349,6 +7417,28 @@ none is a ship line.
 
 ## Known gaps
 
+- **Calendar sync has never touched a real calendar** (2026-12-19,
+  `claude/calendar-sync-2026-12-19`). Everything is proven against fakes.
+  Unseen on a device: the system prompt and what a refusal looks like; the
+  "Smooth" calendar landing on iCloud (the source is matched by the title
+  "iCloud", else local); an all-day exam; a moved exam updating in place; the
+  page and the onboarding block themselves (they cannot be opened in demo
+  mode, which hides the feature). Unverified EventKit assumptions: that
+  `event(withIdentifier:)` on a repeating event returns the series so a
+  `.futureEvents` removal takes all of it, and the skipped-day removal for
+  classes. **Classes are not offered**: `PennTermDates.terms` is empty until
+  Olisa picks a source for Penn's first and last class day and breaks.
+  **Google is off and untested live**: no client id; and Google's docs say
+  an external app in "Testing" status gets 7-day refresh tokens (not
+  re-checked), which would quietly disconnect beta friends weekly until the
+  project is published. Known limits: an exam the student finishes (swipes)
+  before its day is deleted from the calendar, since the planner only spares
+  exams whose day has passed; a Registrar final whose room depends on the
+  section gets no location; there is no connect UI on the Mac; two phones
+  connected to the same account make two "Smooth" calendars. Before any
+  release: the App Store privacy label and `docs/appstore/REVIEW_NOTES.md`
+  need calendar access, and `docs/site/privacy.html` needs the new section
+  (ROADMAP → Now).
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

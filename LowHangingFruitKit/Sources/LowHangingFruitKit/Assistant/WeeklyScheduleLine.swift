@@ -34,7 +34,9 @@ public enum WeeklyScheduleLine {
 
     static let weekdayNames = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-    private static let activityWords: [String: String] = [
+    /// Registrar activity code -> the word a student says. Shared with
+    /// `CalendarEventBuilder` so a class event and the tree say the same word.
+    static let activityWords: [String: String] = [
         "LEC": "lecture", "REC": "recitation", "LAB": "lab", "SEM": "seminar", "STU": "studio",
     ]
 

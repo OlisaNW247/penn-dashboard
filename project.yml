@@ -94,6 +94,12 @@ targets:
         # requested on-device only, so audio never leaves the phone.
         NSMicrophoneUsageDescription: "Smooth listens only while the mic in ask is on, so you can say a question instead of typing it."
         NSSpeechRecognitionUsageDescription: "Your words are turned into text on this phone. Audio never leaves it."
+        # Calendar sync (2026-12-19): Smooth makes its own "Smooth" calendar and
+        # writes only into it. Full access (not write-only) because write-only
+        # cannot read or change even Smooth's own events. Declared here as well
+        # as in App/Info.plist for the same reason as the keys above. App
+        # target only.
+        NSCalendarsFullAccessUsageDescription: "Smooth adds your exams to its own calendar and keeps them up to date."
         # The `smooth://pair?c=...#k=...` link in the Chrome extension's pairing
         # QR (docs/CHROME_EXTENSION.md, "Pairing"). Declared here as well as in
         # App/Info.plist for the same reason as NSAlarmKitUsageDescription

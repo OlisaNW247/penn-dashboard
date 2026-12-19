@@ -1,6 +1,6 @@
 # Privacy Policy — Low Hanging Fruit (LHF)
 
-_Last updated: 2026-11-22_
+_Last updated: 2026-12-19_
 
 Low Hanging Fruit ("LHF", "the app") is a personal academic dashboard that shows
 your Canvas assignments and deadlines in one place. This policy explains what
@@ -123,6 +123,38 @@ Apple gives iCloud data. It does not pass through our server, and we cannot
 read it. Turning the switch off stops new changes going up; it does not
 delete what is already in your iCloud, and neither does deleting the app. You
 can remove it in iOS Settings → your name → iCloud → Manage Account Storage.
+
+## Calendar sync (optional, off until you connect a calendar)
+
+From Menu → Calendar you can have Smooth put your exams, and if you choose,
+your class meetings, on Apple Calendar or Google Calendar.
+
+- **What goes there:** each exam's class, name, day, time and room, and, only
+  if you pick "classes + exams", your own sections' weekly meeting times and
+  rooms. Assignments never go on your calendar, and neither do grades, your
+  name or anything else about you.
+- **Where it goes:** into one calendar named "Smooth" that the app creates in
+  the calendar you picked. With Apple Calendar that calendar is in your
+  iCloud if you use iCloud for calendars, otherwise on this phone. With
+  Google Calendar it is in your Google account, and this phone sends the
+  events to Google directly.
+- **Our server is not involved.** Nothing about your calendar passes through
+  or is stored by us.
+- **Your other calendars:** Smooth does not read, change or delete them. iOS
+  only offers apps full calendar access or add-only access, and add-only
+  cannot move an exam whose date changed, so Smooth asks for full access and
+  uses it only on the events it created, in its own calendar. On Google,
+  Smooth asks only for permission to manage calendars it created itself; it
+  cannot see your other Google calendars.
+- **The Google sign-in** happens on Google's own page. The access it grants
+  is kept in this phone's Keychain, this-device-only, never synced, and never
+  sent to us.
+- **How to stop it:** Menu → Calendar → disconnect, which offers to remove
+  the Smooth calendar and forgets the Google access. Disconnecting Canvas
+  does the same. You can also remove Smooth's access in iOS Settings →
+  Privacy & Security → Calendars, or in your Google account under
+  third-party access.
+- **Preview mode** never writes to a calendar.
 
 ## Automatic Canvas reconnection
 
@@ -661,6 +693,10 @@ nothing until a code is entered.
   route not to retain or train on the request. We don't control what
   OpenRouter or upstream providers do beyond honoring that setting, but it's
   the strictest option they offer.
+
+- **Google**, only if you connect Google Calendar: your phone sends the exam
+  and class events described under "Calendar sync" to your own Google
+  account. Apple Calendar events stay in your own calendar account.
 
 Final exam times (Penn). Our server reads each enrolled class's final exam
 day, time and rooms from Path@Penn's public course search, the same page

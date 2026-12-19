@@ -340,7 +340,10 @@ struct TabBarTests {
             }
         }
         let content = try uiSource("ContentView.swift")
-        #expect(!content.contains("case calendar"))
+        // `case calendar` is back (2026-12-19) as the route to `CalendarSyncPage`,
+        // calendar sync's settings; the old month grid stays gone, which the
+        // `CalendarPage` word scan above and this one pin.
+        #expect(!content.contains("CalendarPage()"))
         #expect(!content.contains("case degree\n"))
         #expect(!content.contains("calendarActions"))
     }

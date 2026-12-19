@@ -168,7 +168,9 @@ struct ClassesPage: View {
         .alert(item: $disconnecting) { target in
             Alert(
                 title: Text("disconnect \(target.label)?"),
-                message: Text(target.message),
+                message: Text(target == .canvas && state.calendarSync.provider != nil
+                              ? target.message + " " + CalendarSyncCopy.canvasDisconnectAddition
+                              : target.message),
                 primaryButton: .destructive(Text("disconnect")) {
                     switch target {
                     case .canvas:

@@ -116,6 +116,9 @@ struct ContentView: View {
         /// menu, since the more tab is gone).
         case classes
         case reminders
+        /// Calendar sync's page (`CalendarSyncPage`, 2026-12-19): connect
+        /// Apple or Google Calendar and choose what Smooth writes there.
+        case calendar
         case settings
         /// The Smooth Sweeper's page (`SweeperView`), pushed like the other
         /// pages since 2026-12-08, now from the header's alarm button. It was the one tile that opened a
@@ -219,6 +222,12 @@ struct ContentView: View {
                     RemindersPage()
                         .environmentObject(state)
                         .environmentObject(scheduler)
+                case .calendar:
+                    // A choice or a connect syncs at once from the
+                    // dashboard's own items; popping the page reloads like
+                    // the others.
+                    CalendarSyncPage(runSync: { await state.calendarSyncPass(items: vm.items) })
+                        .environmentObject(state)
                 case .settings:
                     SettingsPage()
                         .environmentObject(state)
@@ -925,6 +934,11 @@ struct ContentView: View {
         Menu {
             Button("Classes") { path.append(.classes) }
             Button("Reminders") { path.append(.reminders) }
+            // Hidden in preview and demo, where nothing may write to a real
+            // calendar (`calendarSyncAvailable`).
+            if state.calendarSyncAvailable {
+                Button(CalendarSyncCopy.menuRow) { path.append(.calendar) }
+            }
             Button("Settings") { path.append(.settings) }
         } label: {
             headerButton(icon: "line.3.horizontal", color: .smoothMuted)
@@ -1443,6 +1457,10 @@ struct ContentView: View {
         SweeperWakeRegistrar.registerIfNeeded(state: state, scheduler: scheduler)
         await state.sweeperWakePass(plan: scheduler.plannedAlarms(from: vm.items),
                                     remindersOn: scheduler.isEnabled, sweeperOn: scheduler.loudAlertEnabled)
+        // Calendar sync, last and foreground only: a write to the student's
+        // calendar can wait behind every read above, and a background wake
+        // never reaches here (`BackgroundRefresh.swift` does not name it).
+        if scenePhase == .active { await state.calendarSyncPass(items: vm.items) }
     }
 
     /// Drains "Turned in ✓" confirmations the same way grade changes drain —

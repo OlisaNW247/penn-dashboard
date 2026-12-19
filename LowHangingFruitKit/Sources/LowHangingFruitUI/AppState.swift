@@ -563,6 +563,28 @@ final class AppState: ObservableObject {
     var sweeperWakeTransportForTesting: SweeperWakeTransport?
     /// Test seam: stands in for `canUseSweeperWake`'s install facts.
     var sweeperWakeAvailabilityForTesting: Bool?
+
+    // Calendar sync (`AppState+CalendarSync.swift`). `calendarSync` is the
+    // persisted connection (`calendarSyncStateV1`, never a token), read once
+    // here and written through `setCalendarSync`. The rest is memory only:
+    // the in-flight guard, and the seams a test replaces so it never touches
+    // EventKit, Google, the Keychain or the shared defaults domain.
+    @Published var calendarSync: CalendarSyncState = CalendarSyncStateStore.load(from: .lhf)
+    var calendarSyncDefaults: UserDefaults = .lhf
+    var isCalendarSyncRunning = false
+    var calendarSyncRunAgain = false
+    var calendarSyncLatestItems: [DashItem] = []
+    /// When Google's calendar was last asked about when nothing needed
+    /// writing, so an idle pass costs at most one request an hour.
+    var lastGoogleCalendarCheckAt: Date?
+    var calendarBackendFactory: (CalendarProvider) -> CalendarBackend? = { AppState.liveCalendarBackend(for: $0) }
+    /// The system prompt (Apple) or the sign-in sheet (Google); true on success.
+    var calendarConnector: (CalendarProvider) async -> Bool = { await AppState.liveCalendarConnect($0) }
+    var calendarTokenDelete: () -> Void = { GoogleCalendarTokenStore.delete() }
+    var calendarTermProvider: (Date) -> CalendarEventBuilder.TermDates? = {
+        PennTermDates.current(now: $0, timeZone: TimeZone(identifier: "America/New_York") ?? .current)
+    }
+    var calendarIsPennForTesting: Bool?
     /// What the latest planner window read said, for the poller's back-off
     /// (rate limit, the bucket's remaining requests). Memory only.
     var lastPlannerWindowResult: PlannerWindowResult?
@@ -5655,6 +5677,11 @@ final class AppState: ObservableObject {
         // token and moments. Ungated by the flag, like the agent's, but only
         // when a list was ever sent.
         Task { @MainActor [weak self] in await self?.withdrawSweeperWakeIfSent() }
+        // The calendar Smooth made held this Canvas account's exams, so it goes
+        // with it (the disconnect confirmation says so).
+        if calendarSync.provider != nil {
+            Task { @MainActor [weak self] in await self?.disconnectCalendar(removingEvents: true) }
+        }
         UserDefaults.lhf.removeObject(forKey: SharedDefaults.agentConnectionEnabledKey)
         // The off-switch cleanup's one-shot marker goes too: with the opt-in
         // gone it can never fire again, and a new Canvas account starts clean.

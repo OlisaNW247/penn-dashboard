@@ -44,6 +44,8 @@ struct OnboardingView: View {
     /// `RootCore` that owns the one scheduler for the rest of the app's
     /// lifetime (see `RootView.swift`), not a locally-owned `@StateObject`.
     @EnvironmentObject var scheduler: NotificationScheduler
+    /// Set while the calendar block's system prompt or sign-in is up.
+    @State private var calendarConnecting = false
     @State private var phase: Phase = .schoolSelection
     @State private var canvasConnectionNotice: String?
     @State private var isKeyboardVisible = false
@@ -493,6 +495,7 @@ struct OnboardingView: View {
                     leadTimeSection
                     notificationExtrasSection
                     sweeperSection
+                    calendarSection
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 12)
@@ -614,6 +617,52 @@ struct OnboardingView: View {
                     }
                 )
             )
+        }
+    }
+
+    /// Calendar sync's offer (2026-12-19): skippable, below the sweeper, and
+    /// nothing the footer's buttons wait on. Connecting writes nothing yet
+    /// (the dashboard is not loaded; the first pass after the sync does it)
+    /// and the default is exams, so there is no picker here. Cobalt, the
+    /// Calendar page's colour. Hidden in preview and demo, where nothing may
+    /// reach a real calendar.
+    @ViewBuilder
+    private var calendarSection: some View {
+        if state.calendarSyncAvailable {
+            VStack(alignment: .leading, spacing: 10) {
+                SmoothSectionHeader(CalendarSyncCopy.prompt, accent: .smoothCobalt)
+                if let provider = state.calendarSync.provider {
+                    Text(CalendarSyncCopy.name(of: provider))
+                        .font(.lhfSans(15, weight: .semibold))
+                        .foregroundStyle(Color.v2Ink)
+                        .padding(.horizontal, 15)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .background(Color.v2Card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                } else {
+                    HStack(spacing: 10) {
+                        CalendarConnectButtons(working: calendarConnecting) { provider in
+                            guard !calendarConnecting else { return }
+                            calendarConnecting = true
+                            Task {
+                                _ = await state.connectCalendar(provider)
+                                calendarConnecting = false
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.lhfSans(14, weight: .semibold))
+                        .foregroundStyle(Color.v2Ink)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .fill(Color.smoothCobalt.opacity(0.18))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                        .strokeBorder(Color.smoothCobalt.opacity(0.45), lineWidth: 1)
+                                )
+                        )
+                    }
+                }
+            }
         }
     }
 

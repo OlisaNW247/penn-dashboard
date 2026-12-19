@@ -43,6 +43,8 @@
 	<string>public.app-category.education</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>The Smooth Sweeper rings an alarm before work you haven't turned in, at the time you choose.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Smooth adds your exams to its own calendar and keeps them up to date.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Smooth listens only while the mic in ask is on, so you can say a question instead of typing it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

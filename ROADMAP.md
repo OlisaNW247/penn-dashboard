@@ -44,6 +44,21 @@ dates.
 
 ## Now: before the next release
 
+- **Calendar sync, before it ships** (2026-12-19,
+  `claude/calendar-sync-2026-12-19`; `docs/CALENDAR_SYNC.md`). Built and
+  compiled, never on a phone. In order: (1) Olisa runs the phone test in that
+  doc with Apple Calendar; (2) Olisa picks where Penn's first and last class
+  day and breaks come from (a small bundled table checked against Penn's
+  published calendar is the proposal), which turns "classes + exams" on;
+  (3) Olisa does the Google Cloud steps and sends the client id, then the
+  URL scheme and `FeatureFlags.googleCalendar`; (4) for Olisa and Marco, not
+  changed here: the App Store privacy label (calendar access; events go to
+  the student's own Apple or Google calendar, not collected by us),
+  a line in `docs/appstore/REVIEW_NOTES.md` on why full calendar access is
+  asked and that only the "Smooth" calendar is touched, and the new section
+  in `docs/site/privacy.html`. Open design question: an exam swiped done
+  before its day is removed from the calendar.
+
 - **Final exams for the tree, before Dec 10** (2026-11-28, `finals/registrar-exams`). Server half live since 2026-11-28 about 23:53 UTC (`sync` v33, `ask` v26, at Olisa's go), and Supabase reached Penn on the first sync after it; next, the six-question script in `docs/FINALS_RESEARCH_2026-11-28.md` §4 on a phone. Stamped 3.5.1 (22) on 2026-11-28 for release from this branch. The phone half (registrar exam cards with rooms, a timed exam kept until its end, "Final Exam Date:" lines, all-day items not read as 11:59 pm) needs a Mac build and a release, likely after finals start.
 
 These block shipping, or would make shipping risky. The launch-prep
