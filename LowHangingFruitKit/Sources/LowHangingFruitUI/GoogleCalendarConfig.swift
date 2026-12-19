@@ -8,12 +8,14 @@ import LowHangingFruitKit
 /// the student's browser opens. The owner creates it in Google Cloud (an iOS
 /// OAuth client for bundle id `com.lhf.lowhangingfruit`, the Calendar API
 /// enabled, the `calendar.app.created` scope on the consent screen;
-/// `docs/CALENDAR_SYNC.md` has the steps) and pastes it here. Until then it
-/// is a placeholder that `GoogleCalendarOAuth.Config.isUsable` refuses, so
-/// even with `FeatureFlags.googleCalendar` flipped early no sign-in can start
-/// against a nonsense id.
+/// `docs/CALENDAR_SYNC.md` has the steps). This one is the iOS client
+/// "Smooth iOS" in the Google Cloud project `smooth-518204`, created
+/// 2026-12-19; the project is in "Testing", so only the test users listed on
+/// its Audience page can connect. A placeholder id is refused by
+/// `GoogleCalendarOAuth.Config.isUsable`, so no sign-in can start against a
+/// nonsense id.
 enum GoogleCalendarConfig {
-    static let clientID = "REPLACE-WITH-CLIENT-ID.apps.googleusercontent.com"
+    static let clientID = "1062137742552-so4i8heq8rmlffg8ho0g523e2uvu00m5.apps.googleusercontent.com"
 
     static var oauth: GoogleCalendarOAuth.Config { .init(clientID: clientID) }
 

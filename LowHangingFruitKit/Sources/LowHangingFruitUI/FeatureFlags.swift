@@ -271,12 +271,12 @@ enum FeatureFlags {
     /// delete the "Smooth" calendar themselves).
     static let calendarSync = true
 
-    /// **Google Calendar is off until a client id exists and the owner says
-    /// go (2026-12-19).** `GoogleCalendarConfig.clientID` is a placeholder;
-    /// Apple Calendar needs nothing from Google and is unaffected. With this
-    /// false the Google row is never drawn and no sign-in can start, so a
-    /// placeholder id can never send a student to an error page.
-    static let googleCalendar = false
+    /// **Google Calendar, on since 2026-12-19** (it was off for a few hours
+    /// that day, until the client id existed and Olisa asked for it). False
+    /// hides the Google row and stops any sign-in; Apple Calendar needs
+    /// nothing from Google and is unaffected. Never proven against Google
+    /// when it was switched on: the first connect on a phone is its test.
+    static let googleCalendar = true
 
     /// Evaluates a token-store read only while the experiment is enabled.
     /// Keeping the guard around the closure (rather than around its result)

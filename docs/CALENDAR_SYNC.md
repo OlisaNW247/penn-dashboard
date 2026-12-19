@@ -56,9 +56,35 @@ updating and deleting events. Smooth cannot see the student's other calendars
 with it. Sign-in is OAuth with PKCE in the system browser sheet; there is no
 client secret and no Google SDK.
 
-## Olisa: Google Cloud setup (about 10 minutes, works on a phone)
+## Google Cloud setup: done 2026-12-19
 
-Google is behind `FeatureFlags.googleCalendar`, off, until these are done.
+Project `smooth-518204` ("Smooth") in Olisa's Google account. Done that day,
+the last three steps by the session in Olisa's Chrome at his ask: Calendar API
+enabled; consent screen External, status **Testing**; the one scope
+`calendar.app.created` (Google lists it under **non-sensitive** scopes); one
+test user, Olisa's Gmail; an iOS client "Smooth iOS" (bundle
+`com.lhf.lowhangingfruit`, App Store ID `6783911002`, Team ID `24A3TDB277`).
+Its client id is in `GoogleCalendarConfig.clientID` and
+`FeatureFlags.googleCalendar` is on. No URL scheme is registered:
+`ASWebAuthenticationSession` takes the callback scheme itself. Google says a
+new client can take from five minutes to a few hours to work.
+
+Still Olisa's, in the console's **Audience** page:
+
+- **Add each beta friend's Gmail** under Test users (and Marco's). Only
+  listed users can connect while the status is Testing; anyone else gets
+  Google's "access blocked" page.
+- **Publishing.** The page says the Branding page must be completed first
+  (it wants a homepage and privacy policy link). Why it matters: Google's
+  documentation says an external app in Testing gets refresh tokens that
+  expire after 7 days (not re-checked on 2026-12-19). If so, each tester
+  sees "reconnect to keep your calendar updated" weekly until the app is
+  published. The scope being non-sensitive suggests publishing needs no
+  heavy review; not confirmed.
+- Until then Google shows a "Google hasn't verified this app" screen once,
+  with **Continue** behind "Advanced".
+
+The steps as they were followed, for the record:
 
 1. Open <https://console.cloud.google.com> signed in as the Google account
    that should own the project.
@@ -83,24 +109,7 @@ Google is behind `FeatureFlags.googleCalendar`, off, until these are done.
    - App Store ID: `6783911002`
    - Team ID: `24A3TDB277`
    - **Create**.
-8. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) and send
-   it to the session. It is not a secret and goes in the repo.
-
-Then the session puts the id in `GoogleCalendarConfig.clientID`, adds its
-reversed form as a URL scheme in `project.yml` and `App/Info.plist`, and flips
-the flag when you say go.
-
-Two things to know before friends use it:
-
-- While the project's publishing status is **Testing**, only the listed test
-  users can connect, and Google's documentation says refresh tokens for an
-  external app in Testing expire after 7 days (not re-checked on 2026-12-19).
-  If that holds, a friend is quietly disconnected each week and sees one
-  status line asking to connect again. **Publish app** on the Audience page
-  ends that; Google then asks for verification, which for this scope has not
-  been confirmed as light or heavy. Find out on that page before the beta.
-- Until the app is verified, Google shows a "Google hasn't verified this app"
-  screen once, with **Continue** behind "Advanced".
+8. Copy the **Client ID** into `GoogleCalendarConfig.clientID`.
 
 ## Phone test
 
@@ -111,6 +120,8 @@ Two things to know before friends use it:
 3. Move an exam's date (edit date on its card): the event moves and there is
    still one of it.
 4. Disconnect → remove: the Smooth calendar is gone and nothing else changed.
+5. Google: connect google calendar → pick the account → Continue → Allow.
+   A "Smooth" calendar appears in Google Calendar with the same exams.
 
 ## Open
 

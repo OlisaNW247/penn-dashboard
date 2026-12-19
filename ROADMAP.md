@@ -50,8 +50,10 @@ dates.
   doc with Apple Calendar; (2) Olisa picks where Penn's first and last class
   day and breaks come from (a small bundled table checked against Penn's
   published calendar is the proposal), which turns "classes + exams" on;
-  (3) Olisa does the Google Cloud steps and sends the client id, then the
-  URL scheme and `FeatureFlags.googleCalendar`; (4) for Olisa and Marco, not
+  (3) Google is set up and switched on (2026-12-19) but has never
+  connected: Olisa tries it on his phone, adds testers' Gmails on the Google
+  project's Audience page, and completes Branding so the project can be
+  published before friends use it; (4) for Olisa and Marco, not
   changed here: the App Store privacy label (calendar access; events go to
   the student's own Apple or Google calendar, not collected by us),
   a line in `docs/appstore/REVIEW_NOTES.md` on why full calendar access is

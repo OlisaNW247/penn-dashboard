@@ -487,16 +487,29 @@ struct CalendarSyncConnectionTests {
         #expect(r.state.calendarSync == CalendarSyncState())
     }
 
-    @Test("connecting Apple turns on exams, and Google needs a usable id")
+    // Until Google was switched on (2026-12-19) this also pinned that a
+    // Google connect was refused behind the placeholder id; the wiring suite
+    // now pins that a placeholder id is unusable.
+    @Test("connecting turns on exams, and a second app is refused while one is connected")
     func connects() async throws {
         let r = try CalendarSyncRig(provider: nil)
         defer { r.cleanUp() }
         r.state.calendarConnector = { _ in true }
-        #expect(await r.state.connectCalendar(.google) == false)
         #expect(await r.state.connectCalendar(.apple))
         #expect(r.state.calendarSync.provider == .apple)
         #expect(r.state.calendarSync.choice == .exams)
         #expect(await r.state.connectCalendar(.google) == false)
+        #expect(r.state.calendarSync.provider == .apple)
+    }
+
+    @Test("connecting Google turns on exams too")
+    func connectsGoogle() async throws {
+        let r = try CalendarSyncRig(provider: nil)
+        defer { r.cleanUp() }
+        r.state.calendarConnector = { _ in true }
+        #expect(await r.state.connectCalendar(.google))
+        #expect(r.state.calendarSync.provider == .google)
+        #expect(r.state.calendarSync.choice == .exams)
     }
 
     @Test("reconnecting keeps the choice and the event map")

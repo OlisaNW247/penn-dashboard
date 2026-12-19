@@ -76,11 +76,17 @@ struct CalendarSyncWiringTests {
         #expect(fields.allSatisfy { !$0.lowercased().contains("token") })
     }
 
-    @Test("Google is off and the placeholder id is not usable")
-    func googleOff() {
-        #expect(FeatureFlags.googleCalendar == false)
-        #expect(GoogleCalendarConfig.oauth.isUsable == false)
-        #expect(GoogleCalendarConfig.isReady == false)
+    // Until 2026-12-19 this pinned Google off behind a placeholder id. The
+    // owner created the client that day and asked for Google, so it now pins
+    // the opposite, and that a placeholder is still refused.
+    @Test("Google is on with a real client id, and a placeholder id is refused")
+    func googleOn() {
+        #expect(FeatureFlags.googleCalendar)
+        #expect(GoogleCalendarConfig.oauth.isUsable)
+        #expect(GoogleCalendarConfig.isReady)
+        #expect(GoogleCalendarConfig.oauth.redirectScheme
+                == "com.googleusercontent.apps.1062137742552-so4i8heq8rmlffg8ho0g523e2uvu00m5")
+        #expect(!GoogleCalendarOAuth.Config(clientID: "REPLACE-WITH-CLIENT-ID.apps.googleusercontent.com").isUsable)
         #expect(FeatureFlags.calendarSync)
     }
 
