@@ -82,6 +82,7 @@ enum FriendsCopy {
     static let removePhoto = "remove photo"
     static let profilePhoto = "profile photo"
     static let couldntSavePhoto = "couldn't save photo"
+    static let usePhoto = "use photo"
 
     static func boopedYou(name: String, emoji: String) -> String { "\(name.lowercased()) tapped you \(emoji)" }
     static func pennYear(_ year: Int?) -> String { year.map { "penn · \($0)" } ?? "penn" }
@@ -207,7 +208,7 @@ enum FriendsCopy {
          leaveConfirmTitle, leaveConfirmButton, cancel, done, hereNowHeader, tookItHeader, withYouNow,
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
          dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
-         couldntSavePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
+         couldntSavePhoto, usePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
          searchContacts, turnOnToSee, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline]
             + FriendsReportReason.allCases.map(reasonLabel)
     }

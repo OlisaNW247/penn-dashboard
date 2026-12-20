@@ -16,7 +16,12 @@ extension AppState {
     /// version and the bytes. In preview and demo nothing is sent: the picture
     /// stays in memory for this launch.
     func friendsSetAvatar(_ data: Data) async -> FriendsResult {
-        guard let jpeg = FriendAvatarImage.prepared(data) else { return .failed(.badRequest) }
+        await friendsSetAvatar(data, crop: .centered)
+    }
+
+    /// The same, cut where the student placed the window in the crop sheet.
+    func friendsSetAvatar(_ data: Data, crop: FriendAvatarCrop) async -> FriendsResult {
+        guard let jpeg = FriendAvatarImage.prepared(data, crop: crop) else { return .failed(.badRequest) }
         if isUsingFixtureData {
             friendsDemoAvatar = jpeg
             friendsSetup.avatar = (friendsSetup.avatar ?? 0) + 1

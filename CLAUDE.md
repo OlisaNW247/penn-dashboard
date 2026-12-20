@@ -3670,7 +3670,9 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/friends-2026-12-19` (2026-12-20, the growth pieces): 5366 tests / 582 suites, the same single red (one run also showed the known `LedgerSchemaRehearsalTests` flake, gone on the rerun), `swift test --no-parallel` alone on Olisa's Mac, simulator build green.**
+**Current on `claude/friends-2026-12-19` (2026-12-20, invite lines and the crop step): 5376 tests / 583 suites, the same single red, same command.**
+
+**Before it (2026-12-20, the growth pieces): 5366 tests / 582 suites, the same single red (one run also showed the known `LedgerSchemaRehearsalTests` flake, gone on the rerun), `swift test --no-parallel` alone on Olisa's Mac, simulator build green.**
 
 **Before it (2026-12-19, later, with the degree button, "tap" and profile pictures): 5316 tests / 570 suites, the same single red, the same command, simulator build green.**
 
@@ -7500,6 +7502,21 @@ none is a ship line.
   from a non-friend ("someone tapped you"), which needs strangers to be
   able to tap, and the ambassador tie-in, whose post bank is Olisa's two
   posts on a site this session cannot deploy.
+  **2026-12-20, later.** Invites rotate between the lines Olisa picked
+  (`FriendsInvite.messageOptions`, five for a class, two for the class
+  chat; a line that says other people are already in the class is offered
+  only when friends are; the pick is drawn once per sheet). The profile
+  picture has a crop step at his word ("you should be able to choose the
+  cropping and place the picture"): `FriendAvatarCropSheet` (drag and
+  pinch inside the square), `FriendAvatarCrop` (Kit, the rect and clamp),
+  `FriendAvatarImage.prepared(_:crop:)`. `docs/site/join.html` carries the
+  logo for link previews and forwards to the App Store after 0.9 s; it has
+  no host (the repo's Pages address answers 404), so invites still send
+  the App Store link, whose preview is Apple's first screenshot. Whether
+  Messages keeps the logo once the page forwards is unproven. Five tap
+  animations were drawn for him to choose from (an artifact, not in the
+  repo); none is built. 5376 tests / 583 suites, the one known red; on his
+  phone. Unseen: the crop sheet's feel, every share sheet.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

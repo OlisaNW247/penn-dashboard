@@ -29,6 +29,10 @@ struct FriendsPage: View {
     @State private var pickerItem: PhotosPickerItem?
 #endif
     @State private var savingPhoto = false
+#if os(iOS)
+    /// The photo just picked, waiting in the crop sheet.
+    @State private var cropping: PickedPhoto?
+#endif
 
     /// What `groups` is made from; a change reruns the task.
     private struct GroupInput: Hashable {
@@ -210,6 +214,13 @@ struct FriendsPage: View {
             .buttonStyle(.plain)
             .disabled(savingPhoto)
             .accessibilityLabel(FriendsCopy.profilePhoto)
+#if os(iOS)
+            .sheet(item: $cropping) { photo in
+                FriendAvatarCropSheet(data: photo.data) { crop in
+                    Task { await uploadCropped(photo, crop: crop) }
+                }
+            }
+#endif
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 Task { await savePhoto(item) }
@@ -247,7 +258,18 @@ struct FriendsPage: View {
             line = FriendsCopy.couldntSavePhoto
             return
         }
+#if os(iOS)
+        // The student places the photo before anything is sent.
+        cropping = PickedPhoto(data: data)
+#else
         line = (await state.friendsSetAvatar(data)).error == nil ? nil : FriendsCopy.couldntSavePhoto
+#endif
+    }
+#endif
+
+#if os(iOS)
+    private func uploadCropped(_ photo: PickedPhoto, crop: FriendAvatarCrop) async {
+        line = (await state.friendsSetAvatar(photo.data, crop: crop)).error == nil ? nil : FriendsCopy.couldntSavePhoto
     }
 #endif
 
