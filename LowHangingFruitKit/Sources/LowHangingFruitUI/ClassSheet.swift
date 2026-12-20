@@ -16,6 +16,9 @@ struct ClassSheet: View {
 
     @State private var data = FriendsClassData()
     @State private var loaded = false
+    /// Drawn once per sheet, so the invite words rotate between sheets and
+    /// hold still while this one is open.
+    @State private var invitePick = Int.random(in: 0..<1000)
     @State private var emojiFor: String?
     @State private var line: String?
 
@@ -73,13 +76,15 @@ struct ClassSheet: View {
     private var inviteCode: String { FriendsCourseCode.normalize(code) ?? code.uppercased() }
 
     private var inviteText: String {
-        FriendsInvite.message(code: inviteCode, link: state.friendsInviteLink(code: inviteCode))
+        FriendsInvite.message(
+            code: inviteCode, friends: max(data.here.count, state.friends.classCount(for: code)),
+            pick: invitePick, link: state.friendsInviteLink(code: inviteCode))
     }
 
     private var chatText: String {
         FriendsInvite.classChatMessage(
             code: inviteCode, friends: max(data.here.count, state.friends.classCount(for: code)),
-            link: state.friendsInviteLink(code: inviteCode))
+            pick: invitePick, link: state.friendsInviteLink(code: inviteCode))
     }
 
     /// The big button of an empty class.

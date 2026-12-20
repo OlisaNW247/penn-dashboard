@@ -20,11 +20,26 @@ private func repoFile(_ path: String) throws -> String {
 
 @Suite("Friends invite: words and links")
 struct FriendsInviteTextTests {
-    @Test("the invite text is exact")
+    @Test("the invite lines are the owner's picks, and a counted line needs friends in the class")
     func message() {
         let link = URL(string: "https://apps.apple.com/app/id6783911002")!
-        #expect(FriendsInvite.message(code: "CIS 1210", link: link)
-                == "i'm in CIS 1210 on smooth. see who else is: https://apps.apple.com/app/id6783911002")
+        let alone = FriendsInvite.messageOptions(code: "CIS 1210", friends: 0)
+        #expect(alone == [
+            "smooth tells me who's in CIS 1210 and what's due. get it so i can see you in there",
+            "need someone to suffer through CIS 1210 with. get smooth",
+            "tap me on smooth \u{1F44B} we're both in CIS 1210"
+        ])
+        let withFriends = FriendsInvite.messageOptions(code: "CIS 1210", friends: 2)
+        #expect(withFriends.count == 5)
+        #expect(withFriends[0] == "3 people from CIS 1210 are already on smooth. you're not one of them")
+        #expect(withFriends[1] == "found out who's in CIS 1210 with us. get on smooth")
+        // Any pick lands on a line, and the link always follows it.
+        for pick in [0, 1, 4, 5, 999, -3] {
+            let text = FriendsInvite.message(code: "CIS 1210", friends: 2, pick: pick, link: link)
+            #expect(text.hasSuffix(" https://apps.apple.com/app/id6783911002"))
+            #expect(withFriends.contains(String(text.dropLast(" https://apps.apple.com/app/id6783911002".count))))
+        }
+        #expect(!FriendsInvite.message(code: "CIS 1210", friends: 0, pick: 0, link: link).contains("already"))
     }
 
     @Test("the link is percent-encoded and carries a code and a first name only")
@@ -61,10 +76,12 @@ struct FriendsInviteTextTests {
     @Test("the class chat line counts the student too, and has a line for none")
     func chat() {
         let link = URL(string: "https://x.test/a")!
-        #expect(FriendsInvite.classChatMessage(code: "CIS 1210", friends: 3, link: link)
-                == "4 of us from CIS 1210 are on smooth. https://x.test/a")
-        #expect(FriendsInvite.classChatMessage(code: "CIS 1210", friends: 0, link: link)
-                == "see who's in CIS 1210 with you. https://x.test/a")
+        #expect(FriendsInvite.classChatMessage(code: "CIS 1210", friends: 3, pick: 0, link: link)
+                == "4 of us from CIS 1210 are on smooth. see who: https://x.test/a")
+        #expect(FriendsInvite.classChatMessage(code: "CIS 1210", friends: 3, pick: 1, link: link)
+                == "who else is in CIS 1210? we're finding out on smooth https://x.test/a")
+        #expect(FriendsInvite.classChatMessage(code: "CIS 1210", friends: 0, pick: 7, link: link)
+                == "who else is in CIS 1210? we're finding out on smooth https://x.test/a")
     }
 
     @Test("the new strings keep the register")

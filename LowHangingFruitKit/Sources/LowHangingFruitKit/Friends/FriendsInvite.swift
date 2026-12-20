@@ -63,10 +63,30 @@ public enum FriendsInvite {
         useLandingPage ? link(code: code, firstName: firstName) : URL(string: appStoreLink)!
     }
 
-    /// "i'm in CIS 1210 on smooth. see who else is: <link>", sent by the
-    /// student to themself first, then on.
-    public static func message(code: String, link: URL) -> String {
-        "i'm in \(code) on smooth. see who else is: \(link.absoluteString)"
+    /// The one-to-one invite lines Olisa picked on 2026-12-20, because one
+    /// fixed line read as boring. Lines that claim other people are already in
+    /// the class are offered only when friends are, so no invite states a
+    /// count that is not true. `friends` is how many friends are in the class;
+    /// the student makes one more.
+    public static func messageOptions(code: String, friends: Int) -> [String] {
+        var lines = [
+            "smooth tells me who's in \(code) and what's due. get it so i can see you in there",
+            "need someone to suffer through \(code) with. get smooth",
+            "tap me on smooth \u{1F44B} we're both in \(code)"
+        ]
+        if friends > 0 {
+            lines.insert("\(friends + 1) people from \(code) are already on smooth. you're not one of them", at: 0)
+            lines.insert("found out who's in \(code) with us. get on smooth", at: 1)
+        }
+        return lines
+    }
+
+    /// One of the lines above with the link after it. `pick` is any number:
+    /// the caller draws it once per sheet so the words do not change while
+    /// the student is looking at the share sheet, and a test can name a line.
+    public static func message(code: String, friends: Int = 0, pick: Int = 0, link: URL) -> String {
+        let lines = messageOptions(code: code, friends: friends)
+        return "\(lines[Int(pick.magnitude % UInt(lines.count))]) \(link.absoluteString)"
     }
 
     /// For a contact who is not tied to one class.
@@ -74,11 +94,17 @@ public enum FriendsInvite {
         "i'm using smooth to see who's in my classes. see who's in yours: \(link.absoluteString)"
     }
 
-    /// The class group chat's line. `friends` is how many friends are in the
-    /// class; the student makes one more.
-    public static func classChatMessage(code: String, friends: Int, link: URL) -> String {
-        guard friends > 0 else { return "see who's in \(code) with you. \(link.absoluteString)" }
-        return "\(friends + 1) of us from \(code) are on smooth. \(link.absoluteString)"
+    /// The class group chat's lines. The counted one needs a friend in the
+    /// class to be true.
+    public static func classChatOptions(code: String, friends: Int) -> [String] {
+        var lines = ["who else is in \(code)? we're finding out on smooth"]
+        if friends > 0 { lines.insert("\(friends + 1) of us from \(code) are on smooth. see who:", at: 0) }
+        return lines
+    }
+
+    public static func classChatMessage(code: String, friends: Int, pick: Int = 0, link: URL) -> String {
+        let lines = classChatOptions(code: code, friends: friends)
+        return "\(lines[Int(pick.magnitude % UInt(lines.count))]) \(link.absoluteString)"
     }
 }
 
