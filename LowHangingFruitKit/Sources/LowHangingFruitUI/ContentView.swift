@@ -612,6 +612,13 @@ struct ContentView: View {
             // not have. A tap opens her sheet; the xmark puts it away.
             if state.friendsAvailable, let joined = state.friendsJoinedNotice {
                 friendsJoinedLine(joined)
+            } else if state.friendsAvailable, let digest = state.friendsDigestNotice {
+                // Once a term, in the first three weeks: how many friends are
+                // in your classes. A tap opens the Friends page.
+                friendsNoticeLine(text: digest, icon: "person.2.fill", open: {
+                    state.dismissFriendsDigestNotice()
+                    path.append(.friends)
+                }, dismiss: { state.dismissFriendsDigestNotice() })
             }
 
             // Gradescope's own line, for a student whose connection the
@@ -1081,22 +1088,28 @@ struct ContentView: View {
     }
 
     private func friendsJoinedLine(_ notice: FriendsJoinedNotice) -> some View {
+        friendsNoticeLine(text: notice.text, icon: "person.crop.circle.badge.checkmark", open: {
+            state.dismissFriendsJoinedNotice()
+            friendsTarget = .friend(id: notice.id)
+        }, dismiss: { state.dismissFriendsJoinedNotice() })
+    }
+
+    /// The one quiet friends line the joined notice and the term digest share.
+    private func friendsNoticeLine(text: String, icon: String, open: @escaping () -> Void,
+                                   dismiss: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Button {
-                state.dismissFriendsJoinedNotice()
-                friendsTarget = .friend(id: notice.id)
-            } label: {
+            Button(action: open) {
                 HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.badge.checkmark")
+                    Image(systemName: icon)
                         .font(.system(size: 13, weight: .semibold))
-                    Text(notice.text)
+                    Text(text)
                         .font(.lhfSans(11))
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Button { state.dismissFriendsJoinedNotice() } label: {
+            Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))
                     .frame(width: 32, height: 32)

@@ -669,6 +669,8 @@ final class AppState: ObservableObject {
     @Published var friendsJoinedNotice: FriendsJoinedNotice?
     /// Joins found by a pass that still wait for a local notification.
     var friendsJoinedToNotify: [FriendsJoinedNotice] = []
+    /// "n friends are in your classes this term", once per term, in app only.
+    @Published var friendsDigestNotice: String?
     /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),
     /// keyed by catalog code ("CIS 1200") through `CourseReviewIndex`. Public
     /// numbers with no student in them, kept in a file of their own.
@@ -9777,7 +9779,9 @@ final class AppState: ObservableObject {
     /// Internal rather than `private` so `setDueDateEdit` (in
     /// `AppState+DueDateEdits.swift`) can republish when a date is edited.
     func publishWidgetSnapshot() {
-        WidgetSnapshotStore.write(WidgetSnapshot(items: widgetNextDueItems(), generatedAt: Date()))
+        let now = Date()
+        WidgetSnapshotStore.write(WidgetSnapshot(items: widgetNextDueItems(), generatedAt: now,
+                                                 friendsToday: widgetFriendsToday(now: now)))
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
         #endif

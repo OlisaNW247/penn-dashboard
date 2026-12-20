@@ -119,7 +119,11 @@ extension AppState {
 
     private func publishFriends(_ snapshot: FriendsSnapshot, persist: Bool = true) {
         if snapshot != friends { friends = snapshot }
-        if persist, !isUsingFixtureData { friendsCache.save(snapshot) }
+        if persist, !isUsingFixtureData {
+            friendsCache.save(snapshot)
+            // The widget's "friends today" line follows the snapshot.
+            publishWidgetSnapshot()
+        }
     }
 
     /// Everything friends kept on this phone, gone: the file, the published
@@ -140,6 +144,11 @@ extension AppState {
         friendsInvited = []
         friendsJoinedNotice = nil
         friendsJoinedToNotify = []
+        friendsDefaults.removeObject(forKey: FriendsTermDigest.shownKey)
+        friendsDefaults.removeObject(forKey: FriendsRegistrationPrompt.dismissedKey)
+        friendsDigestNotice = nil
+        // The widget drops its line with the data it came from.
+        publishWidgetSnapshot()
     }
 
     /// The Canvas disconnect's half: leave on the server if a profile may
@@ -273,7 +282,8 @@ extension AppState {
         guard generation == friendsGeneration else { return }
         let previous = friends
         let next = FriendsSnapshot(list: current, at: now)
-        recordFriendsJoined(previous: previous, current: next)
+        let joinedThisPass = recordFriendsJoined(previous: previous, current: next)
+        recordFriendsTermDigest(snapshot: next, now: now, joinedThisPass: joinedThisPass)
         publishFriends(next)
 
         await uploadFriendsPastCoursesIfChanged(api: api, generation: generation, now: now)
@@ -320,6 +330,12 @@ extension AppState {
             }
         }
         if !friendsSetup.loaded { friendsSetup = SampleData.friendsSetup() }
+        // `-LHFFriendsDigestDemo`: the term digest on the sample friends, shown
+        // without writing the "shown" key so it returns on every launch.
+        if friendsDigestDemoArgument, friendsDigestNotice == nil {
+            let n = FriendsTermDigest.friendsInClasses(friends)
+            if n > 0 { friendsDigestNotice = FriendsCopy.termDigest(n) }
+        }
     }
 
     // MARK: Setup actions

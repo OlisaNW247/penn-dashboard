@@ -83,10 +83,17 @@ public struct WidgetItem: Codable, Hashable, Sendable {
 public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public let items: [WidgetItem]
     public let generatedAt: Date
+    /// Distinct friends in classes with work due today (friends in your
+    /// classes); nil when the feature is unavailable or the student's switch is
+    /// off. Optional on purpose: the synthesized decoder reads a missing key as
+    /// nil, so a snapshot an older app wrote still decodes here, and an older
+    /// widget ignores the key. Counts only, never a name.
+    public let friendsToday: Int?
 
-    public init(items: [WidgetItem], generatedAt: Date) {
+    public init(items: [WidgetItem], generatedAt: Date, friendsToday: Int? = nil) {
         self.items = items
         self.generatedAt = generatedAt
+        self.friendsToday = friendsToday
     }
 
     public static let empty = WidgetSnapshot(items: [], generatedAt: .distantPast)

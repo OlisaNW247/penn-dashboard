@@ -67,6 +67,17 @@ struct DegreeHubPage: View {
     @State private var view: DegreeHubView = .currentSem
     /// The three views' blocks, built in `.task` and on change, never in `body`.
     @State private var board = DegreeTermBoard.empty
+    /// The registration-season line (friends growth), worked out in `.task`
+    /// from the one `took` call; never in `body`.
+    @Environment(\.friendsUI) private var friendsUI
+    @State private var regPrompt = FriendsRegistrationPrompt.State.hidden
+    @State private var regTop: String?
+
+    private struct RegInput: Hashable {
+        let codes: [String]
+        let available: Bool
+        let active: Bool
+    }
 
     var body: some View {
         DegreeConversationView(
@@ -80,6 +91,7 @@ struct DegreeHubPage: View {
                     .padding(.top, 2)
                 SmoothSegmentPicker(selection: $view) { $0.label }
                     .padding(.top, 12)
+                registrationPrompt
                 selected
                     .padding(.top, 14)
                 CourseReviewSignInLine(codes: { state.courseReviewCodesOnTheRoad() })
@@ -88,6 +100,13 @@ struct DegreeHubPage: View {
             }
         }
         .task { reloadBoard(); state.loadDegreeSandboxIfNeeded() }
+        .task(id: RegInput(codes: board.next.rows.map(\.code), available: state.friendsAvailable,
+                           active: state.friendsSetup.isActive)) {
+            let loaded = await state.friendsRegistrationLoad(
+                plannedCodes: board.next.rows.map(\.code), now: state.friendsRegistrationNow())
+            regPrompt = loaded.state
+            regTop = loaded.top
+        }
         .onChange(of: state.degreePlan) { _, _ in reloadBoard() }
         .onChange(of: state.degree.history) { _, _ in reloadBoard() }
         .onChange(of: state.courseReviews) { _, _ in reloadBoard() }
@@ -175,6 +194,48 @@ struct DegreeHubPage: View {
         }
     }
 
+    /// One cobalt line above the term list while registration is near
+    /// (friends growth): friends who took what the student is planning, or, with
+    /// friends not set up, the way in. The x puts it away for this window only.
+    @ViewBuilder
+    private var registrationPrompt: some View {
+        if let window = regPrompt.window {
+            let text: String = {
+                if case .friends(let count, _) = regPrompt { return FriendsCopy.registrationFriends(count) }
+                return FriendsCopy.seeWhoTookYourClasses
+            }()
+            HStack(spacing: 8) {
+                Button {
+                    if case .friends = regPrompt, let regTop { friendsUI.openClass(regTop, .tookIt) } else { openFriends() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.2.fill").font(.system(size: 12, weight: .semibold))
+                        Text(text).font(.lhfSans(13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button {
+                    state.dismissFriendsRegistrationPrompt(window: window)
+                    regPrompt = .hidden
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(FriendsCopy.dismiss)
+            }
+            .foregroundStyle(Color.smoothCobaltInk)
+            .padding(.leading, 12)
+            .padding(.trailing, 2)
+            .background(Color.smoothCobalt.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.top, 12)
+        }
+    }
+
     /// The page title (Olisa, 2026-12-11: "instead of Fall 2026 just say Schedule").
     static let title = "Schedule"
 
@@ -183,7 +244,7 @@ struct DegreeHubPage: View {
         let shows = state.degreeShowsDifficulty
         switch view {
         case .currentSem:
-            DegreeTermBlock(summary: board.current, showsDifficulty: shows)
+            DegreeTermBlock(summary: board.current, showsDifficulty: shows, sharesSchedule: true)
         case .nextSem:
             DegreeTermBlock(summary: board.next, showsDifficulty: shows)
         case .fullSchedule:

@@ -3670,7 +3670,9 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/friends-2026-12-19` (2026-12-19, later, with the degree button, "tap" and profile pictures): 5316 tests / 570 suites, the same single red, the same command, simulator build green.**
+**Current on `claude/friends-2026-12-19` (2026-12-20, the growth pieces): 5366 tests / 582 suites, the same single red (one run also showed the known `LedgerSchemaRehearsalTests` flake, gone on the rerun), `swift test --no-parallel` alone on Olisa's Mac, simulator build green.**
+
+**Before it (2026-12-19, later, with the degree button, "tap" and profile pictures): 5316 tests / 570 suites, the same single red, the same command, simulator build green.**
 
 **Before it the same day (the friends phone side, flag off): 5291 tests / 565 suites, `swift test --no-parallel` alone on Olisa's Mac (40.9 s, helper domain cleared first), one red: `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), the same date-dependent test the line has carried since 2026-12-12. The iOS simulator Debug `xcodebuild` succeeded and the app was run there. Over `olisa/degree-tab`'s 5182 / 549: the friends suites (`FriendsKitTests`, `FriendsAppStateTests`, `FriendsClientTests`, `FriendsScreensTests`).**
 
@@ -7450,6 +7452,54 @@ none is a ship line.
   `match` and `status` answer 500. The picture is new personal data:
   `docs/FRIENDS_PRIVACY_PROPOSED.md` and the privacy label section of
   `docs/FRIENDS_BACKEND.md` say so, and the live policy is unchanged.
+  **Growth, 2026-12-19/20, Olisa: "by default, people should be in and
+  have the ability to turn it off", then "all of your suggestions about
+  leveraging growth, including the widgets, make those as well".** All
+  still behind the flag, nothing deployed. (1) **On by default at the end
+  of setup**: the setup's last step shows the switch on and "done" sends
+  it; nobody is visible before that, an existing profile is never flipped,
+  and the server's own default stays false. This reverses "opt-in, off by
+  default"; `docs/FRIENDS_PRIVACY_PROPOSED.md` and "The privacy decision"
+  in `docs/FRIENDS_BACKEND.md` say so. (2) **Invites the student sends**:
+  an empty class sheet offers "invite someone in CIS 1210", any class
+  sheet has "share to class chat", and Friends → "invite friends" lists
+  the contacts not on Smooth with an invite button each
+  (`FriendsInvitePage`, `FriendsInvite`, `FriendsNotOnSmooth`; the list is
+  made on the phone, held in memory, and matched to friends by first name
+  because the phone keeps no hash for a confirmed friend, so a contact who
+  shares a friend's first name is left off it). The server never learns
+  who was invited. The link is the App Store link:
+  `FriendsInvite.useLandingPage` is false until someone confirms
+  `docs/site/join.html` is hosted. (3) **Locked counts**: a student who
+  finished setup with the switch off gets `locked: {code: n}` from `list`
+  and `match` (counts only), the card shows the count, and the class sheet
+  says "n friends in this class · turn on to see who"
+  (`-LHFFriendsLockedDemo`). (4) **Joined**: a friend new since the last
+  cached snapshot is announced once in a dashboard line and, when the app
+  is not active, a local notification (`friends:joined:`); since the pass
+  runs in the foreground the notification will rarely fire, and the
+  server's `friend_joined` push (behind `LHF_FRIENDS_PUSH_ENABLED`) is the
+  real carrier, which the phone does not handle yet. (5) **Registration
+  season**: a cobalt line on the degree tab in Penn's windows, "n friends
+  took classes you're planning · see who" (`FriendsRegistrationPrompt`,
+  `-LHFFriendsRegDemo`). (6) **Share schedule**: a 1080×1920 image of the
+  term's class codes with the wordmark (`FriendsScheduleCard`,
+  `FriendsScheduleShare.swift`), from the degree term block and the Friends
+  page. (7) **Widget**: `WidgetSnapshot.friendsToday`, drawn as "n friends
+  in today's classes" on the medium and rectangular widgets. (8) **Term
+  digest**: once per term, "n friends are in your classes this term"
+  (`-LHFFriendsDigestDemo`). The agent that wrote 5 to 8 was cut off by a
+  network error near its end; its work compiled, and the overseer fixed a
+  duplicated test suite and two source scans. **5366 tests / 582 suites,
+  the one known red; Deno 1397 / 0; simulator build green.** Seen in the
+  simulator: the locked class sheet, the registration line, the digest
+  line. **Not seen**: the setup flow with the switch on, any share sheet,
+  the Messages composer, the invite list, the schedule image, the share
+  glyph on the degree term block (not visible in the one screenshot
+  taken), the widget line, a joined line. Not built, on purpose: a tap
+  from a non-friend ("someone tapped you"), which needs strangers to be
+  able to tap, and the ambassador tie-in, whose post bank is Olisa's two
+  posts on a site this session cannot deploy.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

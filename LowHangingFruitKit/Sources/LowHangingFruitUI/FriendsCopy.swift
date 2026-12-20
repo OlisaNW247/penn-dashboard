@@ -116,6 +116,26 @@ enum FriendsCopy {
         n == 1 ? "1 friend is in your classes" : "\(n) friends are in your classes"
     }
 
+    // MARK: Growth: registration prompt, schedule card, term digest
+
+    static let seeWhoTookYourClasses = "see who took your classes"
+    static let shareSchedule = "share schedule"
+    static let scheduleTagline = "see who's in your classes \u{00B7} smooth"
+
+    /// "2 friends took classes you're planning · see who".
+    static func registrationFriends(_ n: Int) -> String {
+        n == 1 ? "1 friend took a class you're planning \u{00B7} see who"
+               : "\(n) friends took classes you're planning \u{00B7} see who"
+    }
+    /// The dashboard's once-a-term line.
+    static func termDigest(_ n: Int) -> String {
+        n == 1 ? "1 friend is in your classes this term" : "\(n) friends are in your classes this term"
+    }
+    /// What goes with the picture: the invite link, in the student's words.
+    static func scheduleMessage(link: URL) -> String {
+        "see who's in your classes: \(link.absoluteString)"
+    }
+
     // MARK: Hints on cards and rows
 
     /// "CIS 1210 · 2": the muted count after a class code.
@@ -173,6 +193,7 @@ enum FriendsCopy {
             pennYear(2028), reportName("Maya"), blockTitle("Maya"), reportConfirmTitle("Maya"), shown(2),
             switchSubtitle(name: "maya", year: 2028), friendsInClass(2), friendsTookClass(2), hereNowCount(2),
             tookCount(2), inThisClass(names: ["maya", "jordan"]) ?? "",
+            registrationFriends(1), registrationFriends(3), termDigest(1), termDigest(3),
             inviteSomeone(in: "CIS 1210"), inviteFriends(count: 3), lockedPeople(1), lockedPeople(2),
         ] + emoji
     }
@@ -187,7 +208,7 @@ enum FriendsCopy {
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
          dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
          couldntSavePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
-         searchContacts, turnOnToSee, inviteNoContacts]
+         searchContacts, turnOnToSee, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

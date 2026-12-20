@@ -89,6 +89,10 @@ struct DegreeTermBlock: View {
     let summary: DegreeTermSummary
     let showsDifficulty: Bool
     var newCodes: Set<String> = []
+    /// A small share glyph beside the term name: the current semester's card
+    /// for stories and group chats (friends growth). Drawn only while friends
+    /// is on and the term has classes.
+    var sharesSchedule = false
 
     /// The row whose detail line is open; local, never remembered.
     @State private var openRowID: String?
@@ -108,6 +112,16 @@ struct DegreeTermBlock: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .accessibilityAddTraits(.isHeader)
+                if sharesSchedule, friendsUI.isOn, !summary.rows.isEmpty {
+                    FriendsScheduleShareButton(termCode: summary.termCode, codes: summary.rows.map(\.code)) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.smoothCobaltInk)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(FriendsCopy.shareSchedule)
+                }
                 Spacer(minLength: 8)
                 DegreeCuDifficultyLine(
                     summary: summary, showsDifficulty: showsDifficulty, size: 16,

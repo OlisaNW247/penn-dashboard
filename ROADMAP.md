@@ -561,6 +561,12 @@ in `docs/LAUNCH_PREP_HANDOFF.md`.
      steps and a real code once the backend is deployed, two real phones
      matching each other, then the flag, `docs/PRIVACY.md`, the privacy
      label and the review notes in the release commit.
+  6. Growth (built 2026-12-20, same flag): on by default at the end of
+     setup, invites the student sends, locked counts, the joined notice,
+     the registration line, the schedule image, the widget line, the term
+     digest. Before it ships: a host for `docs/site/join.html` (then
+     `FriendsInvite.useLandingPage`), the phone handling the
+     `friend_joined` push, and every share path tried on a phone.
   Set aside: add by link or QR (a way round the mutual rule, needs its own
   design), push for boops (needs the APNs key nobody has made), an admin
   screen for reports.

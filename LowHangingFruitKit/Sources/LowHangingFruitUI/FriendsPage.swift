@@ -88,6 +88,26 @@ struct FriendsPage: View {
                     .padding(.top, 8)
                 }
 
+                if state.friendsAvailable, !state.visibleCourseCodes().isEmpty {
+                    // The picture for stories and group chats: class codes only.
+                    FriendsScheduleShareButton(
+                        termCode: DegreePlanMath.termCode(of: Term(date: Date())),
+                        codes: state.visibleCourseCodes()) {
+                        FriendsRowShell(pad: 14) {
+                            Text(FriendsCopy.shareSchedule)
+                                .font(.lhfSans(16, weight: .semibold))
+                                .foregroundStyle(Color.smoothInk)
+                        } trailing: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color.smoothCobaltInk)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
+                }
+
                 section(FriendsCopy.settingsHeader)
                 switchCard(setup)
 

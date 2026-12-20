@@ -16,15 +16,17 @@ extension AppState {
     /// snapshot lacked, remembers them as announced (so a later pass, a
     /// relaunch or a leave-and-return never says it twice), and queues the
     /// dashboard line and the local notification. Nothing on a first fill.
-    func recordFriendsJoined(previous: FriendsSnapshot, current: FriendsSnapshot) {
-        guard friendsAvailable else { return }
+    @discardableResult
+    func recordFriendsJoined(previous: FriendsSnapshot, current: FriendsSnapshot) -> Bool {
+        guard friendsAvailable else { return false }
         let joined = FriendsJoined.newFriends(previous: previous, current: current,
                                               announced: Set(friendsAnnounced))
-        guard let notice = FriendsJoined.notice(for: joined, in: current) else { return }
+        guard let notice = FriendsJoined.notice(for: joined, in: current) else { return false }
         friendsDefaults.set(FriendsJoined.remembered(friendsAnnounced, adding: joined.map(\.id)),
                             forKey: FriendsJoined.announcedKey)
         friendsJoinedNotice = notice
         friendsJoinedToNotify.append(notice)
+        return true
     }
 
     /// Posts the queued joins as local notifications when the app is not in

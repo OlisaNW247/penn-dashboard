@@ -230,7 +230,7 @@ struct FriendsScreensSourceTests {
                 || text.contains("friendsAnswer") || text.contains("friendsSendBoop") || text.contains("markBoopsSeen")
                 || text.contains("state.friends") || text.contains("-LHF") || text.contains("loadFriendsCache")
                 || text.contains("sample") || text.contains("FriendsBoopBar") || text.contains("friendsDemo")
-                || text.contains("friendsJoinedLine")
+                || text.contains("friendsJoinedLine") || text.contains("friendsNoticeLine")
             #expect(gated, "ungated friends line: \(text)")
         }
     }

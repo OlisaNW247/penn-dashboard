@@ -67,13 +67,13 @@ struct NextDueEntryView: View {
             case .systemSmall:
                 SmallView(item: entry.snapshot.items.first)
             case .systemMedium:
-                MediumView(items: Array(entry.snapshot.items.prefix(3)))
+                MediumView(items: Array(entry.snapshot.items.prefix(FriendsToday.line(entry.snapshot.friendsToday) == nil ? 3 : 2)), friendsToday: entry.snapshot.friendsToday)
             case .accessoryInline:
                 InlineView(item: entry.snapshot.items.first)
             case .accessoryCircular:
                 CircularView(items: entry.snapshot.items)
             case .accessoryRectangular:
-                RectangularView(items: Array(entry.snapshot.items.prefix(2)))
+                RectangularView(items: Array(entry.snapshot.items.prefix(2)), friendsToday: entry.snapshot.friendsToday)
             default:
                 SmallView(item: entry.snapshot.items.first)
             }
@@ -179,6 +179,8 @@ private struct SmallView: View {
 
 private struct MediumView: View {
     let items: [WidgetItem]
+    /// Friends in today's classes; a quiet last line when there is room.
+    var friendsToday: Int?
 
     var body: some View {
         Group {
@@ -188,6 +190,14 @@ private struct MediumView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(items, id: \.self) { item in
                         NextDueRow(item: item)
+                    }
+                    // Three rows fill the widget, so the entry passes two
+                    // when this line is there.
+                    if let line = FriendsToday.line(friendsToday) {
+                        Text(line)
+                            .font(.system(.caption2, design: .rounded))
+                            .foregroundStyle(Palette.courseGrey)
+                            .lineLimit(1)
                     }
                 }
                 .padding(12)
@@ -304,6 +314,7 @@ private struct CircularView: View {
 
 private struct RectangularView: View {
     let items: [WidgetItem]
+    var friendsToday: Int?
 
     var body: some View {
         ZStack {
@@ -315,6 +326,11 @@ private struct RectangularView: View {
                         .lineLimit(1)
                     if items.count > 1 {
                         Text(items[1].title)
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if let line = FriendsToday.line(friendsToday) {
+                        Text(line)
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
