@@ -51,6 +51,9 @@ export interface FriendsDeps {
   env?: (key: string) => string | undefined;
   /** Passed through to the version check (tests inject a manifest). */
   version?: Partial<VersionOptions>;
+  /** Penn Labs requests for "took it with your professor"; defaults to the
+   *  global `fetch`. Tests inject a fake and never reach the network. */
+  fetchImpl?: typeof fetch;
 }
 
 export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Response> {
@@ -100,6 +103,9 @@ export async function handleFriends(req: Request, deps: FriendsDeps): Promise<Re
       push: deps.push,
       pushEnabled: env("LHF_FRIENDS_PUSH_ENABLED") === "1",
       log: (line) => console.log(line),
+      // LHF_FRIENDS_PROFESSORS=0 switches the Penn Labs lookups off without
+      // a deploy; every answer is then exactly what it was before the flag.
+      professors: env("LHF_FRIENDS_PROFESSORS") === "0" ? undefined : { fetchImpl: deps.fetchImpl ?? ((input, init) => fetch(input, init)) },
     };
 
     let result: unknown;

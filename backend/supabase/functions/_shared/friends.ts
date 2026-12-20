@@ -21,6 +21,15 @@
 import type { CourseRow, FriendProfile, FriendsStore, PushTokenRow, ReportReason } from "./friendsStore.ts";
 import type { EmailSender } from "./email.ts";
 import { HttpError } from "./http.ts";
+import {
+  instructorsFor,
+  type ProfessorOptions,
+  ProfessorResolver,
+  type ProfessorWant,
+  sharesInstructor,
+  termToSemester,
+} from "./friendProfessors.ts";
+import { academicSemester } from "./catalog.ts";
 
 // --- constants ---------------------------------------------------------------
 
@@ -130,6 +139,7 @@ const LOCAL_PART = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const COURSE_CODE = /^[A-Z]{2,5} \d{3,4}[A-Z]?$/;
 const PHONE_HASH = /^[0-9a-f]{64}$/;
 const NAME_CHARS = /^[\p{L} .'’-]+$/u;
+const PAST_SECTION = /^[0-9]{1,4}$/;
 const PUSH_TOKEN = /^[0-9a-fA-F]{64,200}$/;
 
 /** Lowercase and trim, then the host must be on the list and the local part
@@ -243,6 +253,9 @@ export interface FriendsContext {
   pushEnabled?: boolean;
   /** One counts-only line per request; never a hash, id, name or emoji. */
   log?: (line: string) => void;
+  /** Turns on "took it with your professor" (`sameProfessor`). Absent means
+   *  the flag is never computed and no Penn Labs request is made. */
+  professors?: ProfessorOptions;
 }
 
 export interface PersonShape {
@@ -555,6 +568,8 @@ interface ClassRow {
   code: string;
   name: string | null;
   term: string | null;
+  /** Only for the professor comparison; no answer shape copies it. */
+  section?: string;
 }
 
 /** Drops every Canvas site that is not a class (its code does not
@@ -563,7 +578,7 @@ function classRows(rows: CourseRow[]): ClassRow[] {
   const out: ClassRow[] = [];
   for (const r of rows) {
     const code = normalizeCourseCode(r.code);
-    if (code) out.push({ userId: r.userId, courseId: r.courseId, code, name: r.name, term: r.term });
+    if (code) out.push({ userId: r.userId, courseId: r.courseId, code, name: r.name, term: r.term, ...(r.section ? { section: r.section } : {}) });
   }
   return out;
 }
@@ -739,7 +754,7 @@ export async function putPastCourses(ctx: FriendsContext, userId: string, input:
   if (!Array.isArray(input.courses)) throw bad("courses must be a list");
   const profile = await ctx.store.getProfile(userId);
   if (!profile || !profile.visible) throw new HttpError(409, "not_visible", "turn on visibility first");
-  const out: Array<{ code: string; term: string }> = [];
+  const out: Array<{ code: string; term: string; section?: string }> = [];
   const seen = new Set<string>();
   for (const item of input.courses.slice(0, 500)) {
     if (!isRecord(item)) continue;
@@ -747,7 +762,10 @@ export async function putPastCourses(ctx: FriendsContext, userId: string, input:
     const term = normalizeTerm(item.term);
     if (!code || !term || seen.has(`${code}|${term}`)) continue;
     seen.add(`${code}|${term}`);
-    out.push({ code, term });
+    // A section that is not 1 to 4 digits is dropped, not an error: the class
+    // is still stored, it just cannot say which professor it had.
+    const section = typeof item.section === "string" && PAST_SECTION.test(item.section) ? item.section : undefined;
+    out.push(section === undefined ? { code, term } : { code, term, section });
     if (out.length >= PAST_MAX) break;
   }
   await ctx.store.replacePastCourses(userId, out);
@@ -903,8 +921,63 @@ export async function friendsInCourse(ctx: FriendsContext, userId: string, input
 
 export interface TookEntry {
   code: string;
-  took: Array<PersonShape & { term: string | null }>;
+  /** `sameProfessor` is present (and true) only for someone who took the
+   *  class with a lecture instructor the caller has now. Never false. */
+  took: Array<PersonShape & { term: string | null; sameProfessor?: true }>;
   taking: PersonShape[];
+}
+
+/** One past class to compare with the caller's current professor. */
+interface ProfessorFact {
+  /** Identifies the row in the answer; opaque to the resolver. */
+  key: string;
+  code: string;
+  term: string | null;
+  section?: string;
+}
+
+/** The `key`s of the facts whose lecture instructors include one of the
+ *  caller's current lecture instructors for the same course code. Every
+ *  doubt (no `professors` option, the caller is not in the class now, no
+ *  section where the sections differ, a failed or late Penn Labs answer) is
+ *  simply a key left out: the caller must not be able to tell a different
+ *  professor from an unknown one. Never throws. */
+async function sameProfessorKeys(ctx: FriendsContext, callerRows: ClassRow[], facts: ProfessorFact[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!ctx.professors || facts.length === 0) return out;
+  try {
+    const currentSemester = academicSemester(ctx.now);
+    const callerSections = new Map<string, Array<string | undefined>>();
+    for (const r of callerRows) callerSections.set(r.code, [...(callerSections.get(r.code) ?? []), r.section]);
+
+    // The caller's current classes first, so a spent fetch budget never
+    // leaves the one thing every answer needs unknown.
+    const wants: ProfessorWant[] = [];
+    const candidates = facts.filter((f) => callerSections.has(f.code) && termToSemester(f.term) !== null);
+    if (candidates.length === 0) return out;
+    for (const code of new Set(candidates.map((f) => f.code))) wants.push({ code, semester: currentSemester });
+    for (const f of candidates) wants.push({ code: f.code, semester: termToSemester(f.term)! });
+
+    const resolver = new ProfessorResolver(ctx.store, ctx.professors, ctx.now, ctx.log);
+    await resolver.load(wants);
+
+    const callerSets = new Map<string, string[]>();
+    for (const [code, sections] of callerSections) {
+      const map = resolver.lectures(code, currentSemester);
+      const union = new Set<string>();
+      for (const section of sections) for (const k of instructorsFor(map, section) ?? []) union.add(k);
+      if (union.size > 0) callerSets.set(code, [...union]);
+    }
+    for (const f of candidates) {
+      const callerSet = callerSets.get(f.code);
+      if (!callerSet) continue;
+      const theirs = instructorsFor(resolver.lectures(f.code, termToSemester(f.term)!), f.section);
+      if (sharesInstructor(callerSet, theirs)) out.add(f.key);
+    }
+  } catch {
+    // Unknown, never an error in a friends answer.
+  }
+  return out;
 }
 
 export async function tookCourses(ctx: FriendsContext, userId: string, input: Record<string, unknown>): Promise<{ courses: TookEntry[] }> {
@@ -916,13 +989,17 @@ export async function tookCourses(ctx: FriendsContext, userId: string, input: Re
   const rel = await loadRelations(ctx.store, self);
   if (rel.friends.length === 0) return { courses: [] };
   const ids = rel.friends.map((f) => f.userId);
+  // The caller's own current classes ride along for the professor
+  // comparison; the `taking` list below only ever reads friends' rows.
   const [past, current, hidden] = await Promise.all([
     ctx.store.pastCourses(ids, codes),
-    ctx.store.currentCourses(ids, currentSince(ctx.now)),
+    ctx.store.currentCourses(ctx.professors ? [userId, ...ids] : ids, currentSince(ctx.now)),
     ctx.store.hiddenCourses(ids),
   ]);
   const byId = new Map(rel.friends.map((f) => [f.userId, f]));
   const out: TookEntry[] = [];
+  const facts: ProfessorFact[] = [];
+  const items = new Map<string, TookEntry["took"][number]>();
   for (const code of codes) {
     const took: TookEntry["took"] = [];
     const seenTook = new Set<string>();
@@ -932,7 +1009,11 @@ export async function tookCourses(ctx: FriendsContext, userId: string, input: Re
       const key = `${r.userId}|${r.term}`;
       if (seenTook.has(key)) continue;
       seenTook.add(key);
-      took.push({ ...person(p), term: r.term });
+      const item: TookEntry["took"][number] = { ...person(p), term: r.term };
+      took.push(item);
+      const factKey = `${code}|${key}`;
+      items.set(factKey, item);
+      facts.push({ key: factKey, code, term: r.term, ...(r.section ? { section: r.section } : {}) });
     }
     const taking: PersonShape[] = [];
     const seenTaking = new Set<string>();
@@ -947,13 +1028,22 @@ export async function tookCourses(ctx: FriendsContext, userId: string, input: Re
     taking.sort((a, b) => (a.id < b.id ? -1 : 1));
     out.push({ code, took, taking });
   }
+  const callerRows = classRows(current).filter((r) => r.userId === userId);
+  const same = await sameProfessorKeys(ctx, callerRows, facts);
+  for (const key of same) {
+    const item = items.get(key);
+    if (item) item.sameProfessor = true;
+  }
+  // Array.prototype.sort is stable: people with the flag first, the rest in
+  // the order they already had.
+  if (same.size > 0) for (const entry of out) entry.took.sort((a, b) => Number(b.sameProfessor === true) - Number(a.sameProfessor === true));
   return { courses: out };
 }
 
 export interface FriendDetail extends PersonShape {
   classYear: number | null;
   sharedNow: SharedShape[];
-  tookYours: Array<{ code: string; term: string | null }>;
+  tookYours: Array<{ code: string; term: string | null; sameProfessor?: true }>;
   bothTook: Array<{ code: string; term: string | null }>;
   boop: BoopState;
 }
@@ -990,18 +1080,27 @@ export async function friendDetail(ctx: FriendsContext, userId: string, input: R
   const tookYours: FriendDetail["tookYours"] = [];
   const bothTook: FriendDetail["bothTook"] = [];
   const seen = new Set<string>();
+  const facts: ProfessorFact[] = [];
   for (const r of friendPast) {
     const code = normalizeCourseCode(r.code);
     if (!code || hides(hidden, friend.userId, code)) continue;
     const key = `${code}|${r.term}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (selfCodes.has(code)) tookYours.push({ code, term: r.term });
+    if (selfCodes.has(code)) {
+      tookYours.push({ code, term: r.term });
+      facts.push({ key, code, term: r.term, ...(r.section ? { section: r.section } : {}) });
+    }
     if (selfPastCodes.has(code)) bothTook.push({ code, term: r.term });
+  }
+  const same = await sameProfessorKeys(ctx, current.filter((r) => r.userId === userId), facts);
+  for (const row of tookYours) {
+    if (same.has(`${row.code}|${row.term}`)) row.sameProfessor = true;
   }
   const order = (a: { code: string; term: string | null }, b: { code: string; term: string | null }) =>
     `${a.code}|${a.term}` < `${b.code}|${b.term}` ? -1 : 1;
   tookYours.sort(order);
+  if (same.size > 0) tookYours.sort((a, b) => Number(b.sameProfessor === true) - Number(a.sameProfessor === true));
   bothTook.sort(order);
   return {
     id: friend.userId,

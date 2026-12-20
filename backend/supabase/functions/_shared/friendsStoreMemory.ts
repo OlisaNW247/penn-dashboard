@@ -13,6 +13,7 @@ import type {
   CourseRow,
   FriendProfile,
   FriendsStore,
+  InstructorCacheRow,
   MatchRow,
   PendingCode,
   PushTokenRow,
@@ -30,6 +31,8 @@ export interface SeededEnrollment {
   name: string | null;
   term: string | null;
   lastSeenAt: Date;
+  /** `courses.section` of the Canvas site, when the test sets one. */
+  section?: string | null;
 }
 
 export class MemoryFriendsStore implements FriendsStore {
@@ -37,7 +40,9 @@ export class MemoryFriendsStore implements FriendsStore {
   readonly codes = new Map<string, PendingCode>();
   readonly profiles = new Map<string, FriendProfile>();
   readonly hidden = new Map<string, string[]>();
-  readonly past = new Map<string, Array<{ code: string; term: string }>>();
+  readonly past = new Map<string, Array<{ code: string; term: string; section?: string }>>();
+  /** `friend_course_instructors`, keyed `code|semester`. */
+  readonly instructors = new Map<string, InstructorCacheRow>();
   readonly enrollments: SeededEnrollment[] = [];
   readonly matches = new Map<string, MatchRow>();
   readonly blockRows = new Map<string, { userId: string; blockedId: string; at: Date }>();
@@ -63,9 +68,17 @@ export class MemoryFriendsStore implements FriendsStore {
   // --- test hooks -------------------------------------------------------------
 
   /** Seeds one current class for a user (the `enrollments` row joined to `courses`). */
-  setEnrollment(userId: string, courseId: string, code: string, name: string | null, term: string | null, lastSeenAt: Date): void {
+  setEnrollment(
+    userId: string,
+    courseId: string,
+    code: string,
+    name: string | null,
+    term: string | null,
+    lastSeenAt: Date,
+    section: string | null = null,
+  ): void {
     const i = this.enrollments.findIndex((e) => e.userId === userId && e.courseId === courseId);
-    const row: SeededEnrollment = { userId, courseId, code, name, term, lastSeenAt };
+    const row: SeededEnrollment = { userId, courseId, code, name, term, lastSeenAt, section };
     if (i >= 0) this.enrollments[i] = row;
     else this.enrollments.push(row);
   }
@@ -293,7 +306,7 @@ export class MemoryFriendsStore implements FriendsStore {
     return Promise.resolve(out);
   }
 
-  replacePastCourses(userId: string, courses: Array<{ code: string; term: string }>): Promise<void> {
+  replacePastCourses(userId: string, courses: Array<{ code: string; term: string; section?: string }>): Promise<void> {
     if (courses.length === 0) this.past.delete(userId);
     else this.past.set(userId, courses.map((c) => ({ ...c })));
     return Promise.resolve();
@@ -304,7 +317,7 @@ export class MemoryFriendsStore implements FriendsStore {
     for (const id of userIds) {
       for (const c of this.past.get(id) ?? []) {
         if (codes && !codes.includes(c.code)) continue;
-        out.push({ userId: id, courseId: null, code: c.code, name: null, term: c.term });
+        out.push({ userId: id, courseId: null, code: c.code, name: null, term: c.term, ...(c.section ? { section: c.section } : {}) });
       }
     }
     return Promise.resolve(out);
@@ -315,9 +328,32 @@ export class MemoryFriendsStore implements FriendsStore {
     const out: CourseRow[] = [];
     for (const e of this.enrollments) {
       if (!wanted.has(e.userId) || e.lastSeenAt.getTime() < since.getTime()) continue;
-      out.push({ userId: e.userId, courseId: e.courseId, code: e.code, name: e.name, term: e.term });
+      out.push({
+        userId: e.userId,
+        courseId: e.courseId,
+        code: e.code,
+        name: e.name,
+        term: e.term,
+        ...(e.section ? { section: e.section } : {}),
+      });
     }
     return Promise.resolve(out);
+  }
+
+  // --- instructor cache -------------------------------------------------------
+
+  instructorCache(pairs: Array<{ code: string; semester: string }>): Promise<InstructorCacheRow[]> {
+    const out: InstructorCacheRow[] = [];
+    for (const p of pairs) {
+      const row = this.instructors.get(`${p.code}|${p.semester}`);
+      if (row) out.push({ ...row, lecture: structuredClone(row.lecture) });
+    }
+    return Promise.resolve(out);
+  }
+
+  putInstructorCache(row: InstructorCacheRow): Promise<void> {
+    this.instructors.set(`${row.code}|${row.semester}`, { ...row, lecture: structuredClone(row.lecture) });
+    return Promise.resolve();
   }
 
   // --- matches ----------------------------------------------------------------

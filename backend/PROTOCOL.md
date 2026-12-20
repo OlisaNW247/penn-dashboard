@@ -2551,8 +2551,12 @@ setting anything without a profile (the getter answers `visible: false` and
 claim (held or contested). Turning it off also deletes the caller's past
 classes.
 
-**`past_courses`** `{ "courses": [ { "code": "CIS 1200", "term": "fall 2025" } ] }`:
-replaces the caller's past classes. Invalid or duplicate entries are
+**`past_courses`** `{ "courses": [ { "code": "CIS 1200", "term": "fall 2025",
+"section": "001" } ] }`: replaces the caller's past classes. `section` is
+optional, a string of 1 to 4 digits; anything else (a longer string, letters,
+a number) is dropped and the class is kept with no section. It is stored only
+so `took` and `friend` can say a friend had the caller's professor, and no
+answer ever carries it. Invalid or duplicate entries are
 dropped, at most 80 kept. `{ "stored": n }`. `400 bad_request` for a
 non-list; `409 not_visible` unless the caller is visible.
 
@@ -2590,6 +2594,35 @@ that or for a non-list):
     "taking": [ { "id": "<uuid>", "firstName": "Priya", "lastName": "S" } ] } ] }
 ```
 One entry per requested code that has anyone; hidden codes respected.
+
+A `took` person may carry one more key, `"sameProfessor": true`. It is
+present only when ALL hold: the caller is in that course code now and has a
+known current lecture instructor set (their own section's when `courses.section`
+names a lecture section, else only when every lecture section of the course
+shares one instructor set); the friend's lecture instructor set for the term
+they took it is known (their stored section when it is a lecture section,
+else only when every lecture section that term shared one set); and the two
+sets share an instructor. Otherwise the key is absent: never `false`, and
+never a section, an instructor name or an id. People with the flag come
+first in `took`, the rest in their usual order. The same key may appear on a
+`tookYours` row of `friend`, under the same rule. `bothTook` rows never carry
+it (the caller is not in that class now).
+
+Instructors come from Penn Labs' public course API
+(`penncoursereview.com/api/base/{semester}/courses/{code}/`, the source
+`catalog.ts` reads) for the term converted to Penn's code (`fall 2025` is
+`2025C`, `spring` `A`, `summer` `B`; any other term form is "unknown"). Only
+lecture sections count (activity `LEC`, else the course's primary activity);
+recitation and lab instructors never do. An instructor is keyed by Penn Labs'
+instructor id when present, else the lowercased name with whitespace
+collapsed. Answers are cached in `friend_course_instructors` (below), public
+course data with no user id: a past semester is never fetched again once it
+has instructors, an empty row (a 404, or no listed lecture instructor) is
+retried after 7 days, and the current semester after 24 hours. A request
+makes at most 6 uncached Penn Labs fetches, concurrently, under one overall
+deadline of 2.8 s (2.5 s each); whatever has not answered is unknown this
+time and resolves on a later request. A failure never fails the answer.
+`LHF_FRIENDS_PROFESSORS=0` turns the lookups off, and then no key appears.
 
 **`friend`** `{ "userId" }`: `404 not_found` unless the id is a friend of an
 active caller. Otherwise
@@ -2711,7 +2744,12 @@ profile cascade when it is deleted, whichever side of the row it is on.
   (unique) and a parked claim when the number was held, class year,
   `visible`, `suspended_at`.
 - `friend_hidden_courses`: codes a user hides.
-- `friend_past_courses`: code and term a visible user listed.
+- `friend_past_courses`: code, term and optional section (`20261220090000_friend_professors.sql`,
+  1 to 4 digits, checked in the table) a visible user listed.
+- `friend_course_instructors` (same migration): `(code, semester)` primary
+  key, `lecture` jsonb (lecture section number to instructor keys),
+  `fetched_at`. A cache of Penn Labs' public answer; no user id, so a profile
+  delete leaves it alone.
 - `friend_matches`: directed rows "user has other as a contact", with
   confirmed and rejected times.
 - `friend_blocks`: who blocked whom.
@@ -2856,6 +2894,14 @@ a 502 on a real phone while a 53-word one succeeded.
 
 ## Limitations recorded on purpose
 
+- "Took it with your professor" (`sameProfessor`) needs a section or a
+  single-instructor course. A friend whose past class has no stored section
+  (older phones, or Canvas gave none), in a course whose lecture sections had
+  different instructors, gets no flag, and neither does a caller whose own
+  section is unknown in such a course. Co-taught sections match on any shared
+  instructor. Penn Labs' answer for a past semester is read as it is today;
+  its exact shape for old terms (instructor ids, whether `instructors` is
+  filled) has not been checked from a real request.
 - Friends profile pictures are not moderated beyond report and suspension.
   The server checks size and the JPEG signature only, never the content, and
   does not re-encode, so a file that begins like a JPEG is stored as sent.

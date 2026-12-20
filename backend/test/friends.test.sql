@@ -20,7 +20,7 @@ begin
     'friend_rate_limits', 'friend_email_codes', 'friend_profiles', 'friend_hidden_courses',
     'friend_past_courses', 'friend_matches', 'friend_blocks', 'friend_boops',
     'friend_reports', 'friend_push_tokens', 'friend_tombstones', 'friend_block_tombstones',
-    'friend_avatars', 'friend_reports_open'
+    'friend_avatars', 'friend_course_instructors', 'friend_reports_open'
   ] loop
     foreach r in array array['anon', 'authenticated'] loop
       foreach p in array array['select', 'insert', 'update', 'delete'] loop
@@ -316,6 +316,49 @@ begin
     raise exception 'a picture survived its profile';
   end if;
   checks := checks + 4;
+
+  -- (n) a past class's section: 1 to 4 digits or null, nothing else; and the
+  -- instructor cache takes a row, replaces it, and refuses a null lecture.
+  -- Every earlier profile is gone by now; u3's auth row remains.
+  insert into public.friend_profiles (user_id, email, email_key, verified_at)
+  values (u3, 'zed9@upenn.edu', repeat('f6', 32), now());
+  insert into public.friend_past_courses (user_id, code, term, section) values (u3, 'CIS 2400', 'fall 2025', '001');
+  insert into public.friend_past_courses (user_id, code, term, section) values (u3, 'CIS 1200', 'fall 2025', null);
+  insert into public.friend_past_courses (user_id, code, term) values (u3, 'MATH 1400', 'fall 2025');
+  if (select count(*) from public.friend_past_courses where user_id = u3 and section is null) <> 2 then
+    raise exception 'a class with no section was not stored with a null section';
+  end if;
+  foreach got in array array['abc', '12345', '', '0 1'] loop
+    begin
+      insert into public.friend_past_courses (user_id, code, term, section) values (u3, 'PHYS 0150', 'fall 2025', got);
+      raise exception 'section % was accepted', got;
+    exception when check_violation then
+      null;
+    end;
+  end loop;
+  checks := checks + 2 + 4;
+
+  insert into public.friend_course_instructors (code, semester, lecture) values ('CIS 2400', '2025C', '{"001": ["1234"]}');
+  insert into public.friend_course_instructors (code, semester, lecture) values ('CIS 2400', '2025C', '{"001": ["99"]}')
+    on conflict (code, semester) do update set lecture = excluded.lecture, fetched_at = now();
+  if (select count(*) from public.friend_course_instructors) <> 1
+     or (select lecture ->> '001' from public.friend_course_instructors) <> '["99"]' then
+    raise exception 'the instructor cache did not replace its row';
+  end if;
+  begin
+    insert into public.friend_course_instructors (code, semester, lecture) values ('CIS 1200', '2025C', null);
+    raise exception 'a null lecture was accepted';
+  exception when not_null_violation then
+    null;
+  end;
+  delete from public.friend_profiles where user_id = u3;
+  if not exists (select 1 from public.friend_course_instructors where code = 'CIS 2400') then
+    raise exception 'the public instructor cache went with a profile';
+  end if;
+  if exists (select 1 from public.friend_past_courses where user_id = u3) then
+    raise exception 'past classes survived their profile';
+  end if;
+  checks := checks + 3;
 
   raise notice 'friends: % checks passed', checks + 0;
 end $$;

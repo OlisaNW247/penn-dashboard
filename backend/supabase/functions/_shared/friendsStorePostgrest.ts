@@ -26,6 +26,7 @@ import {
   type CourseRow,
   type FriendProfile,
   type FriendsStore,
+  type InstructorCacheRow,
   type MatchRow,
   type PendingCode,
   type PushTokenRow,
@@ -287,16 +288,16 @@ export class PostgrestFriendsStore implements FriendsStore {
     return out;
   }
 
-  async replacePastCourses(userId: string, courses: Array<{ code: string; term: string }>): Promise<void> {
+  async replacePastCourses(userId: string, courses: Array<{ code: string; term: string; section?: string }>): Promise<void> {
     const del = await this.client.from("friend_past_courses").delete().eq("user_id", userId);
     if (del.error) throw del.error;
     const seen = new Set<string>();
-    const rows: Array<{ user_id: string; code: string; term: string }> = [];
+    const rows: Array<{ user_id: string; code: string; term: string; section: string | null }> = [];
     for (const c of courses) {
       const k = `${c.code}|${c.term}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      rows.push({ user_id: userId, code: c.code, term: c.term });
+      rows.push({ user_id: userId, code: c.code, term: c.term, section: c.section ?? null });
     }
     if (rows.length === 0) return;
     const { error } = await this.client.from("friend_past_courses").upsert(rows, { onConflict: "user_id,code,term", ignoreDuplicates: true });
@@ -310,12 +311,19 @@ export class PostgrestFriendsStore implements FriendsStore {
     for (const ids of chunk(unique(userIds))) {
       for (const cs of codeChunks) {
         const rows = await this.pages((from, to) => {
-          let q = this.client.from("friend_past_courses").select("user_id, code, term").in("user_id", ids);
+          let q = this.client.from("friend_past_courses").select("user_id, code, term, section").in("user_id", ids);
           if (cs) q = q.in("code", cs);
           return q.order("user_id").order("code").order("term").range(from, to);
         });
         for (const r of rows) {
-          out.push({ userId: r.user_id as string, courseId: null, code: r.code as string, name: null, term: (r.term as string | null) ?? null });
+          out.push({
+            userId: r.user_id as string,
+            courseId: null,
+            code: r.code as string,
+            name: null,
+            term: (r.term as string | null) ?? null,
+            ...(typeof r.section === "string" ? { section: r.section } : {}),
+          });
         }
       }
     }
@@ -333,16 +341,17 @@ export class PostgrestFriendsStore implements FriendsStore {
     }
     if (enrolled.length === 0) return [];
 
-    const info = new Map<string, { code: string; name: string | null; term: string | null }>();
+    const info = new Map<string, { code: string; name: string | null; term: string | null; section?: string }>();
     for (const ids of chunk(unique(enrolled.map((e) => e.courseId)))) {
       const rows = await this.pages((from, to) =>
-        this.client.from("courses").select("course_id, code, name, term").in("course_id", ids).order("course_id").range(from, to)
+        this.client.from("courses").select("course_id, code, name, term, section").in("course_id", ids).order("course_id").range(from, to)
       );
       for (const r of rows) {
         info.set(String(r.course_id), {
           code: r.code as string,
           name: (r.name as string | null) ?? null,
           term: (r.term as string | null) ?? null,
+          ...(typeof r.section === "string" ? { section: r.section } : {}),
         });
       }
     }
@@ -351,9 +360,47 @@ export class PostgrestFriendsStore implements FriendsStore {
     for (const e of enrolled) {
       const c = info.get(e.courseId);
       if (!c) continue;
-      out.push({ userId: e.userId, courseId: e.courseId, code: c.code, name: c.name, term: c.term });
+      out.push({
+        userId: e.userId,
+        courseId: e.courseId,
+        code: c.code,
+        name: c.name,
+        term: c.term,
+        ...(c.section !== undefined ? { section: c.section } : {}),
+      });
     }
     return out;
+  }
+
+  // --- instructor cache -------------------------------------------------
+
+  async instructorCache(pairs: Array<{ code: string; semester: string }>): Promise<InstructorCacheRow[]> {
+    if (pairs.length === 0) return [];
+    const wanted = new Set(pairs.map((p) => `${p.code}|${p.semester}`));
+    const out: InstructorCacheRow[] = [];
+    for (const codes of chunk(unique(pairs.map((p) => p.code)))) {
+      const rows = await this.pages((from, to) =>
+        this.client.from("friend_course_instructors").select("code, semester, lecture, fetched_at").in("code", codes)
+          .order("code").order("semester").range(from, to)
+      );
+      for (const r of rows) {
+        const code = r.code as string;
+        const semester = r.semester as string;
+        if (!wanted.has(`${code}|${semester}`)) continue;
+        const lecture = r.lecture;
+        if (typeof lecture !== "object" || lecture === null || Array.isArray(lecture)) continue;
+        out.push({ code, semester, lecture: lecture as Record<string, string[]>, fetchedAt: new Date(r.fetched_at as string) });
+      }
+    }
+    return out;
+  }
+
+  async putInstructorCache(row: InstructorCacheRow): Promise<void> {
+    const { error } = await this.client.from("friend_course_instructors").upsert(
+      { code: row.code, semester: row.semester, lecture: row.lecture, fetched_at: row.fetchedAt.toISOString() },
+      { onConflict: "code,semester" },
+    );
+    if (error) throw error;
   }
 
   // --- matches ----------------------------------------------------------

@@ -37,7 +37,8 @@ per class, never who they are.
   as digits. We do not check that the number is yours.
 - Your year, if you type one.
 - The classes you took, read from Canvas on your phone: course code and
-  term only.
+  term, and the section number of each (stored so the app can tell a friend
+  they had your professor; it is never shown).
 
 We already keep which Canvas courses your account is in, without knowing
 who you are. Turning on friends connects that list to your name.

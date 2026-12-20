@@ -108,6 +108,23 @@ export interface CourseRow {
   code: string;
   name: string | null;
   term: string | null;
+  /** The section number ("001"): on a past class, what the phone uploaded
+   *  with it; on a current class, `courses.section`. Present only when
+   *  known, so a row without one keeps the shape it always had. Used inside
+   *  the server to compare professors and never copied into an answer. */
+  section?: string;
+}
+
+/** One cached Penn Labs answer: lecture section number -> instructor keys
+ *  (Penn Labs instructor id, else the lowercased name). Public course data,
+ *  no user id. */
+export interface InstructorCacheRow {
+  /** The friends form of a course code, "CIS 2400". */
+  code: string;
+  /** Penn Labs' semester code, "2025C". */
+  semester: string;
+  lecture: Record<string, string[]>;
+  fetchedAt: Date;
 }
 
 export type ReportReason = "impersonation" | "harassment" | "not_a_student" | "other";
@@ -182,14 +199,23 @@ export interface FriendsStore {
   setHiddenCourses(userId: string, codes: string[]): Promise<void>;
   /** Hidden codes per user; a user with none is absent from the map. */
   hiddenCourses(userIds: string[]): Promise<Map<string, string[]>>;
-  /** Replaces the user's past classes. */
-  replacePastCourses(userId: string, courses: Array<{ code: string; term: string }>): Promise<void>;
+  /** Replaces the user's past classes. `section` is optional and already
+   *  validated (1 to 4 digits) by `friends.ts`; the table checks it too. */
+  replacePastCourses(userId: string, courses: Array<{ code: string; term: string; section?: string }>): Promise<void>;
   /** Past classes of these users; when `codes` is given, only those codes. */
   pastCourses(userIds: string[], codes?: string[]): Promise<CourseRow[]>;
   /** Current classes of these users: their `enrollments` rows seen at or
    *  after `since`, joined to `courses` for code, name and term. The store
    *  returns every such row; `friends.ts` drops sites that are not classes. */
   currentCourses(userIds: string[], since: Date): Promise<CourseRow[]>;
+
+  // --- instructor cache -------------------------------------------------
+  /** The cached lecture instructors for these (course code, semester)
+   *  pairs; a pair never cached is absent. Public course data with no user
+   *  id (`friend_course_instructors`). */
+  instructorCache(pairs: Array<{ code: string; semester: string }>): Promise<InstructorCacheRow[]>;
+  /** Stores or replaces one cache row. */
+  putInstructorCache(row: InstructorCacheRow): Promise<void>;
 
   // --- matches ----------------------------------------------------------
   /** Upserts one row per `otherId`: a new row gets `matchedAt = lastSeenAt

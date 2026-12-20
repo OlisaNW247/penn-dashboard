@@ -586,6 +586,30 @@ const USER_AGENT = "LowHangingFruit/1 (student dashboard; contact in repo)";
 export async function fetchCatalogCourse(
   options: FetchCatalogCourseOptions,
 ): Promise<CatalogCourseRow | undefined> {
+  const answer = await fetchPennLabsCourseJSON(options);
+  if (answer.body === undefined) return undefined;
+  return parsePennLabsCourse(answer.body);
+}
+
+/** What Penn Labs answered for one course, before any parsing. `status` is 0
+ *  when nothing answered (a network failure or the timeout), so a caller can
+ *  tell "Penn Labs has no such course that term" (404) from "could not ask".
+ *  `body` is the parsed JSON of an OK answer and absent otherwise, or when the
+ *  answer was not JSON. */
+export interface PennLabsCourseAnswer {
+  status: number;
+  body?: unknown;
+}
+
+/**
+ * The one place a Penn Labs course is fetched: `fetchCatalogCourse` parses its
+ * answer into a catalog row, and the friends feature reads the instructors
+ * out of the same answer (`friendProfessors.ts`; the row drops instructor ids
+ * on purpose, so it cannot be built from the parsed row). Never throws, and
+ * the timeout, headers and abort handling are exactly what
+ * `fetchCatalogCourse` always had.
+ */
+export async function fetchPennLabsCourseJSON(options: FetchCatalogCourseOptions): Promise<PennLabsCourseAnswer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs);
   try {
@@ -594,24 +618,34 @@ export async function fetchCatalogCourse(
       headers: { "User-Agent": USER_AGENT },
       signal: controller.signal,
     });
-    if (!response.ok) return undefined;
+    if (!response.ok) return { status: response.status };
 
     let body: unknown;
     try {
       body = await response.json();
     } catch {
-      return undefined;
+      return { status: response.status };
     }
-    return parsePennLabsCourse(body);
+    return { status: response.status, body };
   } catch {
     // Covers both a transport-level failure and the abort this function
     // itself triggers on timeout -- `AbortController.abort()` makes the
     // in-flight `fetch` reject, which lands here rather than needing its
     // own branch.
-    return undefined;
+    return { status: 0 };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The activity a course's "main" meeting is: lecture when there is one,
+ *  else the first of the known activities in this file's display order
+ *  (seminar, studio, ...), else the alphabetically first unknown code.
+ *  Undefined for an empty list. The same ordering `buildComponents` sorts
+ *  components by, so "primary" means what the first component means. */
+export function primaryActivity(activities: readonly string[]): string | undefined {
+  const sorted = [...new Set(activities)].sort((a, b) => activitySortKey(a).localeCompare(activitySortKey(b)));
+  return sorted[0];
 }
 
 // ---------------------------------------------------------------------

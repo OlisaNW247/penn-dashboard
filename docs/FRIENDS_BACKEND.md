@@ -181,6 +181,32 @@ non-users to diff against; at most daily is plenty).
   Never a time, room, section, email, number or hash. Tests pin the exact
   key sets.
 
+### Same professor
+
+`took` and `friend` can tell the caller that a friend took a class with a
+professor the caller has now: one optional key, `sameProfessor: true`, on
+that person (or `tookYours` row). It is never `false` and never carries a
+name, an id or a section, so "different professor" and "we do not know"
+look the same on the wire.
+
+How it works: the phone sends the section of each past class
+(`friend_past_courses.section`, 1 to 4 digits, stored for this and nothing
+else). The server converts the term to Penn's semester code (`fall 2025` to
+`2025C`) and reads the lecture instructors from Penn Labs' public course API,
+the same source `catalog.ts` uses, through the same fetch (timeouts, headers),
+keyed by Penn Labs' instructor id or else the lowercased name. It does not
+use `catalog_courses` for the current term, because that table keeps names
+only and the two sides must be keyed the same way. Results are cached in
+`friend_course_instructors` (public data, no user id). The caller's own
+section is `courses.section`. The flag needs both instructor sets known:
+a known lecture section, or a course whose lecture sections all share the
+same instructors. Recitation TAs are ignored. A request makes at most 6
+uncached fetches, concurrently, under one deadline of about 2.8 s; anything
+slower is unknown this time and filled in for the next request. People with
+the flag sort first. `LHF_FRIENDS_PROFESSORS=0` switches it off with no
+deploy. Unverified: Penn Labs' answer for old semesters from a real request;
+tests use fakes in Penn Labs' documented shape.
+
 ### Visibility
 
 `visible` is off on the server until the phone sets it, which it does when
@@ -385,6 +411,11 @@ functions.
    editor). It is additive and re-runnable. Check: the twelve `friend_*`
    tables exist with RLS on and no policies; `select * from
    public.friend_reports_open` returns no rows.
+5b. **Third migration**: apply `20261220090000_friend_professors.sql` after
+   the friends and avatars migrations (adds `friend_past_courses.section` and
+   the `friend_course_instructors` cache; additive, re-runnable). Check: the
+   table exists with RLS on and no policies. Apply it before deploying the
+   `friends` function that reads these columns.
 6. **Functions**, in this order:
    `node backend/scripts/deploy-function.mjs delete-account` (so deletion
    knows the new tables first), then `penn-verify`, then `friends`. All
