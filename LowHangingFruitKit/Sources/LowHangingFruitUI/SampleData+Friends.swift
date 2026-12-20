@@ -57,7 +57,8 @@ extension SampleData {
                 ])
             case "CIS 1210":
                 return FriendsTookCourse(code: code, took: [
-                    FriendsTook(id: "demo-sam", firstName: "Sam", lastName: "Ortiz", term: "spring 2026"),
+                    FriendsTook(id: "demo-sam", firstName: "Sam", lastName: "Ortiz", term: "spring 2026",
+                                sameProfessor: true),
                 ], taking: [
                     FriendsPerson(id: "demo-maya", firstName: "Maya", lastName: "Chen"),
                     FriendsPerson(id: "demo-jordan", firstName: "Jordan", lastName: "Lee"),
@@ -77,7 +78,8 @@ extension SampleData {
         guard let friend = friendsSnapshot().friend(id: id) else { return nil }
         return FriendsDetail(id: friend.id, firstName: friend.firstName, lastName: friend.lastName,
                              classYear: friend.classYear, sharedNow: friend.shared,
-                             tookYours: [PastCourse(code: "CIS 1200", term: "fall 2025")],
+                             tookYours: [PastCourse(code: "CIS 1200", term: "fall 2025"),
+                                        PastCourse(code: "CIS 1210", term: "spring 2026", sameProfessor: true)],
                              bothTook: [PastCourse(code: "MATH 1400", term: "spring 2026")], boop: friend.boop)
     }
 }

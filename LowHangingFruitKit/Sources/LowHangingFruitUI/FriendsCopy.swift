@@ -150,6 +150,24 @@ enum FriendsCopy {
         return "\(shown)\(more) \(names.count == 1 ? "is" : "are") in this class"
     }
 
+    static let sameProfessor = "same professor"
+
+    /// "maya took this with your professor", "maya, sam took this with your
+    /// professor", then "+n" past two names.
+    static func tookWithProfessor(names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        let shown = names.prefix(2).joined(separator: ", ")
+        let more = names.count > 2 ? " +\(names.count - 2)" : ""
+        return "\(shown)\(more) took this with your professor"
+    }
+
+    /// The opened card's one cobalt line. Friends in the class now win, and
+    /// nothing is added to that line; the professor line shows only when
+    /// nobody is in the class now.
+    static func cardLine(here: [String], professor: [String]) -> String? {
+        inThisClass(names: here) ?? tookWithProfessor(names: professor)
+    }
+
     static func hereNowCount(_ n: Int) -> String { "\(hereNow) · \(n)" }
     static func tookCount(_ n: Int) -> String { "\(tookIt) · \(n)" }
 

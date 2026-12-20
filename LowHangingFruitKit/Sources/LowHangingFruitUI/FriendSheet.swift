@@ -41,7 +41,7 @@ struct FriendSheet: View {
                 if let planned = detail?.tookYours, !planned.isEmpty {
                     FriendsSectionLabel(text: FriendsCopy.tookWhatYouPlan)
                     ForEach(planned, id: \.code) { item in
-                        classRow(item.code, trailing: item.term.lowercased(), mode: .tookIt)
+                        classRow(item.code, trailing: item.term.lowercased(), mode: .tookIt, sameProfessor: item.sameProfessor)
                     }
                 }
                 safety
@@ -111,7 +111,8 @@ struct FriendSheet: View {
         .padding(.top, 6)
     }
 
-    private func classRow(_ code: String, trailing: String, mode: FriendsClassMode) -> some View {
+    private func classRow(_ code: String, trailing: String, mode: FriendsClassMode,
+                          sameProfessor: Bool = false) -> some View {
         Button { friendsUI.openClass(code, mode) } label: {
             FriendsRowShell(pad: 11) {
                 HStack(spacing: 12) {
@@ -122,8 +123,7 @@ struct FriendSheet: View {
                 }
             } trailing: {
                 HStack(spacing: 6) {
-                    Text(trailing)
-                        .font(.lhfMono(12))
+                    FriendsTookTrailing(term: trailing, sameProfessor: sameProfessor)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Color.smoothMuted)

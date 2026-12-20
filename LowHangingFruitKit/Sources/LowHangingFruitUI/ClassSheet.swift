@@ -247,11 +247,7 @@ struct ClassSheet: View {
                 FriendsRowShell(pad: 9) {
                     personLabel(person.id, first: person.firstName, last: person.lastName, avatar: person.avatar)
                 } trailing: {
-                    if let term = person.term {
-                        Text(term.lowercased())
-                            .font(.lhfMono(12))
-                            .foregroundStyle(Color.smoothMuted)
-                    }
+                    FriendsTookTrailing(term: person.term, sameProfessor: person.sameProfessor)
                 }
             }
         }

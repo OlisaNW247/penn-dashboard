@@ -347,9 +347,10 @@ struct AssignmentCardView: View {
 
     // MARK: Friends (direction C, `docs/friends-ui/BUILD_SPEC_C.md`)
 
-    /// "maya, jordan are in this class", from the precomputed index.
+    /// "maya, jordan are in this class", or when nobody is in it now "maya took
+    /// this with your professor", from the precomputed index.
     private var friendsLine: String? {
-        FriendsCopy.inThisClass(names: friendsUI.index.names(for: item.assignment.course))
+        friendsUI.index.cardLine(for: item.assignment.course)
     }
 
     /// The class code with "· n" after it, a button that opens the class

@@ -11,16 +11,22 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
     public var updatedAt: Date?
     /// Friends per class code while the switch is off (counts, no names).
     public var locked: [String: Int]
+    /// Short names of friends who took a current class with the student's
+    /// professor, keyed by class code. From one `took` call per foreground
+    /// pass, kept here so the card reads it without asking anyone.
+    public var tookWithProfessor: [String: [String]]
 
     public static let empty = FriendsSnapshot(candidates: [], friends: [], boops: [], updatedAt: nil)
 
     public init(candidates: [FriendsPerson] = [], friends: [FriendsFriend] = [],
-                boops: [FriendsBoop] = [], updatedAt: Date? = nil, locked: [String: Int] = [:]) {
+                boops: [FriendsBoop] = [], updatedAt: Date? = nil, locked: [String: Int] = [:],
+                tookWithProfessor: [String: [String]] = [:]) {
         self.candidates = candidates
         self.friends = friends
         self.boops = boops
         self.updatedAt = updatedAt
         self.locked = locked
+        self.tookWithProfessor = tookWithProfessor
     }
 
     public init(list: FriendsList, at date: Date? = nil) {
@@ -28,7 +34,7 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
                   locked: list.locked)
     }
 
-    enum CodingKeys: String, CodingKey { case candidates, friends, boops, updatedAt, locked }
+    enum CodingKeys: String, CodingKey { case candidates, friends, boops, updatedAt, locked, tookWithProfessor }
 
     /// A file written before `locked` existed has no such key, and must still
     /// load: the cache is the card's first paint.
@@ -39,6 +45,7 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
         boops = try c.decode([FriendsBoop].self, forKey: .boops)
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         locked = (try? c.decodeIfPresent([String: Int].self, forKey: .locked)) ?? [:]
+        tookWithProfessor = (try? c.decodeIfPresent([String: [String]].self, forKey: .tookWithProfessor)) ?? [:]
     }
 
     public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty && locked.isEmpty }
@@ -60,6 +67,23 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
         return friends.filter { friend in
             friend.shared.contains { FriendsCourseCode.normalize($0.code) == key }
         }
+    }
+
+    /// From a `took` answer: per normalised code, the short names of people
+    /// flagged `sameProfessor`, in the server's order, once each. A code with
+    /// nobody flagged is left out.
+    public func professorNames(from courses: [FriendsTookCourse]) -> [String: [String]] {
+        let known = friends.map(\.person) + candidates
+        var out: [String: [String]] = [:]
+        for course in courses {
+            guard let key = FriendsCourseCode.normalize(course.code) else { continue }
+            var seen = Set<String>()
+            let flagged = course.took.filter { $0.sameProfessor && seen.insert($0.id).inserted }
+            guard !flagged.isEmpty else { continue }
+            let people = flagged.map { FriendsPerson(id: $0.id, firstName: $0.firstName, lastName: $0.lastName) }
+            out[key] = people.map { FriendsNames.short($0, among: known + people) }
+        }
+        return out
     }
 
     /// The number a card shows after its code. Zero hides the hint.

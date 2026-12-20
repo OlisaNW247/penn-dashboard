@@ -284,11 +284,15 @@ extension AppState {
         }
         guard generation == friendsGeneration else { return }
         let previous = friends
-        let next = FriendsSnapshot(list: current, at: now)
+        var next = FriendsSnapshot(list: current, at: now)
+        // The list answer knows nothing of professors; keep what the last
+        // `took` call found until this pass's call replaces it.
+        next.tookWithProfessor = previous.tookWithProfessor
         let joinedThisPass = recordFriendsJoined(previous: previous, current: next)
         recordFriendsTermDigest(snapshot: next, now: now, joinedThisPass: joinedThisPass)
         publishFriends(next)
 
+        await refreshFriendsProfessorLine(generation: generation)
         await uploadFriendsPastCoursesIfChanged(api: api, generation: generation, now: now)
     }
 
@@ -311,6 +315,19 @@ extension AppState {
         return PastCourses.finalize(fromDegree + fromCanvas)
     }
 
+    /// The opened card's "took this with your professor" data: ONE `took` call
+    /// for the current class codes, cached with the snapshot. An empty answer
+    /// (a failed call looks the same) keeps what was there.
+    private func refreshFriendsProfessorLine(generation: Int) async {
+        let codes = Array(Set(selectedCanvasCourseIDs().values.compactMap(FriendsCourseCode.normalize))).sorted()
+        guard !codes.isEmpty else { return }
+        let answer = await friendsWhoTook(codes: codes)
+        guard !answer.isEmpty, generation == friendsGeneration else { return }
+        var updated = friends
+        updated.tookWithProfessor = friends.professorNames(from: answer)
+        publishFriends(updated)
+    }
+
     private func uploadFriendsPastCoursesIfChanged(api: any FriendsAPI, generation: Int, now: Date) async {
         // Only a visible student uploads, so only then is Canvas asked.
         guard friendsSetup.visible else { return }
@@ -330,6 +347,7 @@ extension AppState {
                 friendsSetup = SampleData.friendsSetup(visible: false)
             } else {
                 friends = SampleData.friendsSnapshot(now: now)
+                friends.tookWithProfessor = friends.professorNames(from: SampleData.friendsTook(codes: ["CIS 1210"]))
             }
         }
         if !friendsSetup.loaded { friendsSetup = SampleData.friendsSetup() }

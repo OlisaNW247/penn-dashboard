@@ -3670,7 +3670,9 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/friends-2026-12-19` (2026-12-20, invite lines and the crop step): 5376 tests / 583 suites, the same single red, same command.**
+**Current on `claude/friends-2026-12-19` (2026-12-20, same professor): 5391 tests / 585 suites, the same single red, same command; Deno 1420 / 0 on the runner.**
+
+**Before it (2026-12-20, invite lines and the crop step): 5376 tests / 583 suites, the same single red, same command.**
 
 **Before it (2026-12-20, the growth pieces): 5366 tests / 582 suites, the same single red (one run also showed the known `LedgerSchemaRehearsalTests` flake, gone on the rerun), `swift test --no-parallel` alone on Olisa's Mac, simulator build green.**
 
@@ -7526,6 +7528,30 @@ none is a ship line.
   Frames of it were seen in the simulator (picture in, hand mid-wave, bar
   held back); the motion itself was not watched. 5382 tests / 584 suites,
   the known red and the known ledger flake.
+  **Same professor** (Olisa, 2026-12-20: "show you when your friends have,
+  in the past, taken a class with the same professor"): a past class may
+  carry its section (`section` on a `past_courses` item, from the Canvas
+  concluded course's name; migration `20261220090000_friend_professors.sql`
+  adds the column and the shared cache `friend_course_instructors`, public
+  data with no user id). `_shared/friendProfessors.ts` reads Penn Labs'
+  public course answer for the semester, keeps lecture instructors only,
+  and `took` / `friend` answers mark `sameProfessor: true` when the
+  friend's lecture instructor then is one of the caller's now (a section
+  on each side, or every lecture section sharing one instructor). Only the
+  mark is sent. At most 6 lookups a request; `LHF_FRIENDS_PROFESSORS=0`
+  turns them off. Phone: a "same professor" tag in the class and friend
+  sheets, and "maya took this with your professor" on an opened card when
+  no friend is in the class now (`tookWithProfessor` on the snapshot, one
+  `took` call per foreground pass). Deno 1420 / 0, `friends: 60 checks
+  passed`, Swift 5391 / 585 with the one known red. Penn Labs' real answer
+  for a past semester was read once from the Mac (2025C CIS-1210: sections
+  with `activity` and `instructors[{id,name}]`) and matches the parser.
+  Seen in the simulator: the tag on the class sheet. Unseen: the card
+  line (every sample class has a friend in it), a real lookup. Known:
+  `catalog.ts` was touched (`fetchPennLabsCourseJSON`), which `sync` and
+  `ask` also bundle; a Canvas past course whose kept name has no section
+  falls back to the one-instructor rule; three migrations now precede the
+  functions at deploy.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

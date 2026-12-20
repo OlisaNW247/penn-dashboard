@@ -29,7 +29,7 @@ public enum PastCourses {
             guard let code = FriendsCourseCode.normalize(parsed.code) else { continue }
             let term = parsed.term ?? site.termCode.flatMap(Term.init(code:))
             guard let term, term < current, let label = termLabel(code: term.code) else { continue }
-            out.append(PastCourse(code: code, term: label))
+            out.append(PastCourse(code: code, term: label, section: PastCourse.validSection(parsed.section)))
         }
         return finalize(out)
     }
@@ -50,12 +50,24 @@ public enum PastCourses {
         return finalize(out)
     }
 
-    /// Deduplicated and ordered newest term first, then by code, and capped at
-    /// the server's 80 (it keeps 80 and drops the rest; sending fewer is
-    /// cheaper and the order decides which survive).
+    /// Deduplicated by (code, term) and ordered newest term first, then by
+    /// code, and capped at the server's 80 (it keeps 80 and drops the rest;
+    /// sending fewer is cheaper and the order decides which survive). When the
+    /// same class and term arrives from both sources, the copy with a section
+    /// wins, so the degree history never erases what Canvas knew.
     public static func finalize(_ courses: [PastCourse], limit: Int = 80) -> [PastCourse] {
-        var seen = Set<PastCourse>()
-        let unique = courses.filter { seen.insert($0).inserted }
+        var byKey: [String: PastCourse] = [:]
+        var order: [String] = []
+        for course in courses {
+            let key = "\(course.code)@\(course.term)"
+            if let kept = byKey[key] {
+                if kept.section == nil, course.section != nil { byKey[key] = course }
+            } else {
+                byKey[key] = course
+                order.append(key)
+            }
+        }
+        let unique = order.compactMap { byKey[$0] }
         let sorted = unique.sorted {
             let a = sortKey($0.term), b = sortKey($1.term)
             return a != b ? a > b : $0.code < $1.code
@@ -65,7 +77,7 @@ public enum PastCourses {
 
     /// A string that changes exactly when the upload would, to skip a send.
     public static func signature(_ courses: [PastCourse]) -> String {
-        finalize(courses).map { "\($0.code)@\($0.term)" }.joined(separator: "|")
+        finalize(courses).map { "\($0.code)@\($0.term)#\($0.section ?? "")" }.joined(separator: "|")
     }
 
     private static func sortKey(_ label: String) -> Int {

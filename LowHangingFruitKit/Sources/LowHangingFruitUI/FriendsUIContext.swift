@@ -37,6 +37,9 @@ struct FriendsCardIndex: Equatable {
     var names: [String: [String]] = [:]
     /// Friends per class while the switch is off (counts only).
     var locked: [String: Int] = [:]
+    /// Friends who took the class with the student's professor, from the
+    /// snapshot's one `took` call.
+    var professor: [String: [String]] = [:]
 
     static let empty = FriendsCardIndex()
 
@@ -56,7 +59,11 @@ struct FriendsCardIndex: Equatable {
         for (code, n) in snapshot.locked {
             if let key = FriendsCourseCode.normalize(code), n > 0 { locked[key] = n }
         }
-        return FriendsCardIndex(counts: counts, names: names, locked: locked)
+        var professor: [String: [String]] = [:]
+        for (code, list) in snapshot.tookWithProfessor {
+            if let key = FriendsCourseCode.normalize(code), !list.isEmpty { professor[key] = list }
+        }
+        return FriendsCardIndex(counts: counts, names: names, locked: locked, professor: professor)
     }
 
     /// The number after the code: friends when there are any, else the
@@ -69,6 +76,15 @@ struct FriendsCardIndex: Equatable {
 
     func count(for code: String) -> Int {
         FriendsCourseCode.normalize(code).flatMap { counts[$0] } ?? 0
+    }
+
+    func professorNames(for code: String) -> [String] {
+        FriendsCourseCode.normalize(code).flatMap { professor[$0] } ?? []
+    }
+
+    /// The opened card's line: current friends first, else the professor line.
+    func cardLine(for code: String) -> String? {
+        FriendsCopy.cardLine(here: names(for: code), professor: professorNames(for: code))
     }
 
     func names(for code: String) -> [String] {
@@ -302,5 +318,37 @@ struct FriendsHost: ViewModifier {
                     }
                 }
             }
+    }
+}
+
+/// The small cobalt "same professor" tag on a took row.
+struct SameProfessorTag: View {
+    var body: some View {
+        Text(FriendsCopy.sameProfessor)
+            .font(.lhfSans(11, weight: .bold))
+            .foregroundStyle(Color.smoothCobaltInk)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.smoothCobalt.opacity(0.30), in: Capsule())
+    }
+}
+
+/// A took row's trailing side: the "same professor" tag when flagged, then the
+/// term. One accessibility element, so VoiceOver reads the tag with the term
+/// as part of the row.
+struct FriendsTookTrailing: View {
+    var term: String?
+    var sameProfessor: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if sameProfessor { SameProfessorTag() }
+            if let term {
+                Text(term.lowercased())
+                    .font(.lhfMono(12))
+                    .foregroundStyle(Color.smoothMuted)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

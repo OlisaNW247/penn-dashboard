@@ -438,9 +438,9 @@ struct PastCoursesTests {
             ("MATH 1400-001", "202510"),
         ], before: now)
         #expect(out == [
-            PastCourse(code: "ECON 1010", term: "spring 2026"),
-            PastCourse(code: "CIS 1200", term: "fall 2025"),
-            PastCourse(code: "MATH 1400", term: "spring 2025"),
+            PastCourse(code: "ECON 1010", term: "spring 2026", section: "002"),
+            PastCourse(code: "CIS 1200", term: "fall 2025", section: "001"),
+            PastCourse(code: "MATH 1400", term: "spring 2025", section: "001"),
         ])
     }
 
@@ -639,7 +639,7 @@ struct CanvasConcludedCoursesTests {
         let courses = PastCourses.extract(fromCanvas: sites.map { (descriptor: $0.descriptor, termCode: $0.termCode) },
                                           before: Term(year: 2026, season: .fall))
         #expect(Set(courses.map(\.term)) == ["fall 2025", "spring 2025", "fall 2024"])
-        #expect(courses.contains(PastCourse(code: "CIS 1200", term: "fall 2025")))
+        #expect(courses.contains(PastCourse(code: "CIS 1200", term: "fall 2025", section: "001")))
         #expect(courses.contains(PastCourse(code: "MATH 1400", term: "spring 2025")))
         #expect(CanvasConcludedCourses.parse(Data("{}".utf8)) == nil)
     }

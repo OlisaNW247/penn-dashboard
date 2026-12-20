@@ -289,16 +289,22 @@ public struct FriendsTook: Codable, Hashable, Sendable, Identifiable {
     public let lastName: String
     public let term: String?
     public let avatar: Int?
+    /// The server's flag that this person took the class with the professor
+    /// the student has now. Absent or not a bool reads as false: unknown is
+    /// never shown as a claim.
+    public let sameProfessor: Bool
 
-    public init(id: String, firstName: String, lastName: String = "", term: String? = nil, avatar: Int? = nil) {
+    public init(id: String, firstName: String, lastName: String = "", term: String? = nil, avatar: Int? = nil,
+                sameProfessor: Bool = false) {
         self.id = id
         self.firstName = firstName
         self.lastName = lastName
         self.term = term
         self.avatar = avatar
+        self.sameProfessor = sameProfessor
     }
 
-    enum CodingKeys: String, CodingKey { case id, firstName, lastName, term, avatar }
+    enum CodingKeys: String, CodingKey { case id, firstName, lastName, term, avatar, sameProfessor }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -306,6 +312,7 @@ public struct FriendsTook: Codable, Hashable, Sendable, Identifiable {
         lastName = (try? c.decodeIfPresent(String.self, forKey: .lastName)) ?? ""
         term = (try? c.decodeIfPresent(String.self, forKey: .term)) ?? nil
         avatar = (try? c.decodeIfPresent(Int.self, forKey: .avatar)) ?? nil
+        sameProfessor = (try? c.decodeIfPresent(Bool.self, forKey: .sameProfessor)) ?? false
     }
 }
 
@@ -346,17 +353,46 @@ public struct FriendsTookResponse: Decodable, Hashable, Sendable {
 public struct PastCourse: Codable, Hashable, Sendable {
     public let code: String
     public let term: String
+    /// The registrar section ("001") when it is known from a Canvas concluded
+    /// course's name; nil for a degree-history entry, which carries none. The
+    /// server uses it to tell a class taken with the same professor from the
+    /// same code taken with another.
+    public let section: String?
+    /// Set by the server in `friend` rows only: this class was taken with the
+    /// professor the student has now. Never part of an upload.
+    public let sameProfessor: Bool
 
-    public init(code: String, term: String) {
+    public init(code: String, term: String, section: String? = nil, sameProfessor: Bool = false) {
         self.code = code
         self.term = term
+        self.section = Self.validSection(section)
+        self.sameProfessor = sameProfessor
     }
 
-    enum CodingKeys: String, CodingKey { case code, term }
+    /// One to four ASCII digits, else nil, so the server's own check never has
+    /// to refuse a whole upload for one odd name.
+    public static func validSection(_ raw: String?) -> String? {
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              (1...4).contains(text.count),
+              text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return text
+    }
+
+    enum CodingKeys: String, CodingKey { case code, term, section, sameProfessor }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         code = try c.decode(String.self, forKey: .code)
         term = (try? c.decodeIfPresent(String.self, forKey: .term)) ?? ""
+        section = Self.validSection((try? c.decodeIfPresent(String.self, forKey: .section)) ?? nil)
+        sameProfessor = (try? c.decodeIfPresent(Bool.self, forKey: .sameProfessor)) ?? false
+    }
+
+    /// The upload shape: `section` only when there is one, and no flag.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(code, forKey: .code)
+        try c.encode(term, forKey: .term)
+        try c.encodeIfPresent(section, forKey: .section)
     }
 }
 
