@@ -669,6 +669,10 @@ final class AppState: ObservableObject {
     @Published var friendsJoinedNotice: FriendsJoinedNotice?
     /// Joins found by a pass that still wait for a local notification.
     var friendsJoinedToNotify: [FriendsJoinedNotice] = []
+    /// Taps announced this run in demo and fixture mode (never written to disk).
+    var friendsTapAnnouncedMemory: Set<String> = []
+    /// The tap whose peek is playing: its dark bar waits for the pair to leave.
+    @Published var friendsTapHeldID: String?
     /// "n friends are in your classes this term", once per term, in app only.
     @Published var friendsDigestNotice: String?
     /// Penn Course Review's course-level numbers (`AppState+CourseReviews`),

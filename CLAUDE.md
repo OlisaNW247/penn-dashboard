@@ -7517,6 +7517,15 @@ none is a ship line.
   animations were drawn for him to choose from (an artifact, not in the
   repo); none is built. 5376 tests / 583 suites, the one known red; on his
   phone. Unseen: the crop sheet's feel, every share sheet.
+  **Peek** (Olisa's pick of the five, 2026-12-20): the first time a pending
+  tap is shown while the app is active, the friend's picture leans in from
+  the right edge with the emoji, waves three times and leaves, and the
+  "tap back" bar is held until it has (`FriendsTapPeek.swift`,
+  `FriendsTapArrival` in the Kit, announced ids in `friendsTapAnnouncedV1`).
+  One haptic, none under Reduce Motion, `-LHFFriendsPeekDemo` replays it.
+  Frames of it were seen in the simulator (picture in, hand mid-wave, bar
+  held back); the motion itself was not watched. 5382 tests / 584 suites,
+  the known red and the known ledger flake.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

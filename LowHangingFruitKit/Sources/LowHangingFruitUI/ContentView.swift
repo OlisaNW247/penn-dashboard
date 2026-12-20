@@ -689,6 +689,12 @@ struct ContentView: View {
     /// page's own opacity, scale and offset; nothing inside a page animates
     /// because the tab changed.
     private var tabPages: some View {
+        tabPagesStack
+            // Friends: the tap's peek arrival (gated inside the modifier).
+            .modifier(FriendsTapPeekLayer())
+    }
+
+    private var tabPagesStack: some View {
         ZStack {
             dashboardPage
                 .modifier(TabPageMotion(page: .home, selected: tab))
@@ -978,7 +984,7 @@ struct ContentView: View {
     /// Nothing at all while friends is unavailable or nobody has booped.
     @ViewBuilder
     private var friendsBoopBar: some View {
-        if state.friendsAvailable, let boop = state.friends.newestBoop,
+        if state.friendsAvailable, let boop = state.friends.newestBoop, state.friendsTapBarMayShow(boop),
            let friend = state.friends.friend(id: boop.from) {
             FriendsBoopBar(
                 boop: boop, name: friend.firstName, code: friend.shared.first?.code,

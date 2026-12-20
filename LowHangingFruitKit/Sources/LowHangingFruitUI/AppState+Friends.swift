@@ -140,6 +140,9 @@ extension AppState {
         friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         friendsDefaults.removeObject(forKey: Self.friendsEverUsedKey)
         friendsDefaults.removeObject(forKey: FriendsJoined.announcedKey)
+        friendsDefaults.removeObject(forKey: FriendsTapArrival.announcedKey)
+        friendsTapAnnouncedMemory = []
+        friendsTapHeldID = nil
         friendsInvitable = []
         friendsInvited = []
         friendsJoinedNotice = nil
