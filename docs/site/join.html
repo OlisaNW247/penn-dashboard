@@ -49,5 +49,16 @@
   }
 })();
 </script>
+<script>
+  // Olisa's rule: the link should end at the App Store without a second tap.
+  // The wait is short on purpose and not zero: a link preview reads this
+  // page's title and logo when it loads, and an instant redirect risks the
+  // preview following it to the App Store and showing a screenshot instead.
+  // Whether Messages keeps the logo with this wait is unproven until the page
+  // has a host and a real invite is sent.
+  var forwardTimer = setTimeout(function () {
+    window.location.replace("https://apps.apple.com/app/id6783911002");
+  }, 900);
+</script>
 </body>
 </html>
