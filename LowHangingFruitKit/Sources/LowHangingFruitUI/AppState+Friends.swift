@@ -39,6 +39,9 @@ extension AppState {
     /// an invite), so a friend who joins because of this student shows up in
     /// minutes and not the next day.
     nonisolated static let friendsFastMatchUntilKey = "friendsFastMatchUntilV1"
+    /// The next `list` after an upload checks whether the nudge survived it,
+    /// and a nudge that did is ignored: see `FriendsPassRules.nudgeDecision`.
+    nonisolated static let friendsNudgeSpentKey = "friendsNudgeSpentV1"
     nonisolated static let friendsPastSignatureKey = "friendsPastCoursesSignatureV1"
     /// Set once a profile may exist on the server, so a Canvas disconnect only
     /// makes a `leave` call for someone who ever used friends.
@@ -135,7 +138,10 @@ extension AppState {
         friendsCacheLoaded = true
         guard friendsAvailable, !friendsUsesFixtures, friends.isEmpty else { return }
         let cached = friendsCache.load()
-        if !cached.isEmpty { friends = cached }
+        // Not `isEmpty`: a dated snapshot with nobody in it means a pass has
+        // already run, and dropping it made the first friend after a relaunch
+        // look like a first fill, so the two-phone run never announced them.
+        if cached != .empty { friends = cached }
     }
 
     private func publishFriends(_ snapshot: FriendsSnapshot, persist: Bool = true) {
@@ -157,8 +163,14 @@ extension AppState {
         friendsSetup = .empty
         friendsCacheLoaded = false
         lastFriendsPassAt = nil
+        lastFriendsListAt = nil
+        lastFriendsNudgePassAt = nil
+        friendsIntroDismissed = false
+        friendsDefaults.removeObject(forKey: FriendsIntro.dismissedKey)
+        friendsAckedSettings = nil
         friendsDefaults.removeObject(forKey: Self.friendsLastFullMatchKey)
         friendsDefaults.removeObject(forKey: Self.friendsFastMatchUntilKey)
+        friendsDefaults.removeObject(forKey: Self.friendsNudgeSpentKey)
         friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         friendsDefaults.removeObject(forKey: Self.friendsEverUsedKey)
         friendsDefaults.removeObject(forKey: FriendsJoined.announcedKey)
@@ -214,7 +226,20 @@ extension AppState {
     /// wake, inside the ten-minute throttle (unless forced), or while another
     /// pass runs. Fixture data publishes the sample friends and makes no
     /// request.
-    func friendsPass(force: Bool = false, now: Date = Date()) async {
+    /// Reads one `list` answer's nudge: news unless an earlier upload already
+    /// failed to answer it. `checkingAfterUpload` is the one `list` made right
+    /// after a nudge-driven upload.
+    @discardableResult
+    func friendsNudgeIsNews(_ nudge: Bool, checkingAfterUpload: Bool = false) -> Bool {
+        let wasSpent = friendsDefaults.bool(forKey: Self.friendsNudgeSpentKey)
+        let news = !checkingAfterUpload && FriendsPassRules.nudgeIsNews(nudge: nudge, spent: wasSpent)
+        friendsDefaults.set(
+            FriendsPassRules.nudgeSpent(after: nudge, wasSpent: wasSpent, checkingAfterUpload: checkingAfterUpload),
+            forKey: Self.friendsNudgeSpentKey)
+        return news
+    }
+
+    func friendsPass(force: Bool = false, nudgeDriven: Bool = false, now: Date = Date()) async {
         guard FriendsPassRules.shouldStart(
             available: friendsAvailable, isBackground: renewalContext == .background,
             isRunning: isFriendsPassRunning, lastRun: lastFriendsPassAt, now: now, force: force)
@@ -232,15 +257,23 @@ extension AppState {
         let generation = friendsGeneration
         refreshFriendsContactsPermission()
 
+        friendsIntroDismissed = friendsDefaults.bool(forKey: FriendsIntro.dismissedKey)
+
         // Where the student stands, once a launch.
         if !friendsSetup.loaded {
             guard let status = try? await api.status(), generation == friendsGeneration else { return }
             friendsSetup.apply(status)
             if status.verified {
                 friendsDefaults.set(true, forKey: Self.friendsEverUsedKey)
-                if let settings = try? await api.settings(visible: nil, hiddenCourses: nil),
-                   generation == friendsGeneration {
+                // `status` carries no hidden list, so it is asked for only
+                // when the phone holds none or the switch no longer agrees:
+                // the two-phone run showed a `settings` call on every launch.
+                if let acked = friendsAckedSettings, acked.visible == status.visible {
+                    friendsSetup.hiddenCourses = acked.hiddenCourses
+                } else if let settings = try? await api.settings(visible: nil, hiddenCourses: nil),
+                          generation == friendsGeneration {
                     friendsSetup.hiddenCourses = settings.hiddenCourses
+                    friendsAckedSettings = settings
                 }
             }
         }
@@ -272,9 +305,13 @@ extension AppState {
         // answer carries. Seen with two phones on the local rig (2026-12-30):
         // the later joiner sat as an undecided candidate until the next spaced
         // upload. A waiting candidate is therefore a reason to upload now.
+        var uploadedForNudge = nudgeDriven
         if !fullDue, friendsSetup.contactsAllowed, let early = try? await api.list() {
             guard generation == friendsGeneration else { return }
             list = early
+            // A nudge is the other half of the same run: the earlier joiner
+            // has no candidate yet and would not upload for up to an hour.
+            if friendsNudgeIsNews(early.nudge) { fullDue = true; uploadedForNudge = true }
             if FriendsPassRules.candidatesNeedUpload(early.candidates.count) { fullDue = true }
         }
 
@@ -296,7 +333,15 @@ extension AppState {
             if !failed { friendsDefaults.set(now.timeIntervalSince1970, forKey: Self.friendsLastFullMatchKey) }
         }
         if list == nil { list = try? await api.list() }
+        // The check that keeps a one-sided contact from costing an upload on
+        // every pass: if the nudge outlived the upload it caused, it is spent.
+        if uploadedForNudge, let check = try? await api.list() {
+            guard generation == friendsGeneration else { return }
+            friendsNudgeIsNews(check.nudge, checkingAfterUpload: true)
+            list = check
+        }
         guard var current = list, generation == friendsGeneration else { return }
+        lastFriendsListAt = now
 
         // The name check. The server tags a candidate found by this upload with
         // the uploaded hash that matched, so its name is compared with the
@@ -329,6 +374,68 @@ extension AppState {
 
         await refreshFriendsProfessorLine(generation: generation)
         await uploadFriendsPastCoursesIfChanged(api: api, generation: generation, now: now)
+    }
+
+    /// Re-reads `list` and nothing else (no contacts, no `took`), so "tapped"
+    /// does not sit on a phone until the next ten-minute pass after the friend
+    /// has tapped back, as it did in the two-phone run. A friend who turns up
+    /// here is announced here, or the next pass would find them already in the
+    /// snapshot and never say so.
+    func friendsRefreshTaps(minimumAge: TimeInterval = FriendsPassRules.lightRefreshSpacing,
+                            now: Date = Date()) async {
+        guard friendsAvailable, !friendsUsesFixtures, renewalContext != .background,
+              friendsSetup.isActive, friends.updatedAt != nil, !isFriendsPassRunning,
+              FriendsPassRules.lightRefreshDue(last: lastFriendsListAt, now: now, minimum: minimumAge),
+              let api = friendsAPI else { return }
+        lastFriendsListAt = now
+        let generation = friendsGeneration
+        let previous = friends
+        guard let list = try? await api.list() else { return }
+        // Anything that changed while the request was out (a tap, a block, a
+        // pass, the switch) is newer than this answer.
+        guard generation == friendsGeneration, friendsSetup.isActive, !isFriendsPassRunning,
+              friends == previous else { return }
+        var next = FriendsSnapshot(list: list, at: now)
+        next.tookWithProfessor = previous.tookWithProfessor
+        // The app is in front, so the dashboard line is enough: no notification
+        // is left queued for a later pass to post.
+        if recordFriendsJoined(previous: previous, current: next) { friendsJoinedToNotify.removeLast() }
+        publishFriends(next)
+        // Someone who has this student's number joined (two-phone run): run a
+        // whole pass now, past both spacings, so the upload goes.
+        if friendsSetup.contactsAllowed,
+           FriendsPassRules.nudgePassDue(nudge: friendsNudgeIsNews(list.nudge), last: lastFriendsNudgePassAt, now: now) {
+            lastFriendsNudgePassAt = now
+            await friendsPass(force: true, nudgeDriven: true, now: now)
+        }
+    }
+
+    // MARK: Settings the server has acknowledged
+
+    nonisolated static let friendsAckedSettingsKey = "friendsAckedSettingsV1"
+
+    /// The switch and hidden list as the server last answered them. In the
+    /// friends defaults and not the snapshot file, because turning the switch
+    /// off clears that file and must not forget the hidden list.
+    var friendsAckedSettings: FriendsSettings? {
+        get {
+            guard let stored = friendsDefaults.dictionary(forKey: Self.friendsAckedSettingsKey),
+                  let visible = stored["visible"] as? Bool, let hidden = stored["hidden"] as? [String]
+            else { return nil }
+            return FriendsSettings(visible: visible, hiddenCourses: hidden)
+        }
+        set {
+            guard let newValue else { return friendsDefaults.removeObject(forKey: Self.friendsAckedSettingsKey) }
+            friendsDefaults.set(["visible": newValue.visible, "hidden": newValue.hiddenCourses] as [String: Any],
+                                forKey: Self.friendsAckedSettingsKey)
+        }
+    }
+
+    // MARK: The line for a student who has not set up
+
+    func dismissFriendsIntro() {
+        friendsDefaults.set(true, forKey: FriendsIntro.dismissedKey)
+        friendsIntroDismissed = true
     }
 
     /// The classes taken before this term from the degree screen's history.
@@ -408,6 +515,8 @@ extension AppState {
         guard let api = friendsAPI else { return .failed(.offline) }
         do {
             try await api.sendCode(email: address)
+            // Setup has started, so the dashboard stops offering it.
+            dismissFriendsIntro()
             return .ok
         } catch {
             return .failed(FriendsError.map(error, call: .send))
@@ -490,12 +599,16 @@ extension AppState {
         }
         guard let api = friendsAPI else { return .failed(.offline) }
         let generation = friendsGeneration
+        if friendsSetup.visible == on, friendsAckedSettings?.visible == on { return .ok }
         do {
             let answer = try await api.settings(visible: on, hiddenCourses: nil)
             guard generation == friendsGeneration else { return .ok }
+            friendsAckedSettings = answer
             friendsSetup.visible = answer.visible
             friendsSetup.hiddenCourses = answer.hiddenCourses
         } catch {
+            // The server may or may not have taken it: ask again next time.
+            friendsAckedSettings = nil
             return .failed(FriendsError.map(error, call: .settings(visibleOn: on)))
         }
         if on {
@@ -519,11 +632,19 @@ extension AppState {
             return .ok
         }
         guard let api = friendsAPI else { return .failed(.offline) }
+        if let acked = friendsAckedSettings, Set(acked.hiddenCourses) == Set(codes) {
+            friendsSetup.hiddenCourses = codes
+            return .ok
+        }
+        let generation = friendsGeneration
         do {
             let answer = try await api.settings(visible: nil, hiddenCourses: codes)
+            guard generation == friendsGeneration else { return .ok }
             friendsSetup.hiddenCourses = answer.hiddenCourses
+            friendsAckedSettings = answer
             return .ok
         } catch {
+            friendsAckedSettings = nil
             return .failed(FriendsError.map(error, call: .settings(visibleOn: false)))
         }
     }

@@ -80,8 +80,12 @@ final class FakeFriendsAPI: FriendsAPI, @unchecked Sendable {
     // Avatars: the version the fake hands out, and the pictures it holds by id.
     var avatarVersion: Int? = 7
     var pictures: [String: String] = [:]
+    /// Runs while an upload is "on the wire", for the double-tap test.
+    var duringAvatarSet: (@Sendable () async -> Void)?
     func avatarSet(jpeg: Data) async throws -> Int? {
-        try record(.avatarSet(jpegBase64: jpeg.base64EncodedString())); return avatarVersion
+        try record(.avatarSet(jpegBase64: jpeg.base64EncodedString()))
+        await duringAvatarSet?()
+        return avatarVersion
     }
     func avatarDelete() async throws { try record(.avatarDelete) }
     func avatarFetch(id: String) async throws -> FriendsAvatarImage {

@@ -341,6 +341,15 @@ struct FriendsSnapshotTests {
         #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-899), now: now, force: false, fastUntil: open))
         #expect(FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-900), now: now, force: false, fastUntil: open))
         #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-900), now: now, force: false, fastUntil: closed))
+        // A nudge is news until an upload fails to answer it; it is news
+        // again once a list comes back without it.
+        #expect(FriendsPassRules.nudgeIsNews(nudge: true, spent: false))
+        #expect(!FriendsPassRules.nudgeIsNews(nudge: true, spent: true))
+        #expect(!FriendsPassRules.nudgeIsNews(nudge: false, spent: false))
+        #expect(FriendsPassRules.nudgeSpent(after: true, wasSpent: false, checkingAfterUpload: true))
+        #expect(!FriendsPassRules.nudgeSpent(after: true, wasSpent: false, checkingAfterUpload: false))
+        #expect(FriendsPassRules.nudgeSpent(after: true, wasSpent: true, checkingAfterUpload: false))
+        #expect(!FriendsPassRules.nudgeSpent(after: false, wasSpent: true, checkingAfterUpload: false))
         // A waiting candidate uploads now; none does not.
         #expect(FriendsPassRules.candidatesNeedUpload(1))
         #expect(!FriendsPassRules.candidatesNeedUpload(0))

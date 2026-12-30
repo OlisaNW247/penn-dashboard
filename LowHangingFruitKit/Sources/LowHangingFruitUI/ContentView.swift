@@ -455,6 +455,9 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 lastHourPoller.start(state: state, scheduler: scheduler, vm: vm, reason: .active)
+                // A tap back that landed while away shows without waiting for
+                // the ten-minute pass.
+                Task { await state.friendsRefreshTaps(minimumAge: FriendsPassRules.foregroundRefreshSpacing) }
                 Task {
                     await scheduler.refreshAuthStatus()
                     // Before `refresh()`, whose first step is the network. See
@@ -619,6 +622,12 @@ struct ContentView: View {
                     state.dismissFriendsDigestNotice()
                     path.append(.friends)
                 }, dismiss: { state.dismissFriendsDigestNotice() })
+            } else if FriendsIntro.shouldShow(
+                available: state.friendsAvailable, setupLoaded: state.friendsSetup.loaded,
+                verified: state.friendsSetup.verified, dismissed: state.friendsIntroDismissed,
+                otherLine: state.friendsJoinedNotice != nil || state.friendsDigestNotice != nil) {
+                friendsNoticeLine(text: FriendsCopy.seeWhosInYourClasses, icon: "person.2.fill",
+                                  open: openFriendsSetup, dismiss: { state.dismissFriendsIntro() })
             }
 
             // Gradescope's own line, for a student whose connection the
@@ -1090,6 +1099,15 @@ struct ContentView: View {
                 statusLineLabel("couldn\u{2019}t save pennkey \u{00B7} try again in profile")
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    /// Setup lives on the class sheet; with no current class, the Friends page.
+    private func openFriendsSetup() {
+        if let code = state.visibleCourseCodes().first {
+            friendsTarget = .classSheet(code: code, mode: .here)
+        } else {
+            path.append(.friends)
         }
     }
 

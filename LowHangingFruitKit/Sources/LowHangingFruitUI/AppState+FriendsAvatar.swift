@@ -28,6 +28,10 @@ extension AppState {
             return .ok
         }
         guard let api = friendsAPI else { return .failed(.offline) }
+        // One upload at a time: a second tap while one is out is dropped.
+        guard !friendsAvatarUploading else { return .ok }
+        friendsAvatarUploading = true
+        defer { friendsAvatarUploading = false }
         let generation = friendsGeneration
         do {
             let answer = try await api.avatarSet(jpeg: jpeg)

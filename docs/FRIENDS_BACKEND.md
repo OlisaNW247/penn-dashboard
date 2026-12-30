@@ -162,7 +162,12 @@ removes its own protection.
 
 A friend who joins later appears because the phone re-runs `match` when
 the app opens (the whole list, since the server keeps nothing about
-non-users to diff against; at most daily is plenty).
+non-users to diff against; at most daily is plenty). So the earlier joiner
+does not wait for that, `list` says `nudge: true` when someone active has
+uploaded their number and they have not uploaded back, and the phone uploads
+then. It names and counts nobody, but it does tell a caller that somebody
+holding their number is on Smooth, and it stays on while that number is not
+in their contacts.
 
 ### Classes
 

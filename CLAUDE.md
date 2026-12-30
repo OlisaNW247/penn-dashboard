@@ -7594,6 +7594,31 @@ none is a ship line.
   three date-dependent reds outside friends (the two beside the known one
   appeared with the calendar reaching Dec 30, per a run of unmodified HEAD
   by the rig's builder; not investigated).
+  **Second pass, the same day.** Run in the box: the photo (picker, drag,
+  pinch, upload, the friend's phone drawing it), hiding a class, locked
+  counts and "turn on to see who", report and block, leave, and a
+  reinstalled phone picking its setup back up from the server. **Changed:**
+  the class sheet is full height only while a setup step is unfinished (the
+  locked view had inherited it); `@FocusState` moves the cursor to the code
+  field after "send code" and to the number after "check"; opening the
+  class sheet, the friend sheet or the Friends page, and a return to the
+  foreground, run a light `list` refresh (`friendsRefreshTaps`, 20 s / 60 s)
+  so "tapped" does not go stale; the launch `settings` read is skipped when
+  the acknowledged switch matches; a student who has not set up gets one
+  dismissible dashboard line, "see who's in your classes"; a dated empty
+  snapshot is restored after a relaunch, so the first friend raises the
+  joined line. **`nudge`** (server, `list` only): true when someone who has
+  the caller's number has joined and the caller has no row back, with no
+  identity and no count, so the earlier joiner uploads on the next open
+  instead of within the hour; seen in the box (list, match, confirm on one
+  relaunch). A nudge that outlives the upload it caused (a one-sided
+  contact) is `spent` on the phone until a `list` comes back without it
+  (`FriendsPassRules.nudgeIsNews` / `nudgeSpent`), or every pass would
+  upload the address book. A mistake to remember: the server log prints two
+  lines per request, and one photo upload was reported to Olisa as two.
+  **Not run in the box:** the not-on-smooth list's Messages composer (a
+  simulator cannot send texts), the widget, the stale-"tapped" refresh by
+  hand, push.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

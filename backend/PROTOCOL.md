@@ -2527,6 +2527,15 @@ Candidates and friends are sorted by name. `shared` is the classes both
 students are in now, matched by Canvas course id, from enrollments seen in
 the last 45 days, minus codes the friend hid and minus sites that are not
 classes. `boops` are unseen boops from a friend to the caller, oldest first.
+`list` alone (never `match`) may carry `"nudge": true`, for any caller with
+a profile who is not suspended: another active user has uploaded the caller's
+number and the caller has not uploaded theirs back (blocked pairs left out).
+It carries no identity and no count, and the key is otherwise absent. It
+exists because a number that is not yet a user's is never stored, so the
+earlier joiner of a pair cannot be matched until their phone uploads again;
+the phone uploads on seeing it. It stays true while the caller does not have
+that number in their contacts.
+
 A caller who is not active gets all three arrays empty. One case adds a
 field: a caller who has a profile, is not suspended and has `visible: false`
 (they turned it off, or have not finished setup) gets `"locked": { "CIS 2400":

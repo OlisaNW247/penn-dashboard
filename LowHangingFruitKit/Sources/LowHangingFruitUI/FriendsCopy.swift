@@ -53,6 +53,7 @@ enum FriendsCopy {
     static let tookItHeader = "took it"
     static let withYouNow = "with you now"
     static let tookWhatYouPlan = "took your classes"
+    static let seeWhosInYourClasses = "see who's in your classes"
     static let classSheetFallbackTitle = "who's here"
     static let booped = "tapped 👋"
     static let block = "block"
@@ -228,7 +229,7 @@ enum FriendsCopy {
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
          dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
          couldntSavePhoto, usePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
-         searchContacts, turnOnToSee, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline]
+         searchContacts, turnOnToSee, seeWhosInYourClasses, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

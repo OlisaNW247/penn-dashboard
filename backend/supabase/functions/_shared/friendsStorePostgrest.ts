@@ -454,6 +454,16 @@ export class PostgrestFriendsStore implements FriendsStore {
     return out;
   }
 
+  async unreciprocatedInbound(userId: string): Promise<string[]> {
+    // By `other_id` (friend_matches_other_idx), then less the rows going back.
+    const inbound = await this.pages((from, to) =>
+      this.client.from("friend_matches").select("user_id").eq("other_id", userId).order("user_id").range(from, to)
+    );
+    if (inbound.length === 0) return [];
+    const back = new Set((await this.matchesFrom(userId)).map((r) => r.otherId));
+    return inbound.map((r) => r.user_id as string).filter((id) => !back.has(id));
+  }
+
   async setMatchDecision(userId: string, otherId: string, decision: "confirmed" | "rejected", now: Date): Promise<boolean> {
     const stamp = now.toISOString();
     const patch = decision === "confirmed" ? { confirmed_at: stamp, rejected_at: null } : { rejected_at: stamp, confirmed_at: null };

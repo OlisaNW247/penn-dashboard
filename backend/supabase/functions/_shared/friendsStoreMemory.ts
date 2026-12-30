@@ -378,6 +378,14 @@ export class MemoryFriendsStore implements FriendsStore {
     return Promise.resolve([...this.matches.values()].filter((r) => r.otherId === userId && from.has(r.userId)).map((r) => ({ ...r })));
   }
 
+  unreciprocatedInbound(userId: string): Promise<string[]> {
+    return Promise.resolve(
+      [...this.matches.values()]
+        .filter((r) => r.otherId === userId && !this.matches.has(`${userId}>${r.userId}`))
+        .map((r) => r.userId),
+    );
+  }
+
   setMatchDecision(userId: string, otherId: string, decision: "confirmed" | "rejected", now: Date): Promise<boolean> {
     const row = this.matches.get(`${userId}>${otherId}`);
     if (!row) return Promise.resolve(false);

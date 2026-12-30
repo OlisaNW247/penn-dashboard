@@ -60,6 +60,7 @@ struct FriendSheet: View {
         .lhfSheetTheme()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .task { await state.friendsRefreshTaps() }
         .task(id: id) { detail = await state.friendDetail(id: id) }
         .confirmationDialog(FriendsCopy.blockTitle(fullName), isPresented: $confirmingBlock, titleVisibility: .visible) {
             Button(FriendsCopy.block, role: .destructive) {
@@ -94,7 +95,7 @@ struct FriendSheet: View {
             }
             Spacer(minLength: 8)
             FriendsBoopButton(
-                state: detail?.boop ?? state.friendsBoopState(of: id),
+                state: friend?.boop ?? detail?.boop ?? .canSend,
                 onTap: { Task { line = await state.friendsSendBoop(to: id) } },
                 onLongPress: { emojiOpen.toggle() },
                 name: first.lowercased())

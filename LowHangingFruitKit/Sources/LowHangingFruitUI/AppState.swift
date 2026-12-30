@@ -654,6 +654,13 @@ final class AppState: ObservableObject {
     var friendsDefaults: UserDefaults = .lhf
     var isFriendsPassRunning = false
     var lastFriendsPassAt: Date?
+    /// When `list` was last asked, by a pass or a light tap refresh.
+    var lastFriendsListAt: Date?
+    /// When a `nudge` last forced a pass from the light refresh.
+    var lastFriendsNudgePassAt: Date?
+    var friendsAvatarUploading = false
+    /// The "see who's in your classes" line was put away, or setup began.
+    @Published var friendsIntroDismissed = false
     /// Bumped by a leave or a Canvas disconnect: a pass in flight drops its
     /// results when the number it captured is no longer current.
     var friendsGeneration = 0

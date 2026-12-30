@@ -38,6 +38,11 @@ struct ClassSheet: View {
     /// The switch as the student left it; nil until they touch it.
     @State private var wantsVisible: Bool?
 
+    /// The setup fields, so each step hands the keyboard to the next.
+    private enum Field: Hashable { case email, code, number }
+    @FocusState private var focus: Field?
+    @State private var pendingFocus: Field?
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -61,16 +66,32 @@ struct ClassSheet: View {
         .background(Color.smoothPaper.ignoresSafeArea())
         .lhfSheetTheme()
         // Setup does not fit the half sheet on a standard iPhone: the switch
-        // and "done" were cut off on an iPhone 17 in the two-phone run.
-        .presentationDetents(state.friendsNeedsSetup ? [.large] : [.medium, .large])
+        // and "done" were cut off on an iPhone 17 in the two-phone run. The
+        // locked view is short and opened full height there too, so it is
+        // left out.
+        .presentationDetents(Self.fullHeight(needsSetup: state.friendsNeedsSetup, showsLocked: lockedHere)
+                             ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .onAppear {
             if startedWithoutNumber == nil { startedWithoutNumber = !state.friendsSetup.hasPhone }
+        }
+        .task { await state.friendsRefreshTaps() }
+        // After the render that shows the next field, or there is nothing
+        // to take focus yet.
+        .onChange(of: pendingFocus) { _, field in
+            guard let field else { return }
+            focus = field
+            pendingFocus = nil
         }
         .task(id: code) {
             data = await state.friendsClassSheetData(code: code)
             loaded = true
         }
+    }
+
+    /// Full height only for the setup steps, which do not fit half.
+    nonisolated static func fullHeight(needsSetup: Bool, showsLocked: Bool) -> Bool {
+        needsSetup && !showsLocked
     }
 
     /// The class's name under its code. When nothing knows a name the
@@ -421,12 +442,15 @@ struct ClassSheet: View {
         if !s.verified {
             VStack(alignment: .leading, spacing: 8) {
                 field(FriendsCopy.emailPlaceholder, text: $email)
+                    .focused($focus, equals: .email)
                     #if os(iOS)
                     .keyboardType(.emailAddress)
                     #endif
                 if codeSent {
                     field(FriendsCopy.codePlaceholder, text: $digits)
+                        .focused($focus, equals: .code)
                         #if os(iOS)
+                        .textContentType(.oneTimeCode)
                         .keyboardType(.numberPad)
                         #endif
                     HStack {
@@ -435,7 +459,10 @@ struct ClassSheet: View {
                             .foregroundStyle(Color.smoothMuted)
                         Spacer()
                         smallButton(FriendsCopy.checkCode, enabled: digits.count >= 6) {
-                            Task { await run { await state.friendsCheckCode(email: email, code: digits) } }
+                            Task {
+                                await run { await state.friendsCheckCode(email: email, code: digits) }
+                                    onOK: { pendingFocus = .number }
+                            }
                         }
                     }
                 } else {
@@ -443,7 +470,10 @@ struct ClassSheet: View {
                         Spacer()
                         smallButton(FriendsCopy.sendCode, enabled: email.contains("@")) {
                             Task {
-                                await run { await state.friendsSendCode(email: email) } onOK: { codeSent = true }
+                                await run { await state.friendsSendCode(email: email) } onOK: {
+                                    codeSent = true
+                                    pendingFocus = .code
+                                }
                             }
                         }
                     }
@@ -469,6 +499,7 @@ struct ClassSheet: View {
                     }
                 }
                 field(FriendsCopy.numberPlaceholder, text: $phone)
+                    .focused($focus, equals: .number)
                     #if os(iOS)
                     .keyboardType(.phonePad)
                     #endif

@@ -158,16 +158,20 @@ public struct FriendsList: Decodable, Hashable, Sendable {
     /// finished setup but the switch is off: counts only, no names. Absent
     /// (an older server, or the switch on) reads as none.
     public var locked: [String: Int]
+    /// Someone who has the student's number is waiting for this phone's
+    /// upload (PROTOCOL.md). Only `list` says it; absent reads as false.
+    public var nudge: Bool
 
     public static let empty = FriendsList(candidates: [], friends: [], boops: [])
 
     public init(candidates: [FriendsPerson], friends: [FriendsFriend], boops: [FriendsBoop],
-                candidateHashes: [String: String] = [:], locked: [String: Int] = [:]) {
+                candidateHashes: [String: String] = [:], locked: [String: Int] = [:], nudge: Bool = false) {
         self.candidates = candidates
         self.friends = friends
         self.boops = boops
         self.candidateHashes = candidateHashes
         self.locked = locked
+        self.nudge = nudge
     }
 
     /// One candidate's id and optional hash, read on its own so a malformed
@@ -185,7 +189,7 @@ public struct FriendsList: Decodable, Hashable, Sendable {
         }
     }
 
-    enum CodingKeys: String, CodingKey { case candidates, friends, boops, locked }
+    enum CodingKeys: String, CodingKey { case candidates, friends, boops, locked, nudge }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -203,6 +207,7 @@ public struct FriendsList: Decodable, Hashable, Sendable {
             for (code, element) in raw { if let n = element.value, n > 0 { counts[code] = n } }
         }
         locked = counts
+        nudge = ((try? c.decodeIfPresent(Bool.self, forKey: .nudge)) ?? nil) ?? false
     }
 }
 

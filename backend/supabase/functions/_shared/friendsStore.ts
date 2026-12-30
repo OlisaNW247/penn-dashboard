@@ -226,6 +226,8 @@ export interface FriendsStore {
   matchesFrom(userId: string): Promise<MatchRow[]>;
   /** Rows where `userId` is the one matched, restricted to these uploaders. */
   matchesTo(userId: string, fromIds: string[]): Promise<MatchRow[]>;
+  /** Uploaders with a row naming `userId` that `userId` has no row back to. */
+  unreciprocatedInbound(userId: string): Promise<string[]>;
   /** Records the phone's name check on an existing row and clears the
    *  opposite decision. Returns false when there is no such row. */
   setMatchDecision(userId: string, otherId: string, decision: "confirmed" | "rejected", now: Date): Promise<boolean>;

@@ -173,6 +173,7 @@ struct FriendsPage: View {
 #endif
         .lhfSheetTheme()
         .task {
+            await state.friendsRefreshTaps()
             blocked = await state.friendsBlocked()
             await state.friendsLoadInvitable()
             past = await state.friendsAllPastCourses()

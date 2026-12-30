@@ -42,8 +42,9 @@ Deno.test("friends matching: a one-sided upload reveals nothing, identical to an
   assert.strictEqual(JSON.stringify(toRegistered), JSON.stringify(EMPTY));
   // The uploader's own row exists (a directed row about a real user) but is invisible.
   assert.strictEqual(w.store.matches.size, 1);
-  // The other side learns nothing either until their own upload names the uploader.
-  assert.deepStrictEqual(await listFriends(w.friends(), noor.id), EMPTY);
+  // The other side learns nothing either until their own upload names the
+  // uploader, beyond the unnamed, uncounted nudge to upload.
+  assert.deepStrictEqual(await listFriends(w.friends(), noor.id), { ...EMPTY, nudge: true });
 });
 
 Deno.test("friends matching: mutual numbers make candidates on both sides, with names", async () => {
@@ -383,4 +384,47 @@ Deno.test("friends matching: a row in either direction is enough to block, a str
   assert.deepStrictEqual(await reportUser(w.friends(), maya.id, { userId: dana.id, reason: "other" }), { ok: true });
   assert.strictEqual(w.store.blockRows.size, 1);
   assert.strictEqual(w.store.reports.length, 0);
+});
+
+Deno.test("friends matching: nudge tells the earlier joiner to upload, until they do", async () => {
+  const w = new World();
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  await upload(w, noor, []);
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  await upload(w, maya, [noor]);
+  assert.deepStrictEqual(await listFriends(w.friends(), noor.id), { ...EMPTY, nudge: true });
+  // The uploader is not nudged by their own row.
+  assert.deepStrictEqual(await listFriends(w.friends(), maya.id), EMPTY);
+  await upload(w, noor, [maya]);
+  assert.deepStrictEqual(keys(await listFriends(w.friends(), noor.id)), ["boops", "candidates", "friends"]);
+});
+
+Deno.test("friends matching: no nudge for a blocked pair, an inactive uploader or a caller without standing", async () => {
+  const waiting = async () => {
+    const p = await pair();
+    await upload(p.w, p.maya, [p.noor]);
+    return p;
+  };
+  const none = async (w: World, id: string) => assert.ok(!("nudge" in (await listFriends(w.friends(), id))));
+
+  for (const blocker of ["maya", "noor"] as const) {
+    const p = await waiting();
+    const other = blocker === "maya" ? p.noor : p.maya;
+    await p.w.store.addBlock(p[blocker].id, other.id, p.w.at);
+    await none(p.w, p.noor.id);
+  }
+
+  const suspendedUploader = await waiting();
+  await suspendedUploader.w.store.setSuspended(suspendedUploader.maya.id, suspendedUploader.w.at);
+  await none(suspendedUploader.w, suspendedUploader.noor.id);
+
+  const hiddenUploader = await waiting();
+  await setSettings(hiddenUploader.w.friends(), hiddenUploader.maya.id, { visible: false });
+  await none(hiddenUploader.w, hiddenUploader.noor.id);
+
+  const suspendedCaller = await waiting();
+  await suspendedCaller.w.store.setSuspended(suspendedCaller.noor.id, suspendedCaller.w.at);
+  await none(suspendedCaller.w, suspendedCaller.noor.id);
+
+  await none(suspendedCaller.w, "user-nobody");
 });

@@ -209,6 +209,19 @@ public struct FriendsSetup: Hashable, Sendable {
     }
 }
 
+/// The one dashboard line that says a class code can be tapped. In the
+/// two-phone run nothing told a student who had not set up.
+public enum FriendsIntro {
+    public static let dismissedKey = "friendsIntroDismissedV1"
+
+    /// `setupLoaded` so the line never shows before the server has said where
+    /// the student stands. The joined and term lines win the slot.
+    public static func shouldShow(available: Bool, setupLoaded: Bool, verified: Bool, dismissed: Bool,
+                                  otherLine: Bool) -> Bool {
+        available && setupLoaded && !verified && !dismissed && !otherLine
+    }
+}
+
 /// Pure rules for when the pass runs and what it sends.
 public enum FriendsPassRules {
     /// An automatic run at most this often.
@@ -231,6 +244,16 @@ public enum FriendsPassRules {
     public static let fastMatchSpacing: TimeInterval = 900
     /// How long the faster spacing lasts after setup or an invite.
     public static let fastMatchWindow: TimeInterval = 3 * 86_400
+    /// How often the screens may re-read `list` for tap states.
+    public static let lightRefreshSpacing: TimeInterval = 20
+    /// The same, when the app merely comes back to the foreground.
+    public static let foregroundRefreshSpacing: TimeInterval = 60
+
+    public static func lightRefreshDue(last: Date?, now: Date, minimum: TimeInterval) -> Bool {
+        guard let last else { return true }
+        return now < last || now.timeIntervalSince(last) >= minimum
+    }
+
     /// The server's cap per `match`.
     public static let batchSize = 1_000
 
@@ -254,6 +277,31 @@ public enum FriendsPassRules {
     /// the spacing says, because only a `match` answer says which contact
     /// card to check it against.
     public static func candidatesNeedUpload(_ waiting: Int) -> Bool { waiting > 0 }
+
+    /// How often a nudged light refresh may force a pass. A friend whose
+    /// number the student does not have keeps the nudge on for good, so it
+    /// needs a floor of its own.
+    public static let nudgePassSpacing: TimeInterval = 5 * 60
+
+    /// Whether a nudge is news. Someone who has this student's number while
+    /// the student does not have theirs keeps the server's nudge on for good,
+    /// and acting on it every time would upload the address book on every
+    /// pass for nothing. So an upload made because of a nudge is followed by
+    /// one `list`: a nudge still there is one an upload cannot answer, and it
+    /// is `spent` until a `list` comes back without it. The cost: while a
+    /// stale nudge stands, a real newcomer waits for the ordinary spacing.
+    public static func nudgeIsNews(nudge: Bool, spent: Bool) -> Bool { nudge && !spent }
+
+    /// The spent flag after a `list` answer: cleared the moment the nudge
+    /// goes away, set only by the check that follows a nudge-driven upload.
+    public static func nudgeSpent(after nudge: Bool, wasSpent: Bool, checkingAfterUpload: Bool) -> Bool {
+        if !nudge { return false }
+        return checkingAfterUpload ? true : wasSpent
+    }
+
+    public static func nudgePassDue(nudge: Bool, last: Date?, now: Date) -> Bool {
+        nudge && lightRefreshDue(last: last, now: now, minimum: nudgePassSpacing)
+    }
 
     public static func batches(of hashes: [String]) -> [[String]] {
         stride(from: 0, to: hashes.count, by: batchSize).map {

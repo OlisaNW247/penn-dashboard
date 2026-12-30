@@ -294,6 +294,10 @@ export interface ListShape {
    *  course code. Counts only. Absent for a visible caller, for a caller
    *  with no profile or a suspended one, and when no class has anyone. */
   locked?: Record<string, number>;
+  /** Only on a `list` answer, only ever `true`: someone who has the caller's
+   *  number has uploaded it and the caller has not uploaded theirs back, so
+   *  the phone should upload now. No identity, no count. */
+  nudge?: true;
 }
 
 function person(p: FriendProfile): PersonShape {
@@ -702,8 +706,24 @@ async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListSh
 /** `list`. */
 export async function listFriends(ctx: FriendsContext, userId: string): Promise<ListShape> {
   const self = await ctx.store.getProfile(userId);
-  if (!isActive(self)) return emptyFor(ctx, self);
-  return listFor(ctx, self);
+  const result = isActive(self) ? await listFor(ctx, self) : await emptyFor(ctx, self);
+  if (self && self.suspendedAt === null && (await needsUpload(ctx.store, userId))) result.nudge = true;
+  return result;
+}
+
+/** Whether another active user's upload matched the caller and the caller's
+ *  uploads have not matched them back. A number that is not yet a user's is
+ *  never stored, so without this the earlier joiner of a pair waits out its
+ *  upload spacing before anything happens (the two-phone run). Blocks in
+ *  either direction are left out. */
+async function needsUpload(store: FriendsStore, userId: string): Promise<boolean> {
+  const inbound = await store.unreciprocatedInbound(userId);
+  if (inbound.length === 0) return false;
+  const blocks = await store.blocks(userId);
+  const hidden = new Set<string>([...blocks.blocked, ...blocks.blockedBy]);
+  const open = inbound.filter((id) => !hidden.has(id));
+  if (open.length === 0) return false;
+  return (await store.getProfiles(open)).some(isActive);
 }
 
 // =============================================================================
