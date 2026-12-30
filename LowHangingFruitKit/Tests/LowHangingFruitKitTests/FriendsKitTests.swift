@@ -331,9 +331,21 @@ struct FriendsSnapshotTests {
         #expect(go(last: now.addingTimeInterval(-5), force: true))
         #expect(!go(false, force: true))
         #expect(FriendsPassRules.fullMatchDue(lastFull: nil, now: now, force: false))
-        #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-3600), now: now, force: false))
-        #expect(FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-86_400), now: now, force: false))
+        // An hour between uploads, because a friend who joins later is only
+        // found by a fresh upload.
+        #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-3_599), now: now, force: false))
+        #expect(FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-3_600), now: now, force: false))
         #expect(FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-5), now: now, force: true))
+        // Fifteen minutes while the fast window is open, the hour again after it.
+        let open = now.addingTimeInterval(60), closed = now.addingTimeInterval(-60)
+        #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-899), now: now, force: false, fastUntil: open))
+        #expect(FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-900), now: now, force: false, fastUntil: open))
+        #expect(!FriendsPassRules.fullMatchDue(lastFull: now.addingTimeInterval(-900), now: now, force: false, fastUntil: closed))
+        // A waiting candidate uploads now; none does not.
+        #expect(FriendsPassRules.candidatesNeedUpload(1))
+        #expect(!FriendsPassRules.candidatesNeedUpload(0))
+        // Three batches four times an hour is the server's twelve calls.
+        #expect(Int(3_600 / FriendsPassRules.fastMatchSpacing) * 3 <= 12)
     }
 
     @Test("batches are at most a thousand")

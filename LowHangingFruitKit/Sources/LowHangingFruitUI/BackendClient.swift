@@ -344,6 +344,12 @@ struct BackendClient: Sendable {
 enum BackendServices {
     static let client: BackendClient? = {
         guard let configuration = BackendConfiguration.current else { return nil }
+        #if DEBUG
+        if let box = FriendsBoxMode.current {
+            return BackendClient(configuration: configuration,
+                                 session: BackendSession(configuration: configuration, debugFixedToken: box.token))
+        }
+        #endif
         return BackendClient(configuration: configuration, session: BackendSession(configuration: configuration))
     }()
 }

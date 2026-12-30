@@ -35,6 +35,10 @@ enum FriendsResult: Equatable {
 
 extension AppState {
     nonisolated static let friendsLastFullMatchKey = "friendsLastFullMatchAtV1"
+    /// Until when contacts are uploaded on the faster spacing (after setup or
+    /// an invite), so a friend who joins because of this student shows up in
+    /// minutes and not the next day.
+    nonisolated static let friendsFastMatchUntilKey = "friendsFastMatchUntilV1"
     nonisolated static let friendsPastSignatureKey = "friendsPastCoursesSignatureV1"
     /// Set once a profile may exist on the server, so a Canvas disconnect only
     /// makes a `leave` call for someone who ever used friends.
@@ -62,6 +66,16 @@ extension AppState {
         #endif
     }
 
+    /// Whether friends answers from invented data. The same as
+    /// `isUsingFixtureData`, except in the DEBUG box (`FriendsBoxMode`), where
+    /// the classes are demo data and friends is real.
+    var friendsUsesFixtures: Bool {
+        #if DEBUG
+        if FriendsBoxMode.current != nil { return false }
+        #endif
+        return isUsingFixtureData
+    }
+
     /// The live client, or the test's fake.
     var friendsAPI: (any FriendsAPI)? {
         if let friendsAPIOverride { return friendsAPIOverride }
@@ -74,6 +88,9 @@ extension AppState {
     /// flag is false.
     var friendsAvailable: Bool {
         if let friendsAvailableOverrideForTesting { return friendsAvailableOverrideForTesting }
+        #if DEBUG
+        if FriendsBoxMode.current != nil { return friendsAPI != nil }
+        #endif
         return FriendsPassRules.isAvailable(
             flag: FeatureFlags.friends,
             demoArgument: friendsDemoArgument,
@@ -85,7 +102,11 @@ extension AppState {
 
     /// Canvas, for the name and the concluded courses.
     var friendsCanvas: any FriendsCanvasReading {
-        friendsCanvasOverride ?? LiveFriendsCanvasReader(baseURL: canvasBaseURL, host: canvasInstallation.host)
+        if let friendsCanvasOverride { return friendsCanvasOverride }
+        #if DEBUG
+        if let box = FriendsBoxMode.current { return FriendsBoxCanvas(box: box) }
+        #endif
+        return LiveFriendsCanvasReader(baseURL: canvasBaseURL, host: canvasInstallation.host)
     }
 
     // MARK: Names
@@ -112,14 +133,14 @@ extension AppState {
     func loadFriendsCacheIfNeeded() {
         guard !friendsCacheLoaded else { return }
         friendsCacheLoaded = true
-        guard friendsAvailable, !isUsingFixtureData, friends.isEmpty else { return }
+        guard friendsAvailable, !friendsUsesFixtures, friends.isEmpty else { return }
         let cached = friendsCache.load()
         if !cached.isEmpty { friends = cached }
     }
 
     private func publishFriends(_ snapshot: FriendsSnapshot, persist: Bool = true) {
         if snapshot != friends { friends = snapshot }
-        if persist, !isUsingFixtureData {
+        if persist, !friendsUsesFixtures {
             friendsCache.save(snapshot)
             // The widget's "friends today" line follows the snapshot.
             publishWidgetSnapshot()
@@ -137,6 +158,7 @@ extension AppState {
         friendsCacheLoaded = false
         lastFriendsPassAt = nil
         friendsDefaults.removeObject(forKey: Self.friendsLastFullMatchKey)
+        friendsDefaults.removeObject(forKey: Self.friendsFastMatchUntilKey)
         friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         friendsDefaults.removeObject(forKey: Self.friendsEverUsedKey)
         friendsDefaults.removeObject(forKey: FriendsJoined.announcedKey)
@@ -159,7 +181,7 @@ extension AppState {
     /// still clean up after one that had it on).
     func leaveFriendsOnDisconnect() {
         let used = friendsDefaults.bool(forKey: Self.friendsEverUsedKey)
-        if used, !isUsingFixtureData, let api = friendsAPI {
+        if used, !friendsUsesFixtures, let api = friendsAPI {
             Task { _ = try? await api.leave() }
         }
         clearFriendsLocally()
@@ -176,7 +198,7 @@ extension AppState {
     /// appear. Then runs a full pass, so friends show at once.
     @discardableResult
     func friendsAllowContacts() async -> Bool {
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsSetup.contactsAllowed = true
             return true
         }
@@ -201,7 +223,7 @@ extension AppState {
         lastFriendsPassAt = now
         defer { isFriendsPassRunning = false }
 
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             applyFriendsFixture(now: now)
             return
         }
@@ -240,8 +262,21 @@ extension AppState {
         var list: FriendsList?
         var matchedHashes: [String: String] = [:]
         let lastFull = friendsDefaults.object(forKey: Self.friendsLastFullMatchKey) as? Double
-        let fullDue = FriendsPassRules.fullMatchDue(
-            lastFull: lastFull.map { Date(timeIntervalSince1970: $0) }, now: now, force: force)
+        var fullDue = FriendsPassRules.fullMatchDue(
+            lastFull: lastFull.map { Date(timeIntervalSince1970: $0) }, now: now, force: force,
+            fastUntil: (friendsDefaults.object(forKey: Self.friendsFastMatchUntilKey) as? Double)
+                .map { Date(timeIntervalSince1970: $0) })
+
+        // A candidate the list shows cannot be decided from `list` alone: the
+        // name check needs the hash this phone uploaded, which only a `match`
+        // answer carries. Seen with two phones on the local rig (2026-12-30):
+        // the later joiner sat as an undecided candidate until the next spaced
+        // upload. A waiting candidate is therefore a reason to upload now.
+        if !fullDue, friendsSetup.contactsAllowed, let early = try? await api.list() {
+            guard generation == friendsGeneration else { return }
+            list = early
+            if FriendsPassRules.candidatesNeedUpload(early.candidates.count) { fullDue = true }
+        }
 
         if friendsSetup.contactsAllowed, fullDue, let cards = try? await friendsContacts.readContacts() {
             let built = FriendsContactIndex(cards: cards)
@@ -300,7 +335,12 @@ extension AppState {
     /// Empty until a degree read has happened. One of the two sources of the
     /// upload; see `friendsAllPastCourses`.
     func friendsPastCourses(now: Date = Date()) -> [PastCourse] {
-        PastCourses.extract(fromTimeline: degree.history, before: Term(date: now))
+        #if DEBUG
+        // The box's demo degree history is not this simulated student's: only
+        // the classes named on the launch line count.
+        if FriendsBoxMode.current != nil { return [] }
+        #endif
+        return PastCourses.extract(fromTimeline: degree.history, before: Term(date: now))
     }
 
     /// Degree history joined with Canvas's concluded courses, deduplicated by
@@ -364,7 +404,7 @@ extension AppState {
     /// Mails a six-digit code to a Penn address.
     func friendsSendCode(email: String) async -> FriendsResult {
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if isUsingFixtureData { return .ok }
+        if friendsUsesFixtures { return .ok }
         guard let api = friendsAPI else { return .failed(.offline) }
         do {
             try await api.sendCode(email: address)
@@ -379,7 +419,7 @@ extension AppState {
     func friendsCheckCode(email: String, code: String) async -> FriendsResult {
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let digits = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsSetup.verified = true
             friendsSetup.loaded = true
             return .ok
@@ -410,7 +450,7 @@ extension AppState {
     func friendsSaveProfile(phone: String, firstName: String? = nil, lastName: String? = nil) async -> FriendsResult {
         guard let e164 = PhoneE164.normalize(phone) else { return .failed(.badNumber) }
         let suggested = friendsSuggestedName
-        let canvasName = isUsingFixtureData ? nil : await friendsCanvas.selfName()
+        let canvasName = friendsUsesFixtures ? nil : await friendsCanvas.selfName()
         let first = (canvasName?.first ?? firstName ?? suggested.first).trimmingCharacters(in: .whitespacesAndNewlines)
         let last = (canvasName?.last ?? lastName ?? suggested.last).trimmingCharacters(in: .whitespacesAndNewlines)
         let held = (friendsSetup.firstName ?? "", friendsSetup.lastName ?? "")
@@ -420,7 +460,7 @@ extension AppState {
         if !serverHasName, first.isEmpty || last.isEmpty { return .failed(.needsName) }
         let sendName = !(serverHasName && (sameAsHeld || first.isEmpty || last.isEmpty))
 
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsSetup.hasPhone = true
             return .ok
         }
@@ -433,13 +473,16 @@ extension AppState {
         }
         friendsSetup.hasPhone = true
         if sendName { friendsSetup.firstName = first; friendsSetup.lastName = last }
+        // A student who just joined is the likeliest to have friends joining
+        // in the next days, so their contacts are uploaded on the fast spacing.
+        friendsStartFastMatching()
         return .ok
     }
 
     /// "show me to my contacts". Turning it on runs a full pass; turning it off
     /// also forgets the friends on this phone (the server drops the classes).
     func friendsSetVisible(_ on: Bool) async -> FriendsResult {
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsSetup.visible = on
             // The locked demo: turning the switch on reveals the sample friends.
             if on, friends.friends.isEmpty, !friends.locked.isEmpty { friends = SampleData.friendsSnapshot() }
@@ -471,7 +514,7 @@ extension AppState {
         guard let key = FriendsCourseCode.normalize(code) else { return .failed(.badRequest) }
         var codes = friendsSetup.hiddenCourses.filter { FriendsCourseCode.normalize($0) != key }
         if hidden { codes.append(key) }
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsSetup.hiddenCourses = codes
             return .ok
         }
@@ -491,7 +534,7 @@ extension AppState {
     /// course id when known), else from the snapshot.
     func friendsInCourse(code: String, courseID: String? = nil) async -> [FriendsPerson] {
         let local = friends.friends(in: code).map(\.person)
-        if isUsingFixtureData { return local }
+        if friendsUsesFixtures { return local }
         guard let api = friendsAPI, friendsSetup.isActive else { return local }
         if let people = try? await api.course(courseId: courseID, code: courseID == nil ? FriendsCourseCode.normalize(code) : nil) {
             return people
@@ -504,13 +547,13 @@ extension AppState {
         var seen = Set<String>()
         let normal = codes.compactMap(FriendsCourseCode.normalize).filter { seen.insert($0).inserted }
         guard !normal.isEmpty else { return [] }
-        if isUsingFixtureData { return SampleData.friendsTook(codes: normal) }
+        if friendsUsesFixtures { return SampleData.friendsTook(codes: normal) }
         guard let api = friendsAPI, friendsSetup.isActive else { return [] }
         return (try? await api.took(codes: Array(normal.prefix(60)))) ?? []
     }
 
     func friendDetail(id: String) async -> FriendsDetail? {
-        if isUsingFixtureData { return SampleData.friendsDetail(id: id) }
+        if friendsUsesFixtures { return SampleData.friendsDetail(id: id) }
         guard let api = friendsAPI else { return nil }
         return try? await api.friend(userId: id)
     }
@@ -528,7 +571,7 @@ extension AppState {
 
     /// One tap sends 👋; a long press picks another from the server's list.
     func boop(_ id: String, emoji: String = "👋") async -> FriendsResult {
-        if !isUsingFixtureData {
+        if !friendsUsesFixtures {
             guard let api = friendsAPI else { return .failed(.offline) }
             do { try await api.boop(userId: id, emoji: emoji) } catch {
                 return .failed(FriendsError.map(error, call: .boop))
@@ -553,12 +596,12 @@ extension AppState {
         var next = friends
         next.boops.removeAll { ids.contains($0.from) }
         publishFriends(next)
-        guard !isUsingFixtureData, let api = friendsAPI else { return }
+        guard !friendsUsesFixtures, let api = friendsAPI else { return }
         try? await api.boopsSeen(userIds: ids)
     }
 
     func block(_ id: String) async -> FriendsResult {
-        if !isUsingFixtureData {
+        if !friendsUsesFixtures {
             guard let api = friendsAPI else { return .failed(.offline) }
             do { try await api.block(userId: id) } catch { return .failed(FriendsError.map(error, call: .other)) }
         }
@@ -567,7 +610,7 @@ extension AppState {
     }
 
     func friendsUnblock(_ id: String) async -> FriendsResult {
-        if isUsingFixtureData { return .ok }
+        if friendsUsesFixtures { return .ok }
         guard let api = friendsAPI else { return .failed(.offline) }
         do {
             try await api.unblock(userId: id)
@@ -578,14 +621,14 @@ extension AppState {
     }
 
     func friendsBlocked() async -> [FriendsPerson] {
-        if isUsingFixtureData { return [] }
+        if friendsUsesFixtures { return [] }
         guard let api = friendsAPI else { return [] }
         return (try? await api.blocks()) ?? []
     }
 
     /// Reporting also blocks, on the server; the phone drops the person too.
     func report(_ id: String, reason: FriendsReportReason, note: String? = nil) async -> FriendsResult {
-        if !isUsingFixtureData {
+        if !friendsUsesFixtures {
             guard let api = friendsAPI else { return .failed(.offline) }
             let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
             do {
@@ -612,7 +655,7 @@ extension AppState {
     /// and the phone forgets the cache and the setup. If the server cannot be
     /// reached the phone does not pretend: it stays as it was.
     func leaveFriends() async -> FriendsResult {
-        if !isUsingFixtureData {
+        if !friendsUsesFixtures {
             guard let api = friendsAPI else { return .failed(.offline) }
             do { try await api.leave() } catch { return .failed(FriendsError.map(error, call: .other)) }
         }

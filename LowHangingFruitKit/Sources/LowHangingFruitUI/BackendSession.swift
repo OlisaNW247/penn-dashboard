@@ -131,6 +131,19 @@ actor BackendSession {
         self.persistence = persistence
     }
 
+    #if DEBUG
+    /// The friends box's bearer. Set, it is the whole identity: no sign-up, no
+    /// refresh, nothing read from or written to the Keychain.
+    private var debugFixedToken: String?
+
+    init(configuration: BackendConfiguration, debugFixedToken: String) {
+        self.configuration = configuration
+        self.urlSession = .shared
+        self.persistence = BackendIdentityPersistence(read: { .notFound }, save: { _ in }, clear: {})
+        self.debugFixedToken = debugFixedToken
+    }
+    #endif
+
     /// A usable access token: the cached one if it still has more than a
     /// minute of life left, otherwise a freshly minted one.
     ///
@@ -149,6 +162,9 @@ actor BackendSession {
     /// A joiner passing `forceRefresh` is satisfied by the running flight too:
     /// whatever it returns was minted after the token that was just rejected.
     func accessToken(forceRefresh: Bool = false) async throws -> String {
+        #if DEBUG
+        if let debugFixedToken { return debugFixedToken }
+        #endif
         if !forceRefresh,
            let token = cachedToken,
            let expiresAt = cachedTokenExpiresAt,

@@ -179,7 +179,7 @@ struct FriendsTodayTests {
         let app = try uiSrc("AppState.swift")
         #expect(app.contains("friendsToday: widgetFriendsToday(now: now)"))
         let growth = try uiSrc("AppState+FriendsGrowth.swift")
-        #expect(growth.contains("guard friendsAvailable, !isUsingFixtureData, friendsSetup.isActive else { return nil }"))
+        #expect(growth.contains("guard friendsAvailable, !friendsUsesFixtures, friendsSetup.isActive else { return nil }"))
         let views = try widgetSrc("NextDueWidgetViews.swift")
         #expect(views.contains("FriendsToday.line("))
         #expect(!views.contains("\nimport LowHangingFruitUI"))

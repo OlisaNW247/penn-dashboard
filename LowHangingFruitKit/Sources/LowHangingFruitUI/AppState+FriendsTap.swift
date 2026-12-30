@@ -8,12 +8,12 @@ extension AppState {
     /// The ids announced so far. On disk for a real install; in demo and
     /// fixture mode memory only, so each demo launch plays the peek once.
     var friendsTapAnnouncedIDs: Set<String> {
-        if isUsingFixtureData { return friendsTapAnnouncedMemory }
+        if friendsUsesFixtures { return friendsTapAnnouncedMemory }
         return Set(friendsDefaults.stringArray(forKey: FriendsTapArrival.announcedKey) ?? [])
     }
 
     func noteFriendsTapAnnounced(_ ids: [String]) {
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsTapAnnouncedMemory.formUnion(ids)
             return
         }

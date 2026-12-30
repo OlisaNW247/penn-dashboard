@@ -7552,6 +7552,48 @@ none is a ship line.
   `ask` also bundle; a Canvas past course whose kept name has no section
   falls back to the one-instructor rule; three migrations now precede the
   functions at deploy.
+  **Two phones in a box (2026-12-30, Olisa: "come up with a closed system
+  in which you can test this feature's functionality and then improve on
+  it"; he chose the two-simulator rig over a simulated campus).**
+  `scripts/friends-box.sh up` starts `backend/scripts/serve-friends.ts`
+  (the real `penn-verify` and `friends` handlers on 127.0.0.1:8787 over the
+  in-memory store, codes written to a file where email would go, Penn Labs
+  answered from `backend/test/fixtures/friends-box/`, a bearer `local-<name>`
+  as the user; it refuses to start with Supabase credentials in the
+  environment), boots two simulators as "alice" and "ben" with each other's
+  number in Contacts, and launches the real app in a DEBUG box mode
+  (`-LHFFriendsBox <url> -LHFFriendsBoxUser <name>`, `FriendsBox.swift`;
+  while set, every backend call goes to the box and none to production).
+  `code <email>`, `relaunch`, `state`, `down`. Deno 2.9 is at
+  `~/.deno/bin/deno` on Olisa's Mac (not on PATH); the Deno suite can now
+  run locally. **First run, driven by hand through the simulator:** setup
+  on both phones (code, number, contacts, switch on at done), the mutual
+  match and the name check, the count on the card, the class sheet with
+  "same professor" from a real lookup against the fixture, a tap, the Peek
+  on the other phone, tap back, the friend sheet, the invite share sheet
+  with a rotated line, and a block that emptied both phones. **Found and
+  changed:** (1) contacts were uploaded once a day, and the server keeps no
+  number that is not a student's, so a friend who joined after you stayed
+  invisible until your next upload: now hourly, and every 15 minutes for
+  three days after setup or after an invite sheet opens
+  (`FriendsPassRules.fastMatchSpacing`, `friendsFastMatchUntilV1`); (2) the
+  later joiner sat as an undecided candidate, since `list` carries no hash
+  to check a name against: a waiting candidate now triggers an upload in
+  the same pass; (3) the class sheet's title repeated the code in lowercase
+  when no name was known: "who's here"; (4) the friend sheet called a
+  current class "took what you're planning": "took your classes"; (5) setup
+  did not fit the half sheet on an iPhone 17: full height during setup.
+  **Seen and not changed:** after "send code" and "check" the next field is
+  not focused; a tap back shows on the first phone only at its next pass
+  (up to ten minutes); the block confirmation shows no cancel button in the
+  accessibility tree; the very first friend may not raise a "joined" line;
+  a student who has not set up sees no hint on the dashboard that the
+  class code is tappable. **Not run in the box yet:** the photo crop and
+  upload, report, the not-on-smooth list and Messages, locked counts,
+  leave and rejoin, hide a class, the widget. 5392 tests / 586 suites with
+  three date-dependent reds outside friends (the two beside the known one
+  appeared with the calendar reaching Dec 30, per a run of unmodified HEAD
+  by the rig's builder; not investigated).
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

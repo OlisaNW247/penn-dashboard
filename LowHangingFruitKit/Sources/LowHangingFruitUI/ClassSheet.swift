@@ -60,7 +60,9 @@ struct ClassSheet: View {
         }
         .background(Color.smoothPaper.ignoresSafeArea())
         .lhfSheetTheme()
-        .presentationDetents([.medium, .large])
+        // Setup does not fit the half sheet on a standard iPhone: the switch
+        // and "done" were cut off on an iPhone 17 in the two-phone run.
+        .presentationDetents(state.friendsNeedsSetup ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .onAppear {
             if startedWithoutNumber == nil { startedWithoutNumber = !state.friendsSetup.hasPhone }
@@ -69,6 +71,15 @@ struct ClassSheet: View {
             data = await state.friendsClassSheetData(code: code)
             loaded = true
         }
+    }
+
+    /// The class's name under its code. When nothing knows a name the
+    /// fallback used to be the code again in lowercase, which the two-phone
+    /// run showed as "CIS 1210" over "cis 1210"; a short plain title stands in.
+    private var sheetTitle: String {
+        let name = (data.name ?? state.courseDisplayName(code)).lowercased()
+        let same = name.filter { !$0.isWhitespace } == code.lowercased().filter { !$0.isWhitespace }
+        return same ? FriendsCopy.classSheetFallbackTitle : name
     }
 
     // MARK: Invites
@@ -97,6 +108,9 @@ struct ClassSheet: View {
                 .frame(height: 50)
                 .background(Color.smoothInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        // A share sheet reports nothing back, so opening it is the signal
+        // that an invite may be going out.
+        .simultaneousGesture(TapGesture().onEnded { state.friendsStartFastMatching() })
         .padding(.top, 12)
     }
 
@@ -157,7 +171,7 @@ struct ClassSheet: View {
                     .font(.lhfMono(12, weight: .bold))
                     .tracking(1)
                     .foregroundStyle(courseAccentInk(for: code))
-                Text(data.name?.lowercased() ?? state.courseDisplayName(code).lowercased())
+                Text(sheetTitle)
                     .font(.lhfSans(26, weight: .bold))
                     .foregroundStyle(Color.smoothInk)
                     .lineLimit(2)

@@ -36,7 +36,7 @@ extension AppState {
     func postFriendsJoinedNoticesIfDue(scheduler: NotificationScheduler, appActive: Bool) async {
         let queued = friendsJoinedToNotify
         friendsJoinedToNotify = []
-        guard friendsAvailable, !isUsingFixtureData, FriendsJoined.shouldNotify(appActive: appActive),
+        guard friendsAvailable, !friendsUsesFixtures, FriendsJoined.shouldNotify(appActive: appActive),
               !queued.isEmpty else { return }
         for notice in queued { await scheduler.postFriendsJoinedNotification(notice) }
     }
@@ -50,7 +50,7 @@ extension AppState {
     /// the names live in `friendsInvitable` for this run and nowhere else.
     func friendsLoadInvitable() async {
         guard friendsAvailable else { return }
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             if friendsInvitable.isEmpty { friendsInvitable = SampleData.friendsInvitable() }
             return
         }
@@ -61,7 +61,19 @@ extension AppState {
     }
 
     /// The composer said it sent: the row reads "invited" until the app quits.
-    func friendsMarkInvited(_ id: String) { friendsInvited.insert(id) }
+    func friendsMarkInvited(_ id: String) {
+        friendsInvited.insert(id)
+        friendsStartFastMatching()
+    }
+
+    /// Someone may be about to join because of this student (they just set
+    /// up, or just sent an invite): upload contacts on the faster spacing for
+    /// a few days, since the server cannot remember a number that is not yet
+    /// a student's and only a fresh upload finds the friend once they join.
+    func friendsStartFastMatching(now: Date = Date()) {
+        friendsDefaults.set(now.addingTimeInterval(FriendsPassRules.fastMatchWindow).timeIntervalSince1970,
+                            forKey: Self.friendsFastMatchUntilKey)
+    }
 
     /// What a class invite or a chat line carries, in one place so the three
     /// buttons agree: the link the student sends and their first name.

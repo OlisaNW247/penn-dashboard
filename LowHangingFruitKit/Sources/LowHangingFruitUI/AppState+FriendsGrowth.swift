@@ -69,7 +69,7 @@ extension AppState {
     /// ("maya joined" wins, and a join still on screen holds the digest back),
     /// once per term, in the first 21 days of it. In app only: no notification.
     func recordFriendsTermDigest(snapshot: FriendsSnapshot, now: Date, joinedThisPass: Bool) {
-        guard friendsAvailable, !isUsingFixtureData else { return }
+        guard friendsAvailable, !friendsUsesFixtures else { return }
         let n = FriendsTermDigest.friendsInClasses(snapshot)
         guard let term = FriendsTermDigest.shouldShow(
             now: now, friendsInClasses: n,
@@ -87,7 +87,7 @@ extension AppState {
     /// line. Nil when friends is unavailable or the student's switch is off, so
     /// the widget shows nothing; zero is a real answer. Counts only.
     func widgetFriendsToday(now: Date, calendar: Calendar = .current) -> Int? {
-        guard friendsAvailable, !isUsingFixtureData, friendsSetup.isActive else { return nil }
+        guard friendsAvailable, !friendsUsesFixtures, friendsSetup.isActive else { return nil }
         let codes = Set((assignments + assessments + laterAssignments)
             .filter { !isFactCancelled($0) }
             .compactMap { assignment -> String? in

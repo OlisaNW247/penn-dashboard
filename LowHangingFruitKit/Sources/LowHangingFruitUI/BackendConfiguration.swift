@@ -48,6 +48,9 @@ struct BackendConfiguration: Sendable {
     static var current: BackendConfiguration? {
         guard !SharedDefaults.isTestRunner else { return nil }
         #if DEBUG
+        // The friends box replaces the backend outright, or removes it: a
+        // box launch can never reach the real project.
+        if FriendsBoxMode.isRequested { return FriendsBoxMode.current?.configuration }
         // `-LHFBackendURL <url> -LHFBackendAnonKey <key>` launch-argument
         // overrides, read from `ProcessInfo.arguments` the way `-LHFDemoData`
         // and friends are (CLAUDE.md's `Commands` section). Foundation would

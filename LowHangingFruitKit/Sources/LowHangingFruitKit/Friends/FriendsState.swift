@@ -215,7 +215,22 @@ public enum FriendsPassRules {
     public static let throttle: TimeInterval = 600
     /// A full contact upload at most this often; between them the pass only
     /// asks for `list`.
-    public static let fullMatchSpacing: TimeInterval = 86_400
+    ///
+    /// It was a day until the first run of two phones against a local server
+    /// (2026-12-30): the server never stores a number that is not a student's,
+    /// so when a friend joins AFTER you, nothing on the server remembers that
+    /// you have their number, and the two of you only match when your phone
+    /// uploads its contacts again. With a day between uploads, a friend you
+    /// invited was invisible for up to a day after joining. An hour keeps the
+    /// wait short; the server allows 12 `match` calls an hour.
+    public static let fullMatchSpacing: TimeInterval = 3_600
+    /// The faster spacing while someone is likely to be joining because of
+    /// this student: right after setup and right after an invite is sent.
+    /// Fifteen minutes, so a student with three batches of contacts still
+    /// stays inside the server's 12 calls an hour.
+    public static let fastMatchSpacing: TimeInterval = 900
+    /// How long the faster spacing lasts after setup or an invite.
+    public static let fastMatchWindow: TimeInterval = 3 * 86_400
     /// The server's cap per `match`.
     public static let batchSize = 1_000
 
@@ -227,11 +242,18 @@ public enum FriendsPassRules {
         return now < lastRun || now.timeIntervalSince(lastRun) >= throttle
     }
 
-    public static func fullMatchDue(lastFull: Date?, now: Date, force: Bool) -> Bool {
+    public static func fullMatchDue(lastFull: Date?, now: Date, force: Bool, fastUntil: Date? = nil) -> Bool {
         if force { return true }
         guard let lastFull else { return true }
-        return now < lastFull || now.timeIntervalSince(lastFull) >= fullMatchSpacing
+        let fast = fastUntil.map { now < $0 } ?? false
+        let spacing = fast ? fastMatchSpacing : fullMatchSpacing
+        return now < lastFull || now.timeIntervalSince(lastFull) >= spacing
     }
+
+    /// A candidate waiting to be name-checked needs a fresh upload whatever
+    /// the spacing says, because only a `match` answer says which contact
+    /// card to check it against.
+    public static func candidatesNeedUpload(_ waiting: Int) -> Bool { waiting > 0 }
 
     public static func batches(of hashes: [String]) -> [[String]] {
         stride(from: 0, to: hashes.count, by: batchSize).map {

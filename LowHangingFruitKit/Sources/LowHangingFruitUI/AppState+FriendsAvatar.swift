@@ -22,7 +22,7 @@ extension AppState {
     /// The same, cut where the student placed the window in the crop sheet.
     func friendsSetAvatar(_ data: Data, crop: FriendAvatarCrop) async -> FriendsResult {
         guard let jpeg = FriendAvatarImage.prepared(data, crop: crop) else { return .failed(.badRequest) }
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsDemoAvatar = jpeg
             friendsSetup.avatar = (friendsSetup.avatar ?? 0) + 1
             return .ok
@@ -42,7 +42,7 @@ extension AppState {
     }
 
     func friendsRemoveAvatar() async -> FriendsResult {
-        if isUsingFixtureData {
+        if friendsUsesFixtures {
             friendsDemoAvatar = nil
             friendsSetup.avatar = nil
             return .ok
@@ -62,7 +62,7 @@ extension AppState {
     /// every row asking for the same person. Nil when there is none (or it
     /// cannot be had): the caller keeps the initials.
     func friendAvatar(id: String, version: Int) async -> Data? {
-        if isUsingFixtureData { return id == Self.ownAvatarID ? friendsDemoAvatar : nil }
+        if friendsUsesFixtures { return id == Self.ownAvatarID ? friendsDemoAvatar : nil }
         if let hit = friendAvatarCache.data(id: id, version: version) { return hit }
         // The student's own picture is only ever stored by `friendsSetAvatar`.
         guard id != Self.ownAvatarID, let api = friendsAPI, friendsSetup.isActive else { return nil }

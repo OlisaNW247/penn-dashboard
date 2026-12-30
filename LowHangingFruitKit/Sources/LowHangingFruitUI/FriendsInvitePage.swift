@@ -86,7 +86,7 @@ struct FriendsInvitePage: View {
                 Text(FriendsCopy.invited)
                     .font(.lhfSans(14))
                     .foregroundStyle(Color.smoothMuted)
-            } else if state.isUsingFixtureData {
+            } else if state.friendsUsesFixtures {
                 // Demo: nothing is sent, the row only says so.
                 inviteLabel.onTapGesture { state.friendsMarkInvited(contact.id) }
             } else if canText {
