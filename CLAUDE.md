@@ -7466,6 +7466,12 @@ none is a ship line.
   `degree_cpu_budget.test.ts` passes). Under the local Node shim
   `degree_advisor.test.ts` and `degree_suggest.test.ts` fail the same names
   with and without these changes; GitHub's Deno run is the judge.
+  **Pushed as `2ea1f2e0` and deployed to `degree-advisor` on 2026-12-31 at
+  Olisa's "Yes, ship it"** (the deploy answer's path reads version 18;
+  `OPTIONS` 200, unsigned POST 401). GitHub's Deno job passed on that commit,
+  so the two files' local failures were the shim. No real question has been
+  asked of this version; a plan already saved keeps its old courses until it
+  is planned again.
 - **The chat prompts after the prompt exercises (2026-12-13 to 12-26).** The
   wrong fix for a long or cold answer was more retrieval; it was wording.
   `degreeAdvisor.ts`: a request to recommend or name a course is not a request
