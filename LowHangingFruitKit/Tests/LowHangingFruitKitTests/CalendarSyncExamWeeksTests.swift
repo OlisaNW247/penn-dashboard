@@ -167,6 +167,21 @@ struct CalendarSyncExamWeeksHostileTests {
         #expect(ExamWeeks.monthLabels(winter.weeks).filter { !$0.isEmpty } == ["dec", "jan", "feb", "mar", "apr"])
     }
 
+    @Test("month groups: every week once, in order, one group per month run, and the short day label")
+    func monthGroups() {
+        let strip = ExamWeeks.strip(exams: [], term: spring, today: "2027-02-01")
+        let groups = ExamWeeks.monthGroups(strip.weeks)
+        #expect(groups.map(\.label) == ["jan", "feb", "mar", "apr", "may"])
+        #expect(groups.flatMap(\.weeks) == strip.weeks)
+        #expect(groups.allSatisfy { !$0.weeks.isEmpty })
+        #expect(Set(groups.map(\.id)).count == groups.count)
+        let winter = ExamWeeks.strip(exams: [], term: nil, today: "2026-12-31")
+        #expect(ExamWeeks.monthGroups(winter.weeks).map(\.label) == ["dec", "jan", "feb", "mar", "apr"])
+        #expect(ExamWeeks.monthGroups([]).isEmpty)
+        #expect(ExamWeeks.shortDayLabel("2027-03-23") == "tue 23")
+        #expect(ExamWeeks.shortDayLabel("nonsense") == "nonsense")
+    }
+
     @Test("an exam outside the strip's weeks is not drawn and not counted")
     func outside() {
         let exams = [ExamWeeks.Exam(course: "A 1", title: "Exam", day: "2027-01-17"),

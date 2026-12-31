@@ -146,6 +146,41 @@ public enum ExamWeeks {
         }
     }
 
+    /// The weeks split into runs that share a month (by the week's Monday),
+    /// in order, each with its month's name: what the strip draws as one
+    /// group under one label. A term that spans a year end starts a new
+    /// group at every month change, so december and the next december never
+    /// merge.
+    public struct MonthGroup: Sendable, Hashable, Identifiable {
+        public let label: String
+        public let weeks: [Week]
+        public var id: String { weeks.first?.id ?? label }
+    }
+
+    public static func monthGroups(_ weeks: [Week]) -> [MonthGroup] {
+        let labels = monthLabels(weeks)
+        var groups: [MonthGroup] = []
+        var current: [Week] = []
+        var label = ""
+        for (index, week) in weeks.enumerated() {
+            if !labels[index].isEmpty, !current.isEmpty {
+                groups.append(MonthGroup(label: label, weeks: current))
+                current = []
+            }
+            if current.isEmpty { label = labels[index] }
+            current.append(week)
+        }
+        if !current.isEmpty { groups.append(MonthGroup(label: label, weeks: current)) }
+        return groups
+    }
+
+    /// "tue 23": the day column of the tapped week's list, where the month
+    /// is already in the heading above it.
+    public static func shortDayLabel(_ day: String) -> String {
+        guard let p = CalendarDay.parts(day), let weekday = CalendarDay.weekday(of: day) else { return day }
+        return "\(weekdays[(weekday - 1) % 7]) \(p.day)"
+    }
+
     /// "mon feb 22".
     public static func dayLabel(_ day: String) -> String {
         guard let p = CalendarDay.parts(day), let weekday = CalendarDay.weekday(of: day) else { return day }

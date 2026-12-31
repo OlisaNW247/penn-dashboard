@@ -48,53 +48,77 @@ struct ExamWeeksStrip: View {
                     .foregroundStyle(Color.smoothMuted)
             }
 
-            let months = ExamWeeks.monthLabels(strip.weeks)
-            HStack(alignment: .top, spacing: 3) {
-                ForEach(Array(strip.weeks.enumerated()), id: \.element.id) { index, week in
-                    Button {
-                        selectedID = selectedID == week.id ? nil : week.id
-                    } label: {
-                        VStack(spacing: 3) {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Self.fill(for: week))
-                                .frame(height: 36)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(Color.smoothInk, lineWidth: selectedID == week.id ? 1.5 : 0)
-                                )
-                            Circle()
-                                .fill(week.isCurrent ? Color.smoothInk : Color.clear)
-                                .frame(width: 4, height: 4)
-                            // The month, under the week that starts it. It is
-                            // wider than a block, so it is drawn over the
-                            // row and not inside the block's own width.
-                            Color.clear
-                                .frame(height: 13)
-                                .overlay(alignment: .leading) {
-                                    Text(months.indices.contains(index) ? months[index] : "")
-                                        .font(.lhfMono(10))
-                                        .foregroundStyle(Color.smoothMuted)
-                                        .fixedSize()
+            // One group per month, its name centred over its own weeks and
+            // a wider gap between months than between weeks (Olisa's pick,
+            // option A of 2026-12-31: the labels under the strip "look out
+            // of place"). A group's width follows its week count, so every
+            // block in the strip stays the same width.
+            GeometryReader { proxy in
+                let groups = ExamWeeks.monthGroups(strip.weeks)
+                let weekGap: CGFloat = 3
+                let monthGap: CGFloat = 8
+                let count = CGFloat(max(strip.weeks.count, 1))
+                let gaps = CGFloat(max(groups.count - 1, 0)) * monthGap
+                    + CGFloat(max(strip.weeks.count - groups.count, 0)) * weekGap
+                let block = max((proxy.size.width - gaps) / count, 2)
+                HStack(alignment: .top, spacing: monthGap) {
+                    ForEach(groups) { group in
+                        VStack(spacing: 5) {
+                            Text(group.label)
+                                .font(.lhfMono(10))
+                                .foregroundStyle(Color.smoothMuted)
+                                .fixedSize()
+                                .frame(height: 12)
+                            HStack(alignment: .top, spacing: weekGap) {
+                                ForEach(group.weeks) { week in
+                                    weekButton(week).frame(width: block)
                                 }
+                            }
                         }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(week.rangeLabel), \(week.countLabel)\(week.isCurrent ? ", this week" : "")")
                 }
             }
+            .frame(height: 12 + 5 + 36 + 3 + 4)
 
             if let week = selected {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(week.rangeLabel) · \(week.countLabel)")
-                        .font(.lhfMono(11, weight: .bold))
-                        .foregroundStyle(week.level >= .busy ? Color.smoothTomatoInk : Color.smoothInk)
-                    ForEach(week.exams, id: \.self) { exam in
-                        Text("\(ExamWeeks.dayLabel(exam.day)) · \(exam.course) · \(exam.title.lowercased())")
-                            .font(.lhfSecondary(13))
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center) {
+                        Text(week.rangeLabel)
+                            .font(.lhfSecondary(16, weight: .semibold))
                             .foregroundStyle(Color.smoothInk)
+                        Spacer(minLength: 8)
+                        Text(week.countLabel)
+                            .font(.lhfMono(11, weight: .bold))
+                            .foregroundStyle(week.exams.isEmpty ? Color.smoothMuted : Color.smoothTomatoInk)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule().fill(week.exams.isEmpty
+                                    ? Color.smoothInk.opacity(0.06)
+                                    : Color.smoothTomato.opacity(0.18))
+                            )
+                    }
+                    .padding(.bottom, 8)
+                    ForEach(week.exams, id: \.self) { exam in
+                        Rectangle().fill(Color.smoothInk.opacity(0.08)).frame(height: 1)
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(ExamWeeks.shortDayLabel(exam.day))
+                                .font(.lhfMono(11))
+                                .foregroundStyle(Color.smoothMuted)
+                                .frame(width: 48, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(exam.course)
+                                    .font(.lhfSecondary(14, weight: .semibold))
+                                    .foregroundStyle(Color.smoothInk)
+                                Text(exam.title.lowercased())
+                                    .font(.lhfSecondary(13))
+                                    .foregroundStyle(Color.smoothMuted)
+                            }
                             .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 7)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             } else if strip.weeks.contains(where: { !$0.exams.isEmpty }) {
@@ -105,6 +129,28 @@ struct ExamWeeksStrip: View {
         }
         .padding(.vertical, 6)
         .onAppear { if selectedID == nil { selectedID = strip.suggestedWeekID } }
+    }
+
+    private func weekButton(_ week: ExamWeeks.Week) -> some View {
+        Button {
+            selectedID = selectedID == week.id ? nil : week.id
+        } label: {
+            VStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Self.fill(for: week))
+                    .frame(height: 36)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color.smoothInk, lineWidth: selectedID == week.id ? 1.5 : 0)
+                    )
+                Circle()
+                    .fill(week.isCurrent ? Color.smoothInk : Color.clear)
+                    .frame(width: 4, height: 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(week.rangeLabel), \(week.countLabel)\(week.isCurrent ? ", this week" : "")")
     }
 
     /// Tomato by count, on a plain ink wash for a week with no exam so that

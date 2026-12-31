@@ -926,7 +926,16 @@ Keep this current. It is the fastest way for a new session to know what exists.
   and "one" differ, past weeks at 0.6 of their colour, no "tap a week" hint
   when there is nothing to tap. What the hostile tests changed: an exam
   whose day is not a real day ("2027-02-30") is dropped instead of rolled
-  into the next month, and a term is capped at 30 weeks. Known and left: a
+  into the next month, and a term is capped at 30 weeks. **Since 2026-12-31
+  (Olisa, from three drawn options each: the month labels "look out of
+  place", and the tapped week's text had to "look better")** the weeks are
+  grouped by month, each month's name centred above its own weeks with an
+  8pt gap between months against 3pt between weeks (`ExamWeeks.monthGroups`;
+  block width computed once so every block is equal), and the tapped week is
+  a heading ("feb 22 – 28") with the count in a tomato pill, then one ruled
+  row per exam: "tue 23" (`shortDayLabel`) in its own column, the class in
+  semibold, the exam's name muted under it. Looked at in the Simulator
+  (`typical`, `crowded`, dark). Known and left: a
   week block is about 17 points wide, under the 44-point tap guideline
   (seventeen weeks have to fit; a mistap picks a neighbour); past heavy
   weeks read like upcoming busy ones.
