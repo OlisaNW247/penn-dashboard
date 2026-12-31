@@ -188,6 +188,7 @@ export class MemoryFriendsStore implements FriendsStore {
       visible: false,
       classYear: null,
       suspendedAt: null,
+      lastMatchAt: null,
     };
     this.profiles.set(userId, profile);
     this.applyTombstones(profile, now);
@@ -279,6 +280,11 @@ export class MemoryFriendsStore implements FriendsStore {
 
   setSuspended(userId: string, at: Date | null): Promise<void> {
     this.mustProfile(userId).suspendedAt = at;
+    return Promise.resolve();
+  }
+
+  setLastMatchAt(userId: string, now: Date): Promise<void> {
+    this.mustProfile(userId).lastMatchAt = now;
     return Promise.resolve();
   }
 
@@ -378,11 +384,11 @@ export class MemoryFriendsStore implements FriendsStore {
     return Promise.resolve([...this.matches.values()].filter((r) => r.otherId === userId && from.has(r.userId)).map((r) => ({ ...r })));
   }
 
-  unreciprocatedInbound(userId: string): Promise<string[]> {
+  unreciprocatedInbound(userId: string): Promise<Array<{ userId: string; matchedAt: Date }>> {
     return Promise.resolve(
       [...this.matches.values()]
         .filter((r) => r.otherId === userId && !this.matches.has(`${userId}>${r.userId}`))
-        .map((r) => r.userId),
+        .map((r) => ({ userId: r.userId, matchedAt: r.matchedAt })),
     );
   }
 

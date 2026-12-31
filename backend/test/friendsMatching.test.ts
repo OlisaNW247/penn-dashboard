@@ -390,6 +390,7 @@ Deno.test("friends matching: nudge tells the earlier joiner to upload, until the
   const w = new World();
   const noor = await onboard(w, "noor1", "Noor", "Khan");
   await upload(w, noor, []);
+  w.advance(1000);
   const maya = await onboard(w, "maya1", "Maya", "Rao");
   await upload(w, maya, [noor]);
   assert.deepStrictEqual(await listFriends(w.friends(), noor.id), { ...EMPTY, nudge: true });
@@ -397,6 +398,27 @@ Deno.test("friends matching: nudge tells the earlier joiner to upload, until the
   assert.deepStrictEqual(await listFriends(w.friends(), maya.id), EMPTY);
   await upload(w, noor, [maya]);
   assert.deepStrictEqual(keys(await listFriends(w.friends(), noor.id)), ["boops", "candidates", "friends"]);
+});
+
+Deno.test("friends matching: a one-sided contact nudges once, a later newcomer nudges again", async () => {
+  const w = new World();
+  const noor = await onboard(w, "noor1", "Noor", "Khan");
+  const maya = await onboard(w, "maya1", "Maya", "Rao");
+  const nudged = async () => (await listFriends(w.friends(), noor.id)).nudge === true;
+  // Maya has Noor's number; Noor does not have Maya's.
+  await upload(w, maya, [noor]);
+  assert.strictEqual(await nudged(), true);
+  w.advance(1000);
+  await upload(w, noor, []);
+  assert.strictEqual(await nudged(), false);
+  // Maya's next upload keeps the old row's time, so it stays quiet.
+  w.advance(3_600_000);
+  await upload(w, maya, [noor]);
+  assert.strictEqual(await nudged(), false);
+  w.advance(1000);
+  const dana = await onboard(w, "dana1", "Dana", "Lee");
+  await upload(w, dana, [noor]);
+  assert.strictEqual(await nudged(), true);
 });
 
 Deno.test("friends matching: no nudge for a blocked pair, an inactive uploader or a caller without standing", async () => {

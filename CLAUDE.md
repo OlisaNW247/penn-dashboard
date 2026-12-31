@@ -7619,6 +7619,29 @@ none is a ship line.
   **Not run in the box:** the not-on-smooth list's Messages composer (a
   simulator cannot send texts), the widget, the stale-"tapped" refresh by
   hand, push.
+  **System B, the simulated campus (2026-12-31).**
+  `backend/scripts/friends-campus.ts` (`scripts/friends-campus.sh --students
+  300 --seed 1`; `backend/test/friendsCampus.test.ts` runs 60 students on
+  two seeds in CI) generates students, friend groups, contact lists and
+  classes, drives the real handlers through adoption rounds, and checks
+  every answer against an oracle built from the world, not from the server.
+  300 students on three seeds and 1,000 on one: **0 violations** (mutual
+  only, hidden both ways, blocks, leave, no enumeration, no foreign hash,
+  section or email in any body); broken copies of the server are caught.
+  **Changed because of it:** a third of students carried a nudge no upload
+  could answer (a one-sided contact), which the phone's spent rule then
+  silenced. `nudge` now means "matched you since your last upload"
+  (`last_match_at` on the profile, migration `20261231090000`, **not run on
+  Postgres from the Mac: no Docker image; CI's SQL job is the check**), and
+  that count went to 0 with every earlier-and-new pair connected within two
+  opens (93% before). Two doc errors fixed (the tap cap is a 24-hour window
+  from the first tap and counts refused taps; "TAP 2028" does pass the
+  server's class filter). **Its growth numbers are the model's, not
+  Penn's:** about 95% of joined students see a friend even at 5% adoption
+  because joiners are friends of joiners; half of class cards have a
+  friend at full adoption. **Open, Olisa's:** a friend saved under an
+  unrelated name ("Roomie") never connects; the model assumed 8% of cards
+  and lost 15 to 17% of pairs.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

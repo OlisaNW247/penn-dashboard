@@ -90,6 +90,7 @@ function profileFromRow(r: Row): FriendProfile {
     visible: r.visible === true,
     classYear: typeof r.class_year === "number" ? r.class_year : null,
     suspendedAt: date(r.suspended_at),
+    lastMatchAt: date(r.last_match_at),
   };
 }
 
@@ -248,6 +249,11 @@ export class PostgrestFriendsStore implements FriendsStore {
 
   async setSuspended(userId: string, at: Date | null): Promise<void> {
     const { error } = await this.client.from("friend_profiles").update({ suspended_at: at ? at.toISOString() : null }).eq("user_id", userId);
+    if (error) throw error;
+  }
+
+  async setLastMatchAt(userId: string, now: Date): Promise<void> {
+    const { error } = await this.client.from("friend_profiles").update({ last_match_at: now.toISOString() }).eq("user_id", userId);
     if (error) throw error;
   }
 
@@ -454,14 +460,16 @@ export class PostgrestFriendsStore implements FriendsStore {
     return out;
   }
 
-  async unreciprocatedInbound(userId: string): Promise<string[]> {
+  async unreciprocatedInbound(userId: string): Promise<Array<{ userId: string; matchedAt: Date }>> {
     // By `other_id` (friend_matches_other_idx), then less the rows going back.
     const inbound = await this.pages((from, to) =>
-      this.client.from("friend_matches").select("user_id").eq("other_id", userId).order("user_id").range(from, to)
+      this.client.from("friend_matches").select("user_id, matched_at").eq("other_id", userId).order("user_id").range(from, to)
     );
     if (inbound.length === 0) return [];
     const back = new Set((await this.matchesFrom(userId)).map((r) => r.otherId));
-    return inbound.map((r) => r.user_id as string).filter((id) => !back.has(id));
+    return inbound
+      .filter((r) => !back.has(r.user_id as string))
+      .map((r) => ({ userId: r.user_id as string, matchedAt: new Date(r.matched_at as string) }));
   }
 
   async setMatchDecision(userId: string, otherId: string, decision: "confirmed" | "rejected", now: Date): Promise<boolean> {

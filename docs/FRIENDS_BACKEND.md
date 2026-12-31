@@ -164,16 +164,18 @@ A friend who joins later appears because the phone re-runs `match` when
 the app opens (the whole list, since the server keeps nothing about
 non-users to diff against; at most daily is plenty). So the earlier joiner
 does not wait for that, `list` says `nudge: true` when someone active has
-uploaded their number and they have not uploaded back, and the phone uploads
+matched their number since their own last upload, and the phone uploads
 then. It names and counts nobody, but it does tell a caller that somebody
-holding their number is on Smooth, and it stays on while that number is not
-in their contacts.
+holding their number is on Smooth. The upload clears it, even when that
+number is not in their contacts.
 
 ### Classes
 
 - **Current**: the `enrollments` rows the server already keeps, seen in the
   last 45 days, joined to `courses` for code, name and term. A Canvas site
-  whose code is not a course code (a club, "TAP 2028") is never shown.
+  whose code is not a course code (a club) is never shown. One whose name
+  happens to look like a course code ("TAP 2028") passes the server's filter
+  and only the phone's own rule catches it (PROTOCOL.md, Limitations).
 - **Past**: `friend_past_courses` (code and term), uploaded by the phone
   from Canvas's concluded courses, only while visible, deleted when the
   switch goes off.
@@ -226,7 +228,7 @@ lurking. This is a product call and easy to flip: one function,
 One row per pair holds only the latest boop, because the rule needs whose
 turn it is, not a history. Sending is one atomic statement
 (`friend_send_boop`): it succeeds if there is no row or the last boop came
-from the other person. 30 a day per sender. Emoji from a fixed list of 12,
+from the other person. 30 per sender in 24 hours. Emoji from a fixed list of 12,
 so a boop cannot carry text. Friends only; a block deletes the pair's row.
 
 Push needs APNs. `friend_push_tokens` and a sender exist behind
@@ -366,7 +368,7 @@ the version floor.
 | A leaked database | Emails, names, class codes and the friend graph of opted-in students, in clear. Phone numbers only as HMACs, useless without the pepper. | RLS with no policies (service role only). The pepper lives in function secrets, not the database. |
 | A leaked database **and** pepper | Phone numbers recoverable by brute force. | Rotate the pepper: every stored hash becomes useless and students re-enter their number. |
 | The operator (us) | Reads everything above. | Policy, not code. `docs/PRIVACY.md` has to say so. |
-| A harasser among real friends | A boop a day at most until answered; 30 boops a day across everyone. | Block (one tap, both ways), report, the emoji list. |
+| A harasser among real friends | A boop a day at most until answered; 30 boops in 24 hours across everyone. | Block (one tap, both ways), report, the emoji list. |
 | Three colluding friends | Get a fourth suspended by reporting. | Only people already matched with the target can report; suspension deletes nothing and Olisa lifts it. |
 
 Known weak points, not fixed:
@@ -378,7 +380,7 @@ Known weak points, not fixed:
 - Hiding a class and replacing past classes are a delete then an insert,
   not one transaction; a request landing between the two can see the old
   list for an instant.
-- A refused boop ("waiting") still counts toward the sender's 30 a day.
+- A refused boop ("waiting") still counts toward the sender's 30 in 24 hours.
 
 - The name is client-sent (above).
 - Phone numbers are unverified (above). The free fix is none; SMS was
@@ -390,6 +392,19 @@ Known weak points, not fixed:
   plus a Penn mailbox each). The mailbox is the cost.
 - The auto-suspend count and the daily caps are read-then-act in places;
   two racing requests can overshoot by one.
+
+## Campus simulation
+
+`bash scripts/friends-campus.sh [--seed N] [--students 300] [--out report.json]`
+runs a few hundred invented students through the real `penn-verify` and
+`friends` handlers over the in-memory store, following the phone's pass and
+spacing rules for an eight-day adoption schedule. No network. It checks, against
+its own model of the world: nobody is named without both numbers, nothing
+private appears in an answer or a log, blocks, hiding, leaving, taps and nudges
+behave, and an unregistered number answers the same as a registered one. It
+reports how soon friends appear and what the name check costs; those figures
+rest on the model's assumptions about contact books. It exits non-zero on a
+violation, and `test/friendsCampus.test.ts` runs a small one.
 
 ## Deploy checklist (Olisa; nothing here has been done)
 
@@ -416,6 +431,9 @@ functions.
    editor). It is additive and re-runnable. Check: the twelve `friend_*`
    tables exist with RLS on and no policies; `select * from
    public.friend_reports_open` returns no rows.
+Then, after the others and before the functions,
+   `20261231090000_friend_last_match.sql` (adds
+   `friend_profiles.last_match_at`; the new code writes it on every `match`).
 5b. **Third migration**: apply `20261220090000_friend_professors.sql` after
    the friends and avatars migrations (adds `friend_past_courses.section` and
    the `friend_course_instructors` cache; additive, re-runnable). Check: the

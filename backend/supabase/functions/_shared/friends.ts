@@ -295,8 +295,9 @@ export interface ListShape {
    *  with no profile or a suspended one, and when no class has anyone. */
   locked?: Record<string, number>;
   /** Only on a `list` answer, only ever `true`: someone who has the caller's
-   *  number has uploaded it and the caller has not uploaded theirs back, so
-   *  the phone should upload now. No identity, no count. */
+   *  number has uploaded it since the caller's own last upload, and the
+   *  caller has no row back, so the phone should upload now. No identity, no
+   *  count. */
   nudge?: true;
 }
 
@@ -707,21 +708,26 @@ async function listFor(ctx: FriendsContext, self: FriendProfile): Promise<ListSh
 export async function listFriends(ctx: FriendsContext, userId: string): Promise<ListShape> {
   const self = await ctx.store.getProfile(userId);
   const result = isActive(self) ? await listFor(ctx, self) : await emptyFor(ctx, self);
-  if (self && self.suspendedAt === null && (await needsUpload(ctx.store, userId))) result.nudge = true;
+  if (self && self.suspendedAt === null && (await needsUpload(ctx.store, self))) result.nudge = true;
   return result;
 }
 
-/** Whether another active user's upload matched the caller and the caller's
- *  uploads have not matched them back. A number that is not yet a user's is
- *  never stored, so without this the earlier joiner of a pair waits out its
- *  upload spacing before anything happens (the two-phone run). Blocks in
- *  either direction are left out. */
-async function needsUpload(store: FriendsStore, userId: string): Promise<boolean> {
-  const inbound = await store.unreciprocatedInbound(userId);
+/** Whether another active user's upload matched the caller after the caller's
+ *  last upload, with no row back. A number that is not yet a user's is never
+ *  stored, so without this the earlier joiner of a pair waits out its upload
+ *  spacing before anything happens (the two-phone run). The wrong version
+ *  ignores when the match was made: someone who has a number the caller does
+ *  not have would then nudge forever, no upload could clear it (a third of
+ *  students in the campus simulation), and the phone's "spent" rule would
+ *  silence real newcomers too. Blocks in either direction are left out. */
+async function needsUpload(store: FriendsStore, self: FriendProfile): Promise<boolean> {
+  const userId = self.userId;
+  const since = self.lastMatchAt?.getTime() ?? -Infinity;
+  const inbound = (await store.unreciprocatedInbound(userId)).filter((r) => r.matchedAt.getTime() > since);
   if (inbound.length === 0) return false;
   const blocks = await store.blocks(userId);
   const hidden = new Set<string>([...blocks.blocked, ...blocks.blockedBy]);
-  const open = inbound.filter((id) => !hidden.has(id));
+  const open = inbound.map((r) => r.userId).filter((id) => !hidden.has(id));
   if (open.length === 0) return false;
   return (await store.getProfiles(open)).some(isActive);
 }
@@ -819,7 +825,11 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
       self = await ctx.store.getProfile(userId);
     }
   }
-  if (!isActive(self)) return emptyFor(ctx, self);
+  if (!isActive(self)) {
+    // Still an upload as far as the nudge goes, though nothing is matched.
+    if (self) await ctx.store.setLastMatchAt(userId, ctx.now);
+    return emptyFor(ctx, self);
+  }
 
   const valid = new Set<string>();
   for (const h of input.hashes) {
@@ -855,6 +865,9 @@ export async function matchContacts(ctx: FriendsContext, userId: string, input: 
     matched = ids.length;
     if (ids.length > 0) await ctx.store.recordMatches(userId, ids, ctx.now);
   }
+  // Only once the rows are written: a call that failed before this has not
+  // answered anyone's match, so the nudge stays.
+  await ctx.store.setLastMatchAt(userId, ctx.now);
   ctx.log?.(`friends: match hashes=${valid.size} matched=${matched}`);
 
   try {

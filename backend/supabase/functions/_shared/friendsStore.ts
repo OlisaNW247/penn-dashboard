@@ -59,6 +59,11 @@ export interface FriendProfile {
   /** Set by an operator (or the three-reporter rule) to take a profile out
    *  of every result without deleting the evidence. */
   suspendedAt: Date | null;
+  /** When this phone last uploaded its contacts (`match`), null until it
+   *  has. The nudge is only for matches made after this: an upload that is
+   *  older than a match row could not have answered it, a newer one already
+   *  did all it can. */
+  lastMatchAt: Date | null;
 }
 
 /** The one pending email code an account may have. Replaced by a resend. */
@@ -191,6 +196,8 @@ export interface FriendsStore {
   setVisible(userId: string, visible: boolean): Promise<void>;
   setClassYear(userId: string, classYear: number | null): Promise<void>;
   setSuspended(userId: string, at: Date | null): Promise<void>;
+  /** Records a contact upload (`lastMatchAt`). */
+  setLastMatchAt(userId: string, now: Date): Promise<void>;
   /** Profiles HOLDING any of these numbers (never `phoneClaimHmac`). */
   profilesByPhoneHmacs(hmacs: string[]): Promise<FriendProfile[]>;
 
@@ -226,8 +233,9 @@ export interface FriendsStore {
   matchesFrom(userId: string): Promise<MatchRow[]>;
   /** Rows where `userId` is the one matched, restricted to these uploaders. */
   matchesTo(userId: string, fromIds: string[]): Promise<MatchRow[]>;
-  /** Uploaders with a row naming `userId` that `userId` has no row back to. */
-  unreciprocatedInbound(userId: string): Promise<string[]>;
+  /** Uploaders with a row naming `userId` that `userId` has no row back to,
+   *  with when each row was first made. */
+  unreciprocatedInbound(userId: string): Promise<Array<{ userId: string; matchedAt: Date }>>;
   /** Records the phone's name check on an existing row and clears the
    *  opposite decision. Returns false when there is no such row. */
   setMatchDecision(userId: string, otherId: string, decision: "confirmed" | "rejected", now: Date): Promise<boolean>;

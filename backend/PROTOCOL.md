@@ -2528,13 +2528,17 @@ students are in now, matched by Canvas course id, from enrollments seen in
 the last 45 days, minus codes the friend hid and minus sites that are not
 classes. `boops` are unseen boops from a friend to the caller, oldest first.
 `list` alone (never `match`) may carry `"nudge": true`, for any caller with
-a profile who is not suspended: another active user has uploaded the caller's
-number and the caller has not uploaded theirs back (blocked pairs left out).
+a profile who is not suspended: another active user's upload first matched
+the caller's number after the caller's own last `match` call (or the caller
+has never made one), and the caller has no row back (blocked pairs left out).
+Every `match` call that is not refused records its time (`last_match_at`),
+with or without matches or hashes.
 It carries no identity and no count, and the key is otherwise absent. It
 exists because a number that is not yet a user's is never stored, so the
 earlier joiner of a pair cannot be matched until their phone uploads again;
-the phone uploads on seeing it. It stays true while the caller does not have
-that number in their contacts.
+the phone uploads on seeing it. That upload clears it even when the caller
+does not have that number in their contacts, so a one-sided contact nudges
+once and only a later match brings it back.
 
 A caller who is not active gets all three arrays empty. One case adds a
 field: a caller who has a profile, is not suspended and has `visible: false`
@@ -2725,7 +2729,7 @@ whether someone exists. `400 bad_request` when `id` is not a string.
 | `check` per account | 20 an hour, `429 rate_limited` |
 | Hashes per `match` | 1,000 |
 | `match` calls per account | 12 an hour, `429 rate_limited` |
-| Boops per sender | 30 per UTC day, `429 boop_cap` |
+| Boops per sender | 30 per 24 hours from the first one counted; refused (`waiting`) boops count; `429 boop_cap` |
 | Reports per reporter | 10 a day, `429 rate_limited` |
 | Reporters to suspend | 3 different people within 7 days |
 | Past classes kept | 80 |

@@ -13,15 +13,10 @@
 import { handlePennVerify, type PennVerifyDeps } from "../supabase/functions/penn-verify/index.ts";
 import { type FriendsDeps, handleFriends } from "../supabase/functions/friends/index.ts";
 import { MemoryFriendsStore } from "../supabase/functions/_shared/friendsStoreMemory.ts";
+import { BOX_PEPPER, installLocalOnlyFetch, isLoopback, reply, userIdFor } from "./friends-box-core.ts";
 
-// Fixed test values, never read from the real environment.
-const BOX_PEPPER = "friends-box-pepper-not-a-secret-0123456789";
-const AUTH_HOST = "box.invalid";
-const STUB_ENV: Record<string, string> = {
-  SUPABASE_URL: `http://${AUTH_HOST}`,
-  SUPABASE_ANON_KEY: "box-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "box-service",
-};
+export { userIdFor };
+
 const DEMO_COURSE_IDS: Record<string, string> = { "CIS 1210": "900001", "ECON 1": "900002" };
 
 export interface BoxOptions {
@@ -31,49 +26,9 @@ export interface BoxOptions {
   log?: (line: string) => void;
 }
 
-export async function userIdFor(name: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`friends-box:${name}`)));
-  const hex = Array.from(digest.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-const reply = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-const isLoopback = (host: string) => host === "127.0.0.1" || host === "::1" || host === "localhost" || host === "[::1]";
-
 export function startBox(options: BoxOptions): { port: number; close: () => Promise<void> } {
-  if (Deno.env.get("SUPABASE_URL") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
-    throw new Error("refusing to start: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is set");
-  }
   const log = options.log ?? ((line: string) => console.log(line));
-  const previousAnon = Deno.env.get("SUPABASE_ANON_KEY");
-  for (const [k, v] of Object.entries(STUB_ENV)) Deno.env.set(k, v);
-
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    if (url.hostname === AUTH_HOST) {
-      if (url.pathname === "/auth/v1/user") {
-        const m = /^Bearer local-([a-z0-9]{1,20})$/.exec(request.headers.get("authorization") ?? "");
-        if (!m) return reply(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
-        return reply(200, {
-          id: await userIdFor(m[1]),
-          aud: "authenticated",
-          role: "authenticated",
-          app_metadata: {},
-          user_metadata: {},
-          created_at: "2026-01-01T00:00:00Z",
-        });
-      }
-      // No linked devices in the box.
-      if (url.pathname.startsWith("/rest/v1/device_links")) return reply(200, []);
-      return reply(404, {});
-    }
-    if (isLoopback(url.hostname)) return realFetch(request);
-    throw new Error("the friends box never uses the network");
-  }) as typeof fetch;
+  const restore = installLocalOnlyFetch();
 
   const fixtureFetch = (async (input: string | URL | Request) => {
     const m = /\/(\d{4}[ABC])\/courses\/([A-Z0-9-]+)\/$/.exec(new URL(new Request(input).url).pathname);
@@ -175,9 +130,7 @@ export function startBox(options: BoxOptions): { port: number; close: () => Prom
     port: (server.addr as Deno.NetAddr).port,
     close: async () => {
       await server.shutdown();
-      globalThis.fetch = realFetch;
-      for (const k of Object.keys(STUB_ENV)) Deno.env.delete(k);
-      if (previousAnon !== undefined) Deno.env.set("SUPABASE_ANON_KEY", previousAnon);
+      restore();
     },
   };
 }
