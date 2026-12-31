@@ -3,7 +3,13 @@
 import { strict as assert } from "node:assert";
 import { startBox } from "../scripts/serve-friends.ts";
 
-Deno.test("friends box: two users verify, match, confirm and boop over HTTP", async () => {
+// The box writes its codes to a file, and the CI job grants no write access
+// and reads only test/fixtures (the 2026-12-31 run failed here with
+// NotCapable). So this runs where the rig itself runs, on a Mac, and is
+// skipped under the runner's narrower permissions.
+const canWrite = Deno.permissions.querySync({ name: "write" }).state === "granted";
+
+Deno.test({ name: "friends box: two users verify, match, confirm and boop over HTTP", ignore: !canWrite, fn: async () => {
   const dir = await Deno.makeTempDir();
   const codesFile = `${dir}/codes.jsonl`;
   const lines: string[] = [];
@@ -94,4 +100,4 @@ Deno.test("friends box: two users verify, match, confirm and boop over HTTP", as
     console.error = quietError;
     await Deno.remove(dir, { recursive: true });
   }
-});
+} });
