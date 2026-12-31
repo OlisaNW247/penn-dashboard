@@ -29,6 +29,12 @@ export interface CatalogOptions {
   subjects: string[];
   /** Specific codes to keep and to fetch detail for. */
   codes: string[];
+  /** Codes to keep from the lists without fetching detail (courses already
+   *  taken: their titles tell the planner what not to offer again). */
+  keep?: string[];
+  /** Told each code named for detail whose request never got an answer
+   *  (timeout, no time left, server error): its cross-listings are unknown. */
+  onUnanswered?: (code: string) => void;
   timeoutMs?: number;
   /** Absolute time (ms on `clock`) after which no further request starts and
    *  a running one is cut off. Without it every request only has its own
@@ -45,12 +51,14 @@ export interface CatalogOptions {
 // Small helpers
 // ---------------------------------------------------------------------------
 
-/** "BEPP-2500", "bepp 2500", "BEPP2500" -> "BEPP 2500"; null if not a code. */
+/** "BEPP-2500", "bepp 2500", "BEPP2500" -> "BEPP 2500"; null if not a code.
+ *  A letter suffix is part of the code ("ENGR 3300A"): rejecting it meant such
+ *  a course was never looked up, so its cross-listed twin was never known. */
 export function normalizeCourseCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const m = /^\s*([A-Za-z]{2,5})[\s-]*(\d{3,4})\s*$/.exec(raw);
+  const m = /^\s*([A-Za-z]{2,5})[\s-]*(\d{3,4}[A-Za-z]?)\s*$/.exec(raw);
   if (!m) return null;
-  return `${m[1].toUpperCase()} ${m[2]}`;
+  return `${m[1].toUpperCase()} ${m[2].toUpperCase()}`;
 }
 
 /** "202630"-style spring/summer/fall by Penn Labs' letter. */
@@ -113,17 +121,25 @@ async function getJSON(
   opts: CatalogOptions,
   url: string,
   timeoutMs: number,
+  /** Called when no answer came, as opposed to "there is no such course". */
+  noAnswer: () => void = () => {},
 ): Promise<unknown | undefined> {
   const nowMs = opts.now.getTime();
   const hit = cache.get(url);
   if (hit && nowMs - hit.at < CACHE_TTL_MS && nowMs >= hit.at) return hit.value;
   // Once the caller's deadline has passed (or the caller left) a job is
   // skipped without a request: the snapshot keeps what was gathered.
-  if (opts.signal?.aborted) return undefined;
+  if (opts.signal?.aborted) {
+    noAnswer();
+    return undefined;
+  }
   let allowed = timeoutMs;
   if (opts.deadline !== undefined) {
     const left = opts.deadline - (opts.clock ?? Date.now)();
-    if (left <= 0) return undefined;
+    if (left <= 0) {
+      noAnswer();
+      return undefined;
+    }
     allowed = Math.min(timeoutMs, left);
   }
   const controller = new AbortController();
@@ -133,7 +149,10 @@ async function getJSON(
   // A fetch that ignores its signal must still not hold the job: race the
   // request against the controller as well.
   const aborted = new Promise<undefined>((resolve) => {
-    controller.signal.addEventListener("abort", () => resolve(undefined), { once: true });
+    controller.signal.addEventListener("abort", () => {
+      noAnswer();
+      resolve(undefined);
+    }, { once: true });
   });
   try {
     const work = (async () => {
@@ -143,6 +162,7 @@ async function getJSON(
         signal: controller.signal,
       });
       if (!res.ok) {
+        if (res.status === 429 || res.status >= 500) noAnswer();
         try { await res.body?.cancel(); } catch { /* ignore */ }
         return undefined;
       }
@@ -153,6 +173,7 @@ async function getJSON(
     work.catch(() => {});
     return await Promise.race([work, aborted]);
   } catch {
+    noAnswer();
     return undefined;
   } finally {
     clearTimeout(timer);
@@ -222,6 +243,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
     opts.codes.map(normalizeCourseCode).filter((c): c is string => c !== null),
   );
   const got = new Set<string>();
+  const keep = new Set((opts.keep ?? []).map(normalizeCourseCode).filter((c): c is string => c !== null));
 
   const ensure = (code: string, title: string, cr: number): CatalogCourse => {
     let c = snapshot.courses[code];
@@ -241,6 +263,10 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
   const attrSems = semesters.filter((s) => seasonOf(s) !== "summer");
   const attrJobs: { attr: string; sem: string }[] = [];
   const attrs = [...new Set(opts.attributes.map((a) => a.trim().toUpperCase()).filter(Boolean))];
+  // Penn Labs' search answers 400 for every code with a digit (AH18, AEB7),
+  // quoted or escaped (checked 2026-12-30): its filter words are letters only.
+  // Membership of those comes only from the `attributes` of courses whose
+  // detail is read anyway, so such a requirement is often left unfilled.
   for (const attr of attrs) for (const sem of attrSems) attrJobs.push({ attr, sem });
   const attrResults: { attr: string; sem: string; rows: unknown[] }[] = [];
   await pool(attrJobs, MAX_PARALLEL, async ({ attr, sem }) => {
@@ -284,7 +310,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
       const code = r ? normalizeCourseCode(r.id ?? r.code) : null;
       if (!r || !code) continue;
       const subject = code.split(" ")[0];
-      if (!subjects.has(subject) && !wantedCodes.has(code) && !attrCodes.has(code)) continue;
+      if (!subjects.has(subject) && !wantedCodes.has(code) && !attrCodes.has(code) && !keep.has(code)) continue;
       const c = ensure(code, typeof r.title === "string" ? r.title : "", credits(r.credits) ?? 1);
       if (!c.title && typeof r.title === "string") c.title = r.title;
       markOffered(c, sem);
@@ -308,8 +334,9 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
   const detailCodes = [...wantedCodes].slice(0, MAX_DETAIL_CODES);
   await pool(detailCodes, MAX_PARALLEL, async (code) => {
     const slug = code.replace(" ", "-");
+    let silent = false;
     for (const sem of semesters) {
-      const body = await getJSON(opts, `${BASE}/${sem}/courses/${slug}/`, detailTimeout);
+      const body = await getJSON(opts, `${BASE}/${sem}/courses/${slug}/`, detailTimeout, () => silent = true);
       const r = asRecord(body);
       if (!r) continue;
       got.add(sem);
@@ -343,6 +370,7 @@ async function build(opts: CatalogOptions, snapshot: CatalogSnapshot): Promise<C
       }
       return;
     }
+    if (silent) opts.onUnanswered?.(code);
   });
 
   // 5. CIS technical electives.

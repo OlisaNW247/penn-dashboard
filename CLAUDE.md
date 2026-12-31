@@ -7419,6 +7419,74 @@ none is a ship line.
   is unmoved, so no plan files are read). `OPTIONS` 200, unsigned POST 401.
   The Debug build of `e11cbd39` is on Olisa's iPhone; no question has been
   asked of version 14 yet. Marco's phone still needs a build.
+- **The degree planner has a simulator, and it found the faults testers
+  reported (2026-12-26 to 12-31, `olisa/degree-tab`; Olisa: "the auto degree
+  paths that are being recommended are incorrect and faulty, and often repeat
+  courses that have already been taken or just recommend the wrong course").**
+  `backend/sim/degree/` invents students from a seed (two tiers: the synthetic
+  fixture audits mutated, and audits converted from Penn's program packs),
+  runs the real `runEngine` on each against a frozen copy of Penn Labs' answers
+  (`snapshot/penn.json.gz`, recorded once through `recordFetch.ts`; replay
+  needs no network) and checks every plan with rules written apart from the
+  planner (`checks.ts`, `catalogIndex.ts`): repeat-taken, duplicate,
+  not-in-catalog, not-offered, wrong-slot, overfill, sequence, below-level,
+  odd-course, load, avoid, missed-fill, unstable, crash, timeout. Run it:
+  `cd backend && node --experimental-transform-types --no-warnings
+  sim/degree/run.ts --replay --n 300 --seed 1` (`--only <studentId>` replays
+  one; `--record` re-reads Penn; `out/` is ignored). No Deno on Olisa's Mac,
+  so it runs under Node 22 (`$HOME/.local/node/bin`); `planner.ts` uses a
+  parameter property, so strip-types alone fails. Students with a finding,
+  300 students before → after the fixes (1,500 in brackets): sequence 59 → 3
+  (224 → 5), not-in-catalog 29 → 13 (188 → 92), below-level 11 → 1 (57 → 3),
+  odd-course 10 → 0 (53 → 2), repeat-taken 9 → 4 (48 → 24), duplicate 6 → 0
+  (36 → 1), missed-fill 6 → 2 (19 → 6), load 2 → 0 (8 → 0); wrong-slot,
+  overfill, unstable and crash 0 throughout. **The planner changes**
+  (`degreePlanner/planner.ts`, `engine.ts`, `catalog.ts`, `requirements.ts`;
+  `test/degree_fixes.test.ts`, 10 tests that fail on the old planner): a load
+  the student states caps every scenario and a missed target is reported as
+  missed; after the passes every scheduled course's detail is read and a
+  cross-listed repeat forces a re-plan (six rounds at most, then the course is
+  dropped and its slot reported unfilled); same title and same number is one
+  class for exclusion (generic titles ignored); a cross-listed class is shown
+  under the code the rule names, else the slot's subject, else the lowest
+  undergraduate code; a code not in the catalogue is used only when no offered
+  course can fill the rule; part I lands before part II and is not offered
+  after II is taken unless the rule lists only it; a course under 2000 is
+  dropped when the student has two at 2000+ in the subject and another course
+  fits. Not fixable from here: Penn Labs' search answers 400 for attribute
+  codes with digits (AH18, AEB7) however quoted, so those distribution rules
+  stay unfilled and the reason now names the attribute and Path@Penn. Still
+  open: a placeholder chosen where a real course qualifies through a
+  cross-listing nobody read (two students in 1,500); the remaining
+  repeat-taken warnings are same title, different number (left allowed);
+  rule-named courses not offered in the three semesters read; "choose N of
+  these" groups are in no fixture; the pack tier is a rough conversion; only
+  `runEngine` is simulated, not the chat model or the phone applying a plan.
+  The slowest student went from about 230 ms to 295 ms (mean about 32 ms;
+  `degree_cpu_budget.test.ts` passes). Under the local Node shim
+  `degree_advisor.test.ts` and `degree_suggest.test.ts` fail the same names
+  with and without these changes; GitHub's Deno run is the judge.
+- **The chat prompts after the prompt exercises (2026-12-13 to 12-26).** The
+  wrong fix for a long or cold answer was more retrieval; it was wording.
+  `degreeAdvisor.ts`: a request to recommend or name a course is not a request
+  to change the plan (no actions); two or three kind words first when the
+  student sounds worried; "I can't handle 6.5" with no other number means 5.5.
+  `degreeSuggest.ts`: two candidates with one title are one cross-listed
+  course, and an introductory course is preferred over one that plainly needs
+  an earlier course. Checked on Olisa's phone with the DEBUG runner
+  `-LHFDegreeAsk "<conv;;conv|turn>"` (results in the app container's
+  `degree-ask-results.json`). **`ask` (`_shared/prompt.ts`), deployed to
+  production on 2026-12-26 at Olisa's "Yes, fix ask and deploy it"**: the app
+  is "Smooth" in the prompt, answers aim under 60 words and never pass 120,
+  the model decides before writing and never corrects itself in the answer,
+  speaks to "you", treats done work as done and "this week" as Monday to
+  Sunday, answers an off-topic question in one sentence, and opens kindly
+  under stress. Measured with `-LHFAskScript` (`ask-script-results.json`):
+  136 answers before averaged 113 words (longest 308), 60 after averaged 50
+  (longest 93). Left: one visible "Wait, no:", unrelated course text on some
+  off-topic answers, stress and follow-up prompts not re-run (the phone
+  locked). An OpenRouter 402 (credit spent) took both functions down during
+  the exercise until Olisa topped up; the phone shows it as a plain failure.
 - **The plan-drawing fix of 2026-11-26 is compiled and unseen on a phone;
   its server half is live (version 11) and unasked.** The build on Olisa's
   phone predates `299c116`, so until he rebuilds, a new plan respects his

@@ -50,7 +50,7 @@ function num(v: unknown): number | undefined {
  *  with spaces collapsed, never dropped. */
 export function normalizeCode(raw: string): string {
   const t = raw.trim().replace(/\s+/g, " ").toUpperCase();
-  const m = /^([A-Z]{2,5})[\s-]*(\d{3,4})$/.exec(t);
+  const m = /^([A-Z]{2,5})[\s-]*(\d{3,4}[A-Z]?)$/.exec(t);
   return m ? `${m[1]} ${m[2]}` : t;
 }
 

@@ -60,6 +60,69 @@ function isBelowTaken(c: CourseInfo, takenMax: Map<string, number>): boolean {
   return false;
 }
 
+/** A trailing part marker: "Calculus, Part II" is part 2 of "calculus part".
+ *  Only trailing, because "A" elsewhere in a title is an article. */
+export function partOfTitle(title: string): { base: string; part: number } | null {
+  let out = PARTS.get(title);
+  if (out === undefined) PARTS.set(bounded(PARTS, title), out = readPart(title));
+  return out;
+}
+
+// plan() runs many times per request over the same few thousand titles, so the
+// two title readings are remembered; recomputing them made planning measurably
+// slower.
+const PARTS = new Map<string, { base: string; part: number } | null>();
+const PLAIN = new Map<string, string>();
+function bounded<V>(map: Map<string, V>, key: string): string {
+  if (map.size >= 20_000) map.clear();
+  return key;
+}
+
+function readPart(title: string): { base: string; part: number } | null {
+  const m = /^(.*?)[\s,:-]+(IV|III|II|I|A|B|1|2)$/.exec(title.trim());
+  if (!m) return null;
+  const rank: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, A: 1, B: 2, "1": 1, "2": 2 };
+  const base = plainTitle(m[1]);
+  if (!base) return null;
+  const kind = /^[0-9]$/.test(m[2]) ? "n" : /^[AB]$/.test(m[2]) ? "l" : "r";
+  return { base: `${kind} ${base}`, part: rank[m[2]] };
+}
+
+function plainTitle(title: string): string {
+  let out = PLAIN.get(title);
+  if (out === undefined) {
+    out = title.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+    PLAIN.set(bounded(PLAIN, title), out);
+  }
+  return out;
+}
+
+/** Titles many departments reuse for unrelated courses. */
+const GENERIC_TITLE = /independent|indep|thesis|research|seminar|topics|capstone|senior (design|project)|internship|practicum|directed|reading|study abroad/;
+
+/**
+ * "STAT 4760" and "MKTG 4760" with one title are one course even where Penn
+ * Labs lists no cross-listing. The key needs BOTH the title and the number:
+ * title alone would have merged PHYS 3359 and CIS 5200 ("Machine Learning"),
+ * two different courses. These keys only forbid taking the second one; they do
+ * not merge the courses, because a guess from titles must never widen which
+ * requirement a course can fill.
+ */
+function twinKey(code: string, title: string): string | null {
+  const id = `${code}|${title}`;
+  let out = TWINS.get(id);
+  if (out === undefined) TWINS.set(bounded(TWINS, id), out = readTwin(code, title));
+  return out;
+}
+
+const TWINS = new Map<string, string | null>();
+function readTwin(code: string, title: string): string | null {
+  const t = plainTitle(title);
+  const num = /^[A-Z&]+ (\d+[A-Z]?)$/.exec(code)?.[1];
+  if (!t || !num || GENERIC_TITLE.test(t) || t === plainTitle(code)) return null;
+  return `${t}|${num}`;
+}
+
 // ---------------------------------------------------------------------------
 // Codes and courses
 // ---------------------------------------------------------------------------
@@ -82,6 +145,8 @@ function parseAlias(code: string): Alias {
 }
 
 /** One course, with every code it is cross-listed under folded in. */
+const NO_MEMBERS: Map<string, CatalogCourse> = new Map();
+
 interface CourseInfo {
   key: string;
   code: string;
@@ -99,6 +164,12 @@ interface CourseInfo {
   sections: number;
   /** Penn Labs `course_quality`, 0 when unknown. */
   quality: number;
+  /** The catalogue's entry for each code of the group that has one. */
+  members: Map<string, CatalogCourse>;
+  /** Title-and-number keys (`twinKey`). */
+  twins: string[];
+  /** `partOfTitle(title)`. */
+  part: { base: string; part: number } | null;
 }
 
 function noOfferingData(c: CourseInfo): boolean {
@@ -129,6 +200,40 @@ function buildCanon(catalog: CatalogSnapshot): (code: string) => string {
     }
   }
   return (code) => (parent.has(code) ? find(code) : code);
+}
+
+/**
+ * The scheduled codes that are a course the student has already, or one that
+ * comes earlier in the same list: by cross-listing or by title and number. The
+ * engine asks this after its last detail fetch, when there may be no compute
+ * budget left to plan again and dropping is the only safe answer.
+ */
+export function repeatedCodes(catalog: CatalogSnapshot, taken: string[], scheduled: string[]): string[] {
+  const canon = buildCanon(catalog);
+  const titleOf = new Map<string, string>();
+  for (const [raw, c] of Object.entries(catalog.courses)) titleOf.set(normalizeCode(raw), c.title);
+  const members = new Map<string, string[]>();
+  for (const code of titleOf.keys()) {
+    const k = canon(code);
+    members.set(k, [...(members.get(k) ?? []), code]);
+  }
+  const keysOf = (code: string): string[] => {
+    const group = canon(normalizeCode(code));
+    const out = [group];
+    for (const m of [normalizeCode(code), ...(members.get(group) ?? [])]) {
+      const t = twinKey(m, titleOf.get(m) ?? "");
+      if (t) out.push(t);
+    }
+    return out;
+  };
+  const used = new Set(taken.flatMap(keysOf));
+  const out: string[] = [];
+  for (const code of scheduled) {
+    const keys = keysOf(code);
+    if (keys.some((k) => used.has(k))) out.push(code);
+    else for (const k of keys) used.add(k);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +350,9 @@ interface Ctx {
   /** The course level (thousands digit) a student this far along tends to
    *  take: 1 + half the fall and spring terms lived through, clamped to 1..4. */
   targetLevel: number;
+  /** per course: the other courses that are the same course under another
+   *  subject (`twinKey`); only one of them may be planned. */
+  rivals: Map<number, number[]>;
 }
 
 interface Opts {
@@ -323,6 +431,9 @@ interface Selection {
 function selectSlots(st: State, ci: number, forced: number[], allowCovered = false): Selection {
   const { ctx, opts } = st;
   const course = ctx.courses[ci];
+  if (!st.byCourse.has(ci) && ctx.rivals.get(ci)?.some((other) => st.byCourse.has(other))) {
+    return { added: [], gain: 0, explicit: false };
+  }
   const picked = (st.byCourse.get(ci) ?? []).slice();
   const counted = countedKeys(ctx, picked);
   const capAdd = new Map<string, number>();
@@ -803,6 +914,22 @@ function buildConstraints(items: Item[], ctx: Ctx): Constraints {
     }
   }
 
+  // Parts of one course: "Organic Chemistry I" before "II", never the same
+  // term. Penn Labs' prerequisite text is usually empty, so without this both
+  // halves landed side by side. Titles must be equal apart from the marker;
+  // guessing wider (course numbers, "intermediate") would invent prerequisites.
+  const parts = items.map((it) => partOfTitle(it.course.title));
+  for (let i = 0; i < items.length; i++) {
+    for (let j = 0; j < items.length; j++) {
+      const a = parts[i], b = parts[j];
+      if (i === j || !a || !b || a.base !== b.base || a.part >= b.part) continue;
+      const first = items[i], later = items[j];
+      if (next.get(first.ci) === later.ci || next.get(later.ci) === first.ci) continue;
+      if (!first.course.aliases.some((x) => later.course.aliases.some((y) => x.subject === y.subject))) continue;
+      preds.get(later.ci)!.add(first.ci);
+    }
+  }
+
   // Capstone rule.
   let hasCapstoneRule = false;
   const capItems = items.filter((it) => it.slots.some((s) => policy.capstoneRule.isCapstone(ctx.slots[s].slot)));
@@ -1150,10 +1277,23 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       offered.summer ||= c.offered.summer;
     }
     aliasCodes.add(key);
-    const p = parseAlias(key);
+    // The group is NAMED by its smallest code, but is judged and shown as its
+    // lowest-numbered undergraduate member: naming REAL 2090 / FNCE 7210 after
+    // FNCE 7210 printed an MBA number and barred it from every swept rule.
+    const members = g.length > 1 ? new Map(g.map((c) => [c.code, c] as const)) : NO_MEMBERS;
+    let shownCode = key;
+    if (g.length > 1 && !(parseAlias(key).num < 6000)) {
+      const undergrad = g.filter((c) => parseAlias(c.code).num < 6000)
+        .sort((a, b) => parseAlias(a.code).num - parseAlias(b.code).num || (a.code < b.code ? -1 : 1))[0];
+      if (undergrad) shownCode = undergrad.code;
+    }
+    const p = parseAlias(shownCode);
     addCourse({
       key,
-      code: key,
+      code: shownCode,
+      members,
+      twins: g.map((c) => twinKey(c.code, c.title)).filter((t): t is string => t !== null),
+      part: partOfTitle(base.title),
       title: base.title,
       credits: base.credits,
       attrs,
@@ -1247,6 +1387,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
           key, code: key, title: key, credits: 1, attrs: new Set(),
           offered: { fall: false, spring: false, summer: false }, prerequisites: "",
           aliases: [p], subject: p.subject, num: p.num, synthetic: true, sections: 0, quality: 0,
+          members: NO_MEMBERS, twins: [], part: null,
         });
       }
     }
@@ -1258,6 +1399,39 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   for (const k of taken) {
     const a = parseAlias(k);
     if (Number.isFinite(a.num) && a.num > (takenMax.get(a.subject) ?? -1)) takenMax.set(a.subject, a.num);
+  }
+  // What the taken courses rule out beyond themselves: the same course under
+  // another subject, the earlier part of a course whose later part is done, and
+  // the introductory level of a subject the student is well into.
+  const takenTwins = new Set<string>();
+  const takenParts = new Map<string, number>();
+  const upper = new Map<string, number>();
+  for (const k of taken) {
+    const i = byKey.get(k);
+    const c = i === undefined ? undefined : courses[i];
+    for (const t of c?.twins ?? []) takenTwins.add(t);
+    const part = c?.part;
+    if (c && part) {
+      for (const a of c.aliases) {
+        const key = `${a.subject}|${part.base}`;
+        takenParts.set(key, Math.max(part.part, takenParts.get(key) ?? 0));
+      }
+    }
+    const a = parseAlias(k);
+    if (a.num >= 2000) upper.set(a.subject, (upper.get(a.subject) ?? 0) + 1);
+  }
+  // Penn numbers its introductions in the 1000s, so `isBelowTaken`'s "under
+  // 1000" alone never fired on four-digit numbering.
+  const isIntroBehind = (c: CourseInfo) =>
+    upper.size > 0 && c.aliases.some((a) => a.num < 2000 && (upper.get(a.subject) ?? 0) >= 2);
+  const byTwin = new Map<string, number[]>();
+  courses.forEach((c, i) => {
+    for (const t of c.twins) byTwin.set(t, [...(byTwin.get(t) ?? []), i]);
+  });
+  const rivals = new Map<number, number[]>();
+  for (const group of byTwin.values()) {
+    if (group.length < 2) continue;
+    for (const i of group) rivals.set(i, [...(rivals.get(i) ?? []), ...group.filter((j) => j !== i)]);
   }
   // Penn's plan of study as an ordering preference (never an eligibility).
   const hints = req.samplePlans && req.samplePlans.length > 0
@@ -1273,15 +1447,27 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
     for (const s of slots) {
       const match = buildMatcher(s.slot, env, unrestricted);
       const found: { ci: number; k: Kind }[] = [];
+      const past: { ci: number; k: Kind }[] = [];
       for (let ci = 0; ci < courses.length; ci++) {
         const c = courses[ci];
         if (taken.has(c.key) || avoid.has(c.key)) continue;
+        if (c.twins.some((t) => takenTwins.has(t))) continue;
         const k = match(c);
         if (k < 0) continue;
+        // Part I of something whose Part II is done, unless Penn lists only it.
+        const part = c.part;
+        if (part && c.aliases.some((a) => (takenParts.get(`${a.subject}|${part.base}`) ?? 0) > part.part)) {
+          const only = k === 0 && s.slot.anyOf.every((e) => e.kind === "courses" && e.codes.length === 1);
+          if (!only) continue;
+        }
         // A course Penn names for this requirement stays eligible whatever its
         // number or title; the filters below judge only what a rule, an
         // attribute or a range happened to sweep in.
-        if (k !== 0 && (isUnsuitableCourse(c) || isBelowTaken(c, takenMax))) continue;
+        if (k !== 0 && isUnsuitableCourse(c)) continue;
+        if (k !== 0 && isBelowTaken(c, takenMax)) {
+          past.push({ ci, k });
+          continue;
+        }
         found.push({ ci, k });
       }
       // Language sequences: with nothing taken in a subject, only its first
@@ -1304,17 +1490,37 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
         opening.set(subject, [...new Set(nums)].sort((a, b) => a - b).slice(0, keep));
       }
       const isLanguageSlot = s.slot.group === "wharton.language";
-      for (const f of found) {
+      let open = found.filter((f) => {
         const c = courses[f.ci];
         const sequenced = f.k !== 0 && !takenSubjectSet.has(c.subject) && Number.isFinite(c.num) &&
           (isLanguageSlot || (langSubjects.has(c.subject) && LATER_LEVEL_TITLE.test(c.title)));
-        if (sequenced && !noOfferingData(c) && !(opening.get(c.subject) ?? []).includes(c.num)) continue;
+        return !(sequenced && !noOfferingData(c) && !(opening.get(c.subject) ?? []).includes(c.num));
+      });
+      // A student with WRIT 0940 is "past" every writing seminar by number. If
+      // that leaves only a placeholder code, the real courses are the answer.
+      if (open.length && open.every((f) => courses[f.ci].synthetic)) open = [...past, ...open];
+      // Both filters below drop candidates only when what is left can still
+      // fill the requirement; dropping outright would trade a poor suggestion
+      // for an unfilled row.
+      const enough = (list: typeof open) =>
+        list.reduce((n, f) => n + (s.slot.unit === "courses" ? 1 : courses[f.ci].credits), 0) >= s.need - EPS;
+      const notBehind = open.filter((f) => f.k === 0 || !isIntroBehind(courses[f.ci]));
+      if (notBehind.length < open.length && enough(notBehind)) open = notBehind;
+      // An explicit code the catalogue does not hold (a transfer placeholder
+      // such as WRIT 0998) used to beat every real course, because explicit
+      // options win ties. It stays only when real, offered courses cannot fill
+      // the requirement, or the student asked for it.
+      const real = open.filter((f) => !courses[f.ci].synthetic && !noOfferingData(courses[f.ci]));
+      if (real.length && enough(real)) {
+        open = open.filter((f) => !courses[f.ci].synthetic || prefer.has(courses[f.ci].key));
+      }
+      for (const f of open) {
         s.cands.push(f.ci);
         kindOf[f.ci].set(s.idx, f.k);
         slotsOf[f.ci].push(s.idx);
       }
     }
-    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, taken, grid, targetLevel };
+    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, taken, grid, targetLevel, rivals };
   };
   const ctx = makeCtx(active, policy);
   const { slots, kindOf } = ctx;
@@ -1347,9 +1553,13 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       const fills = coveredOf(alt) > coveredOf(main0) + EPS;
       if (saves <= EPS && !fills) continue;
       let code = "";
-      for (const [ci, sl] of alt.byCourse) if (sl.includes(i) && sl.includes(j)) code = courses[ci].code;
+      let key = "";
+      for (const [ci, sl] of alt.byCourse) {
+        if (sl.includes(i) && sl.includes(j)) ({ code, key } = courses[ci]);
+      }
       if (!code) continue;
-      candidates.push({ i, j, code, saves: Math.max(0, Math.round(saves * 1000) / 1000), fills, id: `doubleCount:${a.degreeId}:${code}:${skey(a, b)}`.slice(0, 200), a, b });
+      // The id keeps the group's key, so answers already recorded still match.
+      candidates.push({ i, j, code, saves: Math.max(0, Math.round(saves * 1000) / 1000), fills, id: `doubleCount:${a.degreeId}:${key}:${skey(a, b)}`.slice(0, 200), a, b });
     }
   }
   candidates.sort((x, y) => y.saves - x.saves || (x.code < y.code ? -1 : x.code > y.code ? 1 : 0));
@@ -1389,7 +1599,9 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   const dropForBest = new Set(placementDegrees.filter((d) => placementAnswer(d) !== "no" && !placementConfirmed.includes(d)));
   const bestSlots = active.filter((s) => !(s.group === "wharton.language" && dropForBest.has(s.degreeId)));
   const placesOut = bestSlots.length < active.length;
-  const bestCtx = makeCtx(bestSlots, bestPolicy);
+  // Eligibility does not depend on the policy, so with the same slots the
+  // (large) candidate lists are shared instead of built a second time.
+  const bestCtx: Ctx = placesOut ? makeCtx(bestSlots, bestPolicy) : { ...ctx, policy: bestPolicy };
 
   const main = grantedExtra.size ? solve(ctx, { crossDegree: true, extra: grantedExtra }) : main0;
   const flat = solve(ctx, { crossDegree: false, extra: grantedExtra });
@@ -1404,13 +1616,20 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       const covered = Math.min(s.need, st.cov[s.idx]);
       if (covered >= s.need - EPS) continue;
       const word = s.slot.unit === "cu" ? "cu" : "courses";
+      // Say so when the gap is ours: the search cannot list these attributes,
+      // and "no eligible course" would tell the student none exists.
+      const unlisted = s.slot.anyOf.flatMap((e) => (e.kind === "attribute" ? e.codes : [])).filter((a) => /\d/.test(a));
       out.push({
         slotId: s.slot.id,
         degreeLabel: s.slot.degreeLabel,
         label: s.slot.label.trim() || s.slot.blockTitle.trim() || "a requirement",
         reason: s.cands.length === 0
-          ? "no eligible course found in Penn's catalogue"
-          : `only ${fmt(covered)} of ${fmt(s.need)} ${word} can be filled from Penn's catalogue`,
+          ? unlisted.length
+            ? `Penn's course search cannot list the courses with attribute ${unlisted.join(", ")}; check Path@Penn`
+            : "no eligible course found in Penn's catalogue"
+          : `only ${fmt(covered)} of ${fmt(s.need)} ${word} can be filled from Penn's catalogue${
+            unlisted.length ? ` (its search cannot list attribute ${unlisted.join(", ")}; check Path@Penn)` : ""
+          }`,
       });
     }
     return out;
@@ -1418,9 +1637,38 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
 
   // ---- schedule ----------------------------------------------------------
   interface Assign { ctx: Ctx; st: State; items: Item[]; cons: Constraints }
+  // Which of a cross-listed course's codes the student sees: the one a filled
+  // requirement names, else one in the requirement's own subject, else the
+  // course's lowest undergraduate code.
+  const shownFor = (c: Ctx, course: CourseInfo, sl: number[]): CourseInfo => {
+    if (course.members.size < 2) return course;
+    const as = (code: string): CourseInfo => {
+      const m = course.members.get(code)!;
+      return { ...course, code, title: m.title || course.title, credits: m.credits };
+    };
+    const rules = sl.flatMap((si) => c.slots[si].slot.anyOf);
+    for (const e of rules) {
+      if (e.kind !== "courses") continue;
+      const named = e.codes.map(normalizeCode).find((code) => course.members.has(code));
+      if (named) return as(named);
+    }
+    const subjects = new Set(rules.flatMap((e) =>
+      e.kind === "range" ? [e.subject.toUpperCase()]
+        : e.kind === "subject" ? e.subjects.map((s) => s.toUpperCase())
+        : e.kind === "pattern" ? [e.pattern.trim().split(/\s+/)[0].toUpperCase()]
+        : []
+    ));
+    const own = [...course.members.keys()].map(parseAlias)
+      .filter((a) => a.num < 6000 && subjects.has(a.subject))
+      .sort((a, b) => a.num - b.num || (a.code < b.code ? -1 : 1))[0];
+    return own ? as(own.code) : course;
+  };
   const mkAssign = (c: Ctx, st: State): Assign => {
     const items: Item[] = [...st.byCourse.entries()]
-      .map(([ci, sl]) => ({ ci, course: courses[ci], slots: sl.slice().sort((a, b) => a - b) }))
+      .map(([ci, sl]) => {
+        const slotList = sl.slice().sort((a, b) => a - b);
+        return { ci, course: shownFor(c, courses[ci], slotList), slots: slotList };
+      })
       .sort((a, b) => (a.course.code < b.course.code ? -1 : 1));
     return { ctx: c, st, items, cons: buildConstraints(items, c) };
   };
@@ -1498,11 +1746,19 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   // `summerLoad` is the most one summer may hold in that scenario. The
   // ordinary scenarios use the planner's cautious default (one course per
   // session); only "best" reaches Penn's own ceiling.
-  const sl = policy.loads.summerPerTerm;
+  // A load the student states is a ceiling on EVERY scenario, the fallbacks
+  // and the best case included. Capping only the "student" scenario let a
+  // missed target hand a 4 cu student a 5.5 cu schedule; the finish is allowed
+  // to be late, the load is not allowed to be more than they said.
+  const under = (n: number) => (req.maxLoad === undefined ? n : Math.min(n, cap(req.maxLoad)));
+  const sl = under(policy.loads.summerPerTerm);
+  const standard = under(policy.loads.standard);
+  const high = under(cap(policy.loads.approved));
+  const ceiling = under(policy.loads.summerCeiling);
   const defs: { id: Scenario["id"]; label: string; maxLoad: number; summer: boolean; summerLoad: number }[] = [
-    { id: "standard", label: `${fmt(policy.loads.standard)} cu a semester, no summer`, maxLoad: policy.loads.standard, summer: false, summerLoad: sl },
-    { id: "summer", label: `${fmt(policy.loads.standard)} cu a semester, summers at ${fmt(policy.loads.summerPerTerm)} cu`, maxLoad: policy.loads.standard, summer: summerOk, summerLoad: sl },
-    { id: "approved", label: `${fmt(cap(policy.loads.approved))} cu a semester, summers at ${fmt(policy.loads.summerPerTerm)} cu`, maxLoad: cap(policy.loads.approved), summer: summerOk, summerLoad: sl },
+    { id: "standard", label: `${fmt(standard)} cu a semester, no summer`, maxLoad: standard, summer: false, summerLoad: sl },
+    { id: "summer", label: `${fmt(standard)} cu a semester, summers at ${fmt(sl)} cu`, maxLoad: standard, summer: summerOk, summerLoad: sl },
+    { id: "approved", label: `${fmt(high)} cu a semester, summers at ${fmt(sl)} cu`, maxLoad: high, summer: summerOk, summerLoad: sl },
   ];
   // Penn's own summer limit (4 cu a summer, Engineering's Enrollment page) is a
   // rule, not an approval, so it gets an ordinary scenario: the highest load
@@ -1510,20 +1766,20 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   // have it) with summers at the ceiling, no petitions, no placement exam.
   // The wrong fix is leaving the 4 cu summer inside "best", which then looked
   // like it depended on approvals it does not need.
-  const freeLoad = approvedFigure !== null && approvedFigure > policy.loads.standard + EPS ? approvedFigure : policy.loads.standard;
+  const freeLoad = under(approvedFigure !== null && approvedFigure > policy.loads.standard + EPS ? approvedFigure : policy.loads.standard);
   if (summerOk) {
     defs.push({
       id: "fullSummer",
-      label: `${fmt(freeLoad)} cu a semester, summers at up to ${fmt(policy.loads.summerCeiling)} cu`,
+      label: `${fmt(freeLoad)} cu a semester, summers at up to ${fmt(ceiling)} cu`,
       maxLoad: freeLoad,
       summer: true,
-      summerLoad: policy.loads.summerCeiling,
+      summerLoad: ceiling,
     });
   }
   if (req.maxLoad !== undefined) {
     defs.push({
       id: "student",
-      label: `${fmt(cap(req.maxLoad))} cu a semester${summerOk ? `, summers at ${fmt(policy.loads.summerPerTerm)} cu` : ", no summer"}`,
+      label: `${fmt(cap(req.maxLoad))} cu a semester${summerOk ? `, summers at ${fmt(sl)} cu` : ", no summer"}`,
       maxLoad: cap(req.maxLoad),
       summer: summerOk,
       summerLoad: sl,
@@ -1531,10 +1787,10 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   }
   defs.push({
     id: "best",
-    label: `${fmt(cap(policy.loads.approved))} cu${loadIsApproved(policy.loads.approved) ? " (already approved)" : ""}${summerOk ? `, summers at up to ${fmt(policy.loads.summerCeiling)} cu` : ""}, your advisor's approvals and the language placement exam`,
-    maxLoad: cap(policy.loads.approved),
+    label: `${fmt(high)} cu${high > policy.loads.standard + EPS && loadIsApproved(high) ? " (already approved)" : ""}${summerOk ? `, summers at up to ${fmt(ceiling)} cu` : ""}, your advisor's approvals and the language placement exam`,
+    maxLoad: high,
     summer: summerOk,
-    summerLoad: policy.loads.summerCeiling,
+    summerLoad: ceiling,
   });
   const runs = defs.map((d) => {
     // "best" schedules its own course set; the others share the main one.
@@ -1693,8 +1949,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   const byCi = new Map(items.map((i) => [i.ci, i]));
   // What "best" leans on, named exactly, so the explanation can say it.
   const bestAssumptions = (): string[] => {
-    const out: string[] = loadIsApproved(policy.loads.approved) ? [] : [`${fmt(policy.loads.approved)} cu semesters, which need approval`];
-    if (chosen.summer) out.push(`summer courses, up to ${fmt(policy.loads.summerCeiling)} cu a summer${req.degrees.some((d) => d.college === "EU") ? " (Engineering's limit, 2 per session)" : ""}`);
+    const out: string[] = high <= policy.loads.standard + EPS || loadIsApproved(high) ? [] : [`${fmt(high)} cu semesters, which need approval`];
+    if (chosen.summer) out.push(`summer courses, up to ${fmt(ceiling)} cu a summer${req.degrees.some((d) => d.college === "EU") ? " (Engineering's limit, 2 per session)" : ""}`);
     for (const it of items) {
       for (const [i, j] of petitionPairsOf(it)) {
         out.push(`your advisor approving ${it.course.code} for both ${label(i)} and ${label(j)}`);
@@ -1749,7 +2005,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   const noData = items.filter((i) => noOfferingData(i.course)).length;
   if (noData) notes.push(`${noData} course${noData === 1 ? " had" : "s had"} no offering data; their terms are a guess`);
   if (chosenRun.run.unplaced.length) {
-    const names = chosenRun.run.unplaced.map((c) => courses[c].code).join(", ");
+    const names = chosenRun.run.unplaced.map((c) => items.find((i) => i.ci === c)?.course.code ?? courses[c].code).join(", ");
     notes.push(`${names} could not be placed in the next ${HORIZON} terms`);
   }
   for (const p of pinInfo) {
@@ -1914,7 +2170,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       .filter((r) => ["standard", "summer", "fullSummer"].includes(r.scenario.id) && r.scenario.finishTerm !== null)
       .map((r) => r.scenario.finishTerm!).sort()[0] ?? null;
     const appr = byId("approved")?.scenario.finishTerm ?? null;
-    const helps = !loadIsApproved(policy.loads.approved) && !loadNo && appr !== null && (freeFinish === null || appr < freeFinish);
+    // Not asked of a student who said they will take less than that load.
+    const helps = !loadIsApproved(policy.loads.approved) && !loadNo && under(policy.loads.approved) >= policy.loads.approved && appr !== null && (freeFinish === null || appr < freeFinish);
     if (helps || answers.has(loadId)) {
       ask({
         id: loadId,

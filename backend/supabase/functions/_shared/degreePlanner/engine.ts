@@ -10,7 +10,7 @@ import { buildCatalogSnapshot } from "./catalog.ts";
 import { PENN_DATA_BASE, loadPacks, loadSamplePlans } from "./packData.ts";
 import type { SamplePlan } from "./planGrid.ts";
 import { attachPack } from "./packJoin.ts";
-import { plan } from "./planner.ts";
+import { plan, repeatedCodes } from "./planner.ts";
 import { buildTakenSet } from "../degreeTaken.ts";
 import { pennPolicy } from "./policy.ts";
 import { degreesFromAudits } from "./requirements.ts";
@@ -21,6 +21,8 @@ export const ENGINE_BUDGET_MS = 25_000;
 const SECOND_PASS_MIN_MS = 4_000;
 /** Detail passes (prerequisites, cross-listings) after the first plan. */
 const MAX_DETAIL_PASSES = 3;
+/** Rounds of "read what was just scheduled, plan again if it repeats". */
+const MAX_REPEAT_ROUNDS = 6;
 /** Soft CPU budget for the synchronous planning work of one request. Edge
  *  Functions allow about 2 s of CPU (wall time while awaiting the network is
  *  free), and a slow isolate runs several times slower than a dev machine, so
@@ -101,7 +103,7 @@ export interface EngineOutput {
 
 function normCode(raw: string): string {
   const t = raw.trim().replace(/\s+/g, " ").toUpperCase();
-  const m = /^([A-Z]{2,5})[\s-]*(\d{3,4})$/.exec(t);
+  const m = /^([A-Z]{2,5})[\s-]*(\d{3,4}[A-Z]?)$/.exec(t);
   return m ? `${m[1]} ${m[2]}` : t;
 }
 
@@ -202,6 +204,55 @@ export function waivedSlotIds(
   return { ids: [...ids], unmatched, ambiguous, waivedLabels };
 }
 
+/** The plan without the courses `why` gives a reason for, with their slots
+ *  reported unfilled and the counts brought down to match. */
+export function withoutCourses(
+  result: PlanResult,
+  degrees: Degree[],
+  why: (code: string) => string | null,
+): PlanResult {
+  const slots = new Map(degrees.flatMap((d) => d.slots).map((s) => [s.id, s] as const));
+  const unfilled = [...result.unfilled];
+  const lost = new Map<string, number>();
+  let credits = 0;
+  const notes: string[] = [];
+  const schedule = result.schedule.map((t) => {
+    const courses = t.courses.filter((c) => {
+      const reason = why(c.code);
+      if (reason === null) return true;
+      credits += c.credits;
+      notes.push(`${reason}, so it was left out`);
+      for (const id of c.slotIds) {
+        const s = slots.get(id);
+        if (!s) continue;
+        lost.set(s.degreeId, (lost.get(s.degreeId) ?? 0) + 1);
+        unfilled.push({ slotId: id, degreeLabel: s.degreeLabel, label: s.label.trim() || s.blockTitle.trim() || "a requirement", reason });
+      }
+      return false;
+    });
+    return { ...t, courses, credits: courses.reduce((n, c) => n + c.credits, 0) };
+  }).filter((t) => t.courses.length > 0 || t.registeredCredits !== undefined);
+  if (notes.length === 0) return result;
+  return {
+    ...result,
+    schedule,
+    unfilled,
+    remainingCredits: Math.max(0, result.remainingCredits - credits),
+    coverage: result.coverage.map((c) => {
+      const n = lost.get(c.degreeId);
+      if (!n) return c;
+      const filled = Math.max(0, c.filled - n);
+      return {
+        ...c,
+        filled,
+        complete: false,
+        ...(c.filledByTarget !== undefined ? { filledByTarget: Math.min(c.filledByTarget, filled) } : {}),
+      };
+    }),
+    notes: [...result.notes, ...notes],
+  };
+}
+
 export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   const clock = input.clock ?? Date.now;
   const started = clock();
@@ -248,6 +299,7 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
       attributes: needs.attributes,
       subjects: needs.subjects,
       codes: needs.codes,
+      keep: [...taken],
       timeoutMs: 8000,
       deadline,
       signal: input.signal,
@@ -351,10 +403,12 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   };
 
   let computeMs = 0;
+  let lastPlanMs = 0;
   const timedPlan = () => {
     const t0 = performance.now();
     const r = plan(request, catalog);
-    computeMs += performance.now() - t0;
+    lastPlanMs = performance.now() - t0;
+    computeMs += lastPlanMs;
     return r;
   };
   let result = timedPlan();
@@ -365,10 +419,39 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   // whose detail has not been read, so the pass repeats until every chosen
   // course has been read or three passes have run, always inside the budget.
   // Skipped when the budget is nearly spent or nothing was chosen.
+  // Codes whose detail request got an answer, so their cross-listings are
+  // known (including "none" and "no such course").
+  const checked = new Set<string>();
+  const scheduled = () => [...new Set(result.schedule.flatMap((t) => t.courses.map((c) => c.code)))];
+  const readDetail = async (codes: string[]): Promise<boolean> => {
+    const asked = codes.slice(0, MAX_SECOND_PASS_CODES);
+    const silent = new Set<string>();
+    const detail = await buildCatalogSnapshot({
+      onUnanswered: (c) => silent.add(c),
+      fetchImpl: input.fetchImpl,
+      now: input.now,
+      attributes: [],
+      subjects: [],
+      codes: asked,
+      timeoutMs: 4000,
+      deadline,
+      signal: input.signal,
+      clock,
+    });
+    for (const c of asked) if (!silent.has(c)) checked.add(c);
+    let merged = false;
+    for (const [code, d] of Object.entries(detail.courses)) {
+      const c = catalog.courses[code];
+      if (!c) continue;
+      if (d.prerequisites && !c.prerequisites) { c.prerequisites = d.prerequisites; merged = true; }
+      if (d.crosslistings && !c.crosslistings) { c.crosslistings = d.crosslistings; merged = true; }
+      for (const a of d.attributes) if (!c.attributes.includes(a)) { c.attributes.push(a); merged = true; }
+    }
+    return merged;
+  };
   const detailed = new Set<string>();
   for (let pass = 0; pass < MAX_DETAIL_PASSES && !catalogEmpty; pass++) {
-    const chosenCodes = [...new Set(result.schedule.flatMap((t) => t.courses.map((c) => c.code)))]
-      .filter((c) => !detailed.has(c));
+    const chosenCodes = scheduled().filter((c) => !detailed.has(c));
     if (chosenCodes.length === 0) break;
     if (computeMs > PLAN_COMPUTE_BUDGET_MS / 2) {
       // Another full plan would risk the request's CPU limit.
@@ -379,30 +462,44 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
       if (pass === 0) extraNotes.push("prerequisites were not checked because Penn's catalogue was slow");
       break;
     }
-    const asked = chosenCodes.slice(0, MAX_SECOND_PASS_CODES);
-    for (const c of asked) detailed.add(c);
+    for (const c of chosenCodes.slice(0, MAX_SECOND_PASS_CODES)) detailed.add(c);
     try {
-      const detail = await buildCatalogSnapshot({
-        fetchImpl: input.fetchImpl,
-        now: input.now,
-        attributes: [],
-        subjects: [],
-        codes: asked,
-        timeoutMs: 4000,
-        deadline,
-        signal: input.signal,
-        clock,
-      });
-      let merged = false;
-      for (const [code, d] of Object.entries(detail.courses)) {
-        const c = catalog.courses[code];
-        if (!c) continue;
-        if (d.prerequisites && !c.prerequisites) { c.prerequisites = d.prerequisites; merged = true; }
-        if (d.crosslistings && !c.crosslistings) { c.crosslistings = d.crosslistings; merged = true; }
-        for (const a of d.attributes) if (!c.attributes.includes(a)) { c.attributes.push(a); merged = true; }
-      }
-      if (merged) result = timedPlan();
+      if (await readDetail(chosenCodes)) result = timedPlan();
     } catch { break; /* keep the plan so far */ }
+  }
+
+  // The passes above can end with the last re-plan's own choices never read,
+  // and one of them was a taken course under its other subject. So: read
+  // whatever is still unread, plan again while that shows a repeat, and at the
+  // end drop whatever is a repeat or could not be read at all. An unfilled row
+  // is a smaller fault than telling a student to take a course twice.
+  const repeats = () => repeatedCodes(catalog, request.taken, scheduled());
+  for (let round = 0; round < MAX_REPEAT_ROUNDS && !catalogEmpty; round++) {
+    const unread = scheduled().filter((c) => !checked.has(c));
+    if (unread.length > 0) {
+      if (remaining() <= 0) break;
+      try {
+        await readDetail(unread);
+      } catch { break; }
+    }
+    if (repeats().length === 0) {
+      if (unread.length === 0) break;
+      continue;
+    }
+    if (computeMs + lastPlanMs > PLAN_COMPUTE_BUDGET_MS) break;
+    result = timedPlan();
+  }
+  if (!catalogEmpty) {
+    const repeated = new Set(repeats());
+    const unread = new Set(scheduled().filter((c) => !checked.has(c)));
+    if (repeated.size > 0 || unread.size > 0) {
+      result = withoutCourses(result, req.degrees, (code) =>
+        repeated.has(code)
+          ? `${code} is a course you already have under another code`
+          : unread.has(code)
+          ? `${code} could not be checked against your courses in time`
+          : null);
+    }
   }
 
   const seen = new Set<string>();
