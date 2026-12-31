@@ -317,6 +317,13 @@ struct ContentView: View {
                 state.gradeWatcher.loadPreviewSnapshots(SampleData.gradeSnapshots())
                 if args.contains("-LHFShowSettings") { path = [.settings] }
                 if args.contains("-LHFShowSweeper") { path = [.sweeper] }
+                if args.contains(ExamWeeksHarness.argument) {
+                    path = [.calendar]
+                    // In memory only: the app has its own light/dark switch
+                    // and ignores the Simulator's, so a dark screenshot
+                    // needs this. Never written to the saved preference.
+                    if args.contains(ExamWeeksHarness.darkArgument) { state.setAppearanceForHarness(.dark) }
+                }
                 if args.contains("-LHFDemoAgentState") || args.contains("-LHFDemoAgentOff")
                     || args.contains("-LHFDraftReviewHarness") {
                     let demo = state.installAgentDemo(arguments: args)

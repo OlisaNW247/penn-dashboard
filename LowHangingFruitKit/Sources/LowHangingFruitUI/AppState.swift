@@ -5384,6 +5384,13 @@ final class AppState: ObservableObject {
         UserDefaults.lhf.set(mode.rawValue, forKey: Self.appearanceModeKey)
     }
 
+    #if DEBUG
+    /// For a screenshot harness: dark for this launch only, never saved.
+    func setAppearanceForHarness(_ mode: AppearanceMode) {
+        appearanceMode = mode
+    }
+    #endif
+
     // MARK: - Announcement extraction
 
     /// Retained so existing preferences and older callers remain compatible.

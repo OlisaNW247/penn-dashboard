@@ -47,6 +47,12 @@ struct CalendarSyncPage: View {
         // Computed here and not in `body`: it runs the exam detector over
         // every card (the badge-in-body trap).
         .task(id: items.map(\.id)) {
+            #if DEBUG
+            if let stored = ExamWeeksHarness.strip(arguments: ProcessInfo.processInfo.arguments) {
+                examWeeks = stored
+                return
+            }
+            #endif
             examWeeks = AppState.examWeekStrip(
                 items: items, isPenn: state.canvasInstallation.id == CanvasInstallation.penn.id, now: Date(), timeZone: .current)
         }

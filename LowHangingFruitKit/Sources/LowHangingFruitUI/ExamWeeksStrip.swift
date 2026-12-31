@@ -48,12 +48,13 @@ struct ExamWeeksStrip: View {
                     .foregroundStyle(Color.smoothMuted)
             }
 
+            let months = ExamWeeks.monthLabels(strip.weeks)
             HStack(alignment: .top, spacing: 3) {
-                ForEach(strip.weeks) { week in
+                ForEach(Array(strip.weeks.enumerated()), id: \.element.id) { index, week in
                     Button {
                         selectedID = selectedID == week.id ? nil : week.id
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3) {
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(Self.fill(for: week))
                                 .frame(height: 36)
@@ -64,12 +65,23 @@ struct ExamWeeksStrip: View {
                             Circle()
                                 .fill(week.isCurrent ? Color.smoothInk : Color.clear)
                                 .frame(width: 4, height: 4)
+                            // The month, under the week that starts it. It is
+                            // wider than a block, so it is drawn over the
+                            // row and not inside the block's own width.
+                            Color.clear
+                                .frame(height: 13)
+                                .overlay(alignment: .leading) {
+                                    Text(months.indices.contains(index) ? months[index] : "")
+                                        .font(.lhfMono(10))
+                                        .foregroundStyle(Color.smoothMuted)
+                                        .fixedSize()
+                                }
                         }
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(week.rangeLabel), \(week.countLabel)")
+                    .accessibilityLabel("\(week.rangeLabel), \(week.countLabel)\(week.isCurrent ? ", this week" : "")")
                 }
             }
 
@@ -85,36 +97,32 @@ struct ExamWeeksStrip: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            } else if let first = strip.weeks.first, let last = strip.weeks.last {
-                HStack {
-                    Text(first.rangeLabel.prefix(3))
-                    Spacer()
-                    Text(ExamWeeksStripCopy.hint)
-                    Spacer()
-                    Text(last.rangeLabel.prefix(3))
-                }
-                .font(.lhfMono(11))
-                .foregroundStyle(Color.smoothMuted)
+            } else if strip.weeks.contains(where: { !$0.exams.isEmpty }) {
+                Text(ExamWeeksStripCopy.hint)
+                    .font(.lhfMono(11))
+                    .foregroundStyle(Color.smoothMuted)
             }
         }
         .padding(.vertical, 6)
         .onAppear { if selectedID == nil { selectedID = strip.suggestedWeekID } }
     }
 
-    /// Tomato by count; a week already behind you is drawn fainter.
+    /// Tomato by count, on a plain ink wash for a week with no exam so that
+    /// "none" and "one" never read as the same block. A week behind you
+    /// keeps its colour, a step fainter.
     static func fill(for week: ExamWeeks.Week) -> Color {
         let strength: Double
         switch week.level {
-        case .none: return Color.smoothRule.opacity(week.isPast ? 0.25 : 0.5)
-        case .one: strength = 0.25
-        case .busy: strength = 0.55
+        case .none: return Color.smoothInk.opacity(week.isPast ? 0.04 : 0.08)
+        case .one: strength = 0.38
+        case .busy: strength = 0.68
         case .heavy: strength = 1
         }
-        return Color.smoothTomato.opacity(week.isPast ? strength * 0.45 : strength)
+        return Color.smoothTomato.opacity(week.isPast ? strength * 0.6 : strength)
     }
 }
 
 enum ExamWeeksStripCopy {
     static let header = "exam weeks"
-    static let hint = "tap a week"
+    static let hint = "tap a week to see its exams"
 }

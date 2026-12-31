@@ -912,6 +912,24 @@ Keep this current. It is the fastest way for a new session to know what exists.
   nothing anywhere. The thresholds are a first guess. No alert yet (four
   ideas were put to him; none chosen). Until spring syllabi exist the strip
   reads "no exams found yet". Tests: `CalendarSyncExamWeeksTests`.
+  **Tested with stored data in the Simulator on 2026-12-31** (his ask: "find
+  a way to internally test this feature"): `-LHFDemoData
+  -LHFExamWeeksHarness <scenario>` (DEBUG, `ExamWeeksHarness`) opens the
+  real Calendar page with an invented strip in place of the computed one;
+  scenarios `empty`, `typical`, `finals`, `crowded` (seven exams, long
+  names), `late`, `otherschool`, `everyweek`, each with its own "today";
+  `-LHFExamWeeksDark` adds dark for that launch only (the app ignores the
+  Simulator's appearance). All seven were looked at in light, four in dark,
+  and a week was tapped through the accessibility tree. What the look
+  changed: a month name under the week that starts each month
+  (`ExamWeeks.monthLabels`), an ink wash for a week with no exam so "none"
+  and "one" differ, past weeks at 0.6 of their colour, no "tap a week" hint
+  when there is nothing to tap. What the hostile tests changed: an exam
+  whose day is not a real day ("2027-02-30") is dropped instead of rolled
+  into the next month, and a term is capped at 30 weeks. Known and left: a
+  week block is about 17 points wide, under the 44-point tap guideline
+  (seventeen weeks have to fit; a mistap picks a neighbour); past heavy
+  weeks read like upcoming busy ones.
 - **Calendar sync** (2026-12-19, `claude/calendar-sync-2026-12-19` off
   `olisa/degree-tab` `3198c4f4`; behind `FeatureFlags.calendarSync`; compiled
   for iOS and tested on Olisa's Mac, **never on a phone, never against a real
@@ -3810,7 +3828,7 @@ step in App Store Connect; there is no API key on the dev Mac.
 
 ## Test baseline
 
-**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5303 tests / 570 suites after the exam-weeks strip (2026-12-19; one red, the same `AnnouncementSheetTests` case; +7 / +1, `CalendarSyncExamWeeksTests`); before it 5296 tests / 569 suites after the registered-sections upload (2026-12-20; one red, the same `AnnouncementSheetTests` case; the Deno and SQL halves ran nowhere locally); before it 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
+**Current on `claude/calendar-sync-2026-12-19` (2026-12-19, calendar sync): 5316 tests / 572 suites after the exam-weeks harness and hostile tests (2026-12-31; +13 / +2: `CalendarSyncExamWeeksHostileTests`, `CalendarSyncExamWeeksItemsTests`). Reds in two full runs that day: the known `AnnouncementSheetTests` case, and two not seen on 2026-12-19, `OwnTaskRemovalTests` "occurrences the student already finished stay on the ledger…" and "a confirmed pair stays merged after a due date moves on one platform". Neither touches this work, and both build dates from today, so the likely cause is the calendar reaching 2026-12-31 (between terms; the term cap has done this before), **not verified against the earlier commit**. Before it 5303 tests / 570 suites after the exam-weeks strip (2026-12-19; one red, the same `AnnouncementSheetTests` case; +7 / +1, `CalendarSyncExamWeeksTests`); before it 5296 tests / 569 suites after the registered-sections upload (2026-12-20; one red, the same `AnnouncementSheetTests` case; the Deno and SQL halves ran nowhere locally); before it 5281 tests / 565 suites after classes and the two switches (the same day; one red, the `AnnouncementSheetTests` case); before them 5272 tests / 564 suites (5273 after Google was switched on the same day: one connect test became two; the 90 `CalendarSync*` tests re-run green, the full suite not repeated), `swift test --no-parallel` alone on Olisa's Mac (40 s), two reds, neither from this work: `AnnouncementSheetTests` "an undated task a week past its post…" (red on every branch since 2026-12-12, ROADMAP) and the known `LedgerSchemaRehearsalTests` flake, green alone right after. +102 tests / +18 suites over 5170 / 546: the `CalendarSync*` suites (Kit core, drafts, the pass against a fake backend, the Google backend against a stub transport, wiring scans). One pin changed on purpose: `TabBarTests.removed()` forbade `case calendar` in `ContentView.swift` (the deleted month grid) and now forbids `CalendarPage()`. The unsigned generic iOS Debug `xcodebuild` succeeded. Not on a phone.**
 
 **Current on `olisa/degree-tab` (2026-12-12, Sandbox delete and blank plans, the stale fix): 5170 tests / 546 suites, same one red. Before it (editable proposed plans): 5168 tests / 546 suites, same one red. Before it (Sandbox cards open schedules): 5158 tests / 543 suites, same one red. Before it (Path@Penn session keeping): 5151 tests / 542 suites, the one red the known announcement test; simulator build succeeded. Before it (the declutter pass, then the chat's notice and starters removed: 5143 / 540): 5144 tests / 540 suites, the one red still `AnnouncementSheetTests` "an undated task a week past its post…"; the simulator build succeeded. Before it the same day (the Sandbox): 5133 tests / 538 suites, one red, `AnnouncementSheetTests` "an undated task a week past its post…" (3 issues), which fails identically in the untouched `degree-progress` checkout the same day and passed on 2026-12-11, so it reads as a date-dependent test and not this work; nobody has looked at why. The timing tests that failed on the 11th passed in this run. The simulator build succeeded.**
 

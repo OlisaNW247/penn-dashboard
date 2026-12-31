@@ -94,6 +94,8 @@ public enum ExamWeeks {
     /// The strip's length when no term is known (another school, or a year
     /// the table has no entry for).
     public static let fallbackWeeks = 16
+    /// A term table entry with a typo in its year must not draw 500 blocks.
+    public static let maxWeeks = 30
 
     /// The term the strip shows: the first one whose finals have not ended.
     public static func term(in table: [CalendarEventBuilder.TermDates], today: String) -> CalendarEventBuilder.TermDates? {
@@ -112,7 +114,7 @@ public enum ExamWeeks {
            let end = CalendarDay.adding(days: finalsDays, to: term.lastClassDay), let last = monday(of: end),
            let span = daysBetween(start, last) {
             first = start
-            count = span / 7 + 1
+            count = min(span / 7 + 1, maxWeeks)
             title = termName(term) ?? "this term"
         } else {
             first = thisMonday
@@ -121,7 +123,7 @@ public enum ExamWeeks {
         }
         var byWeek: [String: [Exam]] = [:]
         for exam in exams {
-            guard let week = monday(of: exam.day) else { continue }
+            guard isRealDay(exam.day), let week = monday(of: exam.day) else { continue }
             byWeek[week, default: []].append(exam)
         }
         var weeks: [Week] = []
@@ -131,6 +133,17 @@ public enum ExamWeeks {
             weeks.append(Week(startDay: start, exams: inWeek, isPast: start < thisMonday, isCurrent: start == thisMonday))
         }
         return Strip(title: title, weeks: weeks)
+    }
+
+    /// The month to print under each week: its name under the first week
+    /// and under each week that starts a new month, nothing under the rest.
+    public static func monthLabels(_ weeks: [Week]) -> [String] {
+        var previous: Int?
+        return weeks.map { week in
+            guard let p = CalendarDay.parts(week.startDay) else { return "" }
+            defer { previous = p.month }
+            return p.month == previous ? "" : month(p.month)
+        }
     }
 
     /// "mon feb 22".
@@ -155,6 +168,14 @@ public enum ExamWeeks {
     static func monday(of day: String) -> String? {
         guard let weekday = CalendarDay.weekday(of: day) else { return nil }
         return CalendarDay.adding(days: -((weekday + 5) % 7), to: day)
+    }
+
+    /// "2027-02-30" parses as three numbers but is no day; `Calendar` would
+    /// roll it into March and put the exam in a week it is not in.
+    static func isRealDay(_ day: String) -> Bool {
+        guard let p = CalendarDay.parts(day), (1...12).contains(p.month), p.day >= 1 else { return false }
+        return CalendarDay.adding(days: 0, to: day) == CalendarDay.format(year: p.year, month: p.month, day: p.day)
+            && CalendarDay.format(year: p.year, month: p.month, day: p.day) == day
     }
 
     static func month(_ number: Int) -> String {
