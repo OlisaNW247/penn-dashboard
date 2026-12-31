@@ -151,6 +151,10 @@ export interface Slot {
   };
   /** Penn's words, for the explanation. */
   text?: string;
+  /** Set when the slot sits under a "choose N of these" rule, outermost rule
+   *  first: the planner keeps `need` of that rule's alternatives (`alt`) and
+   *  drops the rest. */
+  choice?: { group: string; need: number; alt: string; label: string }[];
 }
 
 export interface Degree {
@@ -162,10 +166,16 @@ export interface Degree {
   slots: Slot[];
   /** Courses Penn already applies to this degree (taken or in progress). */
   applied: string[];
+  /** The ones Penn shows under a particular rule. Undefined when unknown. */
+  usedByRule?: string[];
   /** Penn's own count of cu earned plus in progress, read from the audit's
    *  DEGREE block ("You currently have 28.5 CU including ..."). Undefined
    *  when the audit has no such line; never guessed from course lists. */
   creditsSoFar?: number;
+  /** Course units the degree needs in all, from the DEGREE block of the
+   *  program's published template (the audit states no number). Set only for a
+   *  program matched exactly. */
+  minCredits?: number;
   /** The audit's goals object, leniently read. */
   goals?: DegreeGoals;
 }

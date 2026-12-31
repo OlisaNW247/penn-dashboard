@@ -258,6 +258,37 @@ interface Ctx {
   blockTitle: string;
   slots: Slot[];
   unfilled: Unfilled[];
+  isChooseGroup?: IsChooseGroup;
+}
+
+/** Does the program's published template say this rule is "N of these"? */
+export type IsChooseGroup = (
+  degreeId: string,
+  block: { id: string; type: string; title: string },
+  label: string,
+  need: number,
+) => boolean;
+
+/** Rows that are no alternative of a "choose N": a unit minimum, a pointer. */
+const notAnAlternative = (label: string) => / - See /.test(label) || /^Minimum Credits/i.test(label.trim());
+
+/** One course satisfies it: a count of courses and a count of members agree. */
+function singleCourse(r: RuleView): boolean {
+  return r.children.every((c) => c.status === "info") && (r.needCourses ?? 1) === 1 && (r.needCredits ?? 1) <= 1.5 &&
+    !(r.needCourses === undefined && r.needCredits === undefined && r.advice.length !== 1);
+}
+
+/** Codes listed under the alternatives not taken of a met "choose one". */
+function shadowed(r: RuleView, out: Set<string>): void {
+  const real = r.children.filter((c) => c.status !== "info" && !notAnAlternative(c.label));
+  if (r.needCourses === 1 && r.status === "met" && real.some((c) => c.status === "met")) {
+    const add = (x: RuleView) => {
+      for (const code of x.advice) out.add(code);
+      x.children.forEach(add);
+    };
+    real.filter((c) => c.status !== "met").forEach(add);
+  }
+  for (const c of r.children) shadowed(c, out);
 }
 
 function appliedCredits(r: RuleView): number {
@@ -351,6 +382,24 @@ function walkRule(ctx: Ctx, r: RuleView, ancestors: string[]) {
 
   const hasNeed = r.needCredits !== undefined || r.needCourses !== undefined;
 
+  // "Choose N of these": Penn's count of members needed reaches the phone as
+  // needCourses on a rule whose children are the alternatives. Walking every
+  // child planned all of them (five geographic regions where three are asked).
+  // But the same field also carries a count of COURSES, so dropping whole
+  // children is only safe when the two readings agree (every child is one
+  // course) or the program's template says it is a group. Otherwise plan all.
+  const alternatives = realChildren.filter((c) => !notAnAlternative(c.label));
+  if (
+    r.advice.length === 0 && r.needCredits === undefined && r.needCourses !== undefined &&
+    r.needCourses >= 1 && r.needCourses < alternatives.length &&
+    // "1" reads the same either way: one member, or one course, but never all.
+    (r.needCourses === 1 || alternatives.every(singleCourse) ||
+      ctx.isChooseGroup?.(ctx.degreeId, { id: ctx.blockId, type: ctx.blockType, title: ctx.blockTitle }, label, r.needCourses) === true)
+  ) {
+    walkChoice(ctx, r, alternatives, path, r.needCourses);
+    return;
+  }
+
   // The rule's own advice plus children: each advice course is required on its
   // own (FUNDAMENTALS -> ACCT 1020, OIDD 1010), unless Penn gives a count.
   if (r.advice.length > 0 && realChildren.length > 0) {
@@ -379,6 +428,37 @@ function walkRule(ctx: Ctx, r: RuleView, ancestors: string[]) {
   }
 
   emitLeaf(ctx, r, infoChildren, path);
+}
+
+/** One "choose N" rule. Alternatives already met count toward N. Of the open
+ *  ones, those Penn gives no courses for are used only when nothing else can
+ *  make up the number; the rest are all emitted, tagged, and the planner keeps
+ *  the cheapest it can fill (it has the catalogue; this module does not). */
+function walkChoice(ctx: Ctx, r: RuleView, kids: RuleView[], path: string[], total: number): void {
+  const open: { alt: string; slots: Slot[]; unfilled: Unfilled[] }[] = [];
+  let done = 0;
+  for (const c of kids) {
+    const sub: Ctx = { ...ctx, slots: [], unfilled: [] };
+    walkRule(sub, c, path);
+    if (sub.slots.length === 0 && sub.unfilled.length === 0) done++;
+    else open.push({ alt: c.id, slots: sub.slots, unfilled: sub.unfilled });
+  }
+  const need = total - done;
+  if (need <= 0) return;
+  const usable = open.filter((a) => a.unfilled.length === 0);
+  if (usable.length <= need) {
+    const rest = open.filter((a) => a.unfilled.length > 0).sort((a, b) => a.unfilled.length - b.unfilled.length);
+    for (const a of [...usable, ...rest.slice(0, need - usable.length)]) {
+      ctx.slots.push(...a.slots);
+      ctx.unfilled.push(...a.unfilled);
+    }
+    return;
+  }
+  const choice = { group: `${ctx.degreeId}|${ctx.blockId}|${r.id}`, need, label: labelOr(r.label, ctx) };
+  for (const a of usable) {
+    for (const s of a.slots) s.choice = [{ ...choice, alt: a.alt }, ...(s.choice ?? [])];
+    ctx.slots.push(...a.slots);
+  }
 }
 
 function emitLeaf(ctx: Ctx, r: RuleView, infoChildren: RuleView[], path: string[]) {
@@ -415,7 +495,7 @@ function emitLeaf(ctx: Ctx, r: RuleView, infoChildren: RuleView[], path: string[
 // Entry point
 // ---------------------------------------------------------------------------
 
-export function degreesFromAudits(audits: AuditInput[]): RequirementsResult {
+export function degreesFromAudits(audits: AuditInput[], isChooseGroup?: IsChooseGroup): RequirementsResult {
   const degrees: Degree[] = [];
   const unfilled: Unfilled[] = [];
   const taken: string[] = [];
@@ -441,6 +521,8 @@ export function degreesFromAudits(audits: AuditInput[]): RequirementsResult {
       }
     };
     let creditsSoFar: number | undefined;
+    const shadow = new Set<string>();
+    const usedByRule = new Set<string>();
     // Every "currently have N CU" label in a rule's tree, in order.
     const creditLabels = (r: RuleView, out: { n: number; earned: boolean }[] = []): { n: number; earned: boolean }[] => {
       const m = /currently have\s+([\d.]+)\s*CU/i.exec(r.label);
@@ -451,6 +533,7 @@ export function degreesFromAudits(audits: AuditInput[]): RequirementsResult {
     const collect = (r: RuleView) => {
       for (const a of r.applied) {
         noteApplied(a.code);
+        if (a.code) usedByRule.add(a.code);
         if (a.credits !== undefined && a.credits > 0 && courseCredits[a.code] === undefined) courseCredits[a.code] = a.credits;
       }
       for (const c of r.children) collect(c);
@@ -476,11 +559,13 @@ export function degreesFromAudits(audits: AuditInput[]): RequirementsResult {
         college,
         blockId: str(b.id),
         blockType: type,
+        isChooseGroup,
         blockTitle: str(b.title),
         slots,
         unfilled,
       };
       for (const r of rules) walkRule(ctx, r, []);
+      for (const r of rules) shadowed(r, shadow);
     }
     for (const c of arr(audit.courses)) {
       const code = normalizeCode(str(c.code));
@@ -516,7 +601,16 @@ export function degreesFromAudits(audits: AuditInput[]): RequirementsResult {
       minors: strs(goals.minors).map((x) => x.toUpperCase()),
       catalogYear: str(goals.catalogYear),
     };
-    degrees.push({ id: input.degreeId, label: input.label, college, goals: goalsOut, slots, applied, ...(creditsSoFar !== undefined ? { creditsSoFar } : {}) });
+    // A course offered as the other way to meet a choice already met is likely
+    // no credit beside the one taken: it is nobody's elective.
+    if (shadow.size) {
+      for (const s of slots) {
+        const named = new Set(s.anyOf.flatMap((e) => (e.kind === "courses" ? e.codes.map(normalizeCode) : [])));
+        const out = [...shadow].filter((c) => !named.has(c)).sort();
+        if (out.length) s.exclude.push({ kind: "courses", codes: out });
+      }
+    }
+    degrees.push({ id: input.degreeId, label: input.label, college, goals: goalsOut, slots, applied, usedByRule: [...usedByRule], ...(creditsSoFar !== undefined ? { creditsSoFar } : {}) });
   }
   return { degrees, unfilled, taken, courseCredits };
 }

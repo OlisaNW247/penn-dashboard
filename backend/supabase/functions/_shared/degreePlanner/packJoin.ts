@@ -114,6 +114,24 @@ function findRule(rules: PackRule[], label: string, inherited: SlotShare[], excl
   return null;
 }
 
+/** Whether the template's rule of this label is a group that takes `need` of
+ *  its members. */
+export function isPackChooseGroup(
+  pack: ProgramPack,
+  block: { id: string; type: string; title: string },
+  label: string,
+  need: number,
+): boolean {
+  const title = nrm(block.title);
+  const b = pack.blocks.find((x) => x.reqId === block.id) ??
+    (title ? pack.blocks.find((x) => x.type === block.type && nrm(x.title) === title) : undefined);
+  if (!b) return false;
+  const want = nrm(label);
+  const go = (rules: PackRule[]): boolean =>
+    rules.some((r) => (nrm(r.label) === want && r.pick?.groups === need && r.pick.of > need) || go(r.children ?? []));
+  return go(b.rules ?? []);
+}
+
 export interface AttachReport {
   matchedSlots: number;
   totalSlots: number;

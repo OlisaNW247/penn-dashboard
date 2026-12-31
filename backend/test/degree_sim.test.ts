@@ -92,3 +92,7 @@ Deno.test("sim: the generator's randomness comes from the seed alone", () => {
   const again = makeStudent(5, { ...src, catalog: catalog() }, "fixture");
   assert.deepEqual(first, again);
 });
+
+Deno.test("sim checker: a substitute for a course already on the record is flagged", () => {
+  assert.ok(rulesOf(student(["CIS 1200"]), plan(["CIS 3200", "core"])).includes("record-has-option"));
+});

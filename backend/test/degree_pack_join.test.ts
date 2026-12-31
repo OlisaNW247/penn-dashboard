@@ -550,3 +550,28 @@ Deno.test("engine: a pack that throws in attachPack leaves the degree on the han
   assert(out.plan.schedule.length > 0);
   assert(out.packs.find((p) => p.degreeId === "wh")!.program !== null, "the other degree keeps its pack");
 });
+
+Deno.test("engine: an exactly matched program's course units reach the plan and its coverage", async () => {
+  clearCatalogCache();
+  clearPackCache();
+  const withTotal = { ...CSCI, blocks: [...CSCI.blocks.filter((b) => b.type !== "DEGREE"), mkBlock("RDEG", "DEGREE", "CSCI-BSE", "Degree", [], { minCredits: 50 })] };
+  const inner = engineFetch([]);
+  const s = structured();
+  const cs = structuredClone(s.audits[0].audit) as { blocks: unknown[] };
+  cs.blocks.push({
+    id: "TOTAL", type: "DEGREE", title: "Degree",
+    rules: [{ id: "t", label: "You currently have 10 CU earned", status: "info" }],
+  });
+  s.audits[0] = { ...s.audits[0], audit: cs as typeof s.audits[0]["audit"] };
+  const out = await runEngine({
+    structured: s, intent, now: NOW, pennData: { baseUrl: BASE },
+    fetchImpl: ((i: string | URL | Request, n?: RequestInit) =>
+      String(i).endsWith("/packs/CSCI-BSE-NCON.json")
+        ? Promise.resolve(new Response(JSON.stringify(withTotal), { status: 200 }))
+        : inner(i, n)) as typeof fetch,
+  });
+  assert(out.plan.unfilled.some((u) => u.label === "50 cu minimum"), JSON.stringify(out.plan.unfilled));
+  const c = out.plan.coverage.find((x) => x.degreeId === "cs")!;
+  assertEquals(c.complete, false);
+  assert(c.filled < c.slots, JSON.stringify(c));
+});

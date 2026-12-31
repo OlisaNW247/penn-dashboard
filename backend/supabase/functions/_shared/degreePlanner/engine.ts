@@ -9,7 +9,7 @@ import type { DegreeAdvisorStructured } from "../degreeAdvisor.ts";
 import { buildCatalogSnapshot } from "./catalog.ts";
 import { PENN_DATA_BASE, loadPacks, loadSamplePlans } from "./packData.ts";
 import type { SamplePlan } from "./planGrid.ts";
-import { attachPack } from "./packJoin.ts";
+import { attachPack, isPackChooseGroup } from "./packJoin.ts";
 import { plan, repeatedCodes } from "./planner.ts";
 import { buildTakenSet } from "../degreeTaken.ts";
 import { pennPolicy } from "./policy.ts";
@@ -146,6 +146,20 @@ export function capSlots(degrees: Degree[]): { degrees: Degree[]; dropped: boole
 
 /** Caps what the first catalogue pass asks for (inputs are already sorted, so
  *  what is dropped is deterministic). */
+/** Whether a scheduled course names, as a prerequisite, another one scheduled
+ *  in the same term or later. */
+function outOfOrder(result: PlanResult, catalog: CatalogSnapshot): boolean {
+  const at = new Map(result.schedule.flatMap((t) => t.courses.map((c) => [c.code, t.term] as const)));
+  for (const [code, term] of at) {
+    const text = catalog.courses[code]?.prerequisites ?? "";
+    for (const m of text.toUpperCase().matchAll(/\b([A-Z]{2,5})[ -](\d{3,4})\b/g)) {
+      const pre = at.get(`${m[1]} ${m[2]}`);
+      if (pre !== undefined && pre >= term) return true;
+    }
+  }
+  return false;
+}
+
 export function capNeeds(
   needs: { attributes: string[]; subjects: string[]; codes: string[] },
 ): { attributes: string[]; subjects: string[]; codes: string[]; truncated: boolean } {
@@ -260,7 +274,7 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   const remaining = () => budget - (clock() - started);
 
   const { structured, intent } = input;
-  const req = degreesFromAudits(structured.audits);
+  let req = degreesFromAudits(structured.audits);
   const extraNotes: string[] = [];
   // At most MAX_SLOTS requirements across all degrees, in audit order; the
   // rest are dropped and the plan says so.
@@ -277,9 +291,11 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
 
   const capNeed = capNeeds(collectNeeds(req.degrees));
   const needs = capNeed;
-  if (capNeed.truncated) {
-    extraNotes.push("the audit listed more courses than could be looked up, so some options were not considered");
-  }
+  // Said later, and only for a requirement the cut actually left short.
+  const all = capNeed.truncated ? collectNeeds(req.degrees) : null;
+  const dropped = new Set(
+    all ? [...all.codes.slice(capNeed.codes.length), ...all.attributes.slice(capNeed.attributes.length), ...all.subjects.slice(capNeed.subjects.length)] : [],
+  );
   const deadline = started + budget;
 
   // Penn's own sharing rules load beside the catalogue (both are public data;
@@ -311,6 +327,16 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
   let packError: string | undefined;
   const loadedPacks = packPromise ? await packPromise : null;
   if (loadedPacks?.error) packError = loadedPacks.error;
+  // The templates say which rules are "N of these"; read the audits again with
+  // that, before anything is attached to the slots.
+  if (loadedPacks && Object.keys(loadedPacks.packs).length) {
+    const again = degreesFromAudits(structured.audits, (degreeId, block, label, need) => {
+      const pack = loadedPacks.packs[degreeId];
+      return !!pack && isPackChooseGroup(pack, block, label, need);
+    });
+    again.degrees = capSlots(again.degrees).degrees;
+    req = again;
+  }
   for (const d of req.degrees) {
     const pack = loadedPacks?.packs[d.id];
     const prog = loadedPacks?.programs[d.id];
@@ -324,6 +350,12 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
         for (const s of d.slots) delete s.pack;
         packError = packError ? `${packError}; attach failed` : "attach failed";
       }
+    }
+    // The degree's course units in all: only the program's own template knows,
+    // and a school-and-degree fallback match is some other program's.
+    if (report && prog?.exactMajor) {
+      const cu = pack!.blocks.find((b) => b.type === "DEGREE")?.minCredits;
+      if (typeof cu === "number" && cu > 0 && cu <= 60) d.minCredits = cu;
     }
     packReports.push(report ?? {
       degreeId: d.id, program: null, exactMajor: false, matchedSlots: 0, totalSlots: d.slots.length,
@@ -454,8 +486,15 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
     const chosenCodes = scheduled().filter((c) => !detailed.has(c));
     if (chosenCodes.length === 0) break;
     if (computeMs > PLAN_COMPUTE_BUDGET_MS / 2) {
-      // Another full plan would risk the request's CPU limit.
-      extraNotes.push("prerequisites were not fully checked because planning took too long");
+      // Another full plan would risk the request's CPU limit. The details are
+      // still worth reading: the student is told only if they show a course
+      // planned before something it needs, not merely that time ran short.
+      try {
+        if (remaining() >= SECOND_PASS_MIN_MS) await readDetail(chosenCodes);
+      } catch { /* the plan stands */ }
+      if (outOfOrder(result, catalog)) {
+        extraNotes.push("a prerequisite may be out of order here; check the course descriptions before registering");
+      }
       break;
     }
     if (remaining() < SECOND_PASS_MIN_MS) {
@@ -504,7 +543,27 @@ export async function runEngine(input: EngineInput): Promise<EngineOutput> {
 
   const seen = new Set<string>();
   const unfilled: Unfilled[] = [];
-  for (const u of [...req.unfilled, ...result.unfilled]) {
+  // Where Penn names no course, say what the student does next.
+  const nextStep = (u: Unfilled): Unfilled =>
+    u.reason === "Penn's audit names no courses for this"
+      ? { ...u, reason: `${u.reason}; pick one with your advisor and check it counts in Path@Penn` }
+      : u.slotId === "policy|totalFloor"
+      ? { ...u, reason: `${u.reason}; they are your choice of electives` }
+      : u;
+  if (dropped.size) {
+    const short = new Set(result.unfilled.map((u) => u.slotId));
+    const labels = req.degrees.flatMap((d) => d.slots).filter((s) =>
+      short.has(s.id) && s.anyOf.some((e) =>
+        (e.kind === "courses" && e.codes.some((c) => dropped.has(c))) ||
+        (e.kind === "attribute" && e.codes.some((c) => dropped.has(c))) ||
+        (e.kind === "range" && dropped.has(e.subject.toUpperCase()))
+      )
+    ).map((s) => s.label.trim() || s.blockTitle.trim());
+    if (labels.length) {
+      extraNotes.push(`not every course that counts for ${[...new Set(labels)].join(", ")} was looked up; see Path@Penn for the full list`);
+    }
+  }
+  for (const u of [...req.unfilled, ...result.unfilled].map(nextStep)) {
     const key = `${u.degreeLabel}|${u.label}`.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

@@ -53,6 +53,8 @@ export interface Policy {
     /** `first` must sit in the semester immediately before `second` (fall to
      *  the following spring), as the two halves of a senior project do. */
     immediatelyBefore(first: Slot, second: Slot): boolean;
+    /** [first, later] course pairs. */
+    knownOrder: [string, string][];
     /** Are these two courses the matching halves of one two-semester design
      *  course? See `isSequencePair`. */
     isSequencePair(first: string, second: string): boolean;
@@ -104,6 +106,30 @@ export function isSequencePair(first: string, second: string): boolean {
   if (!a || !b) return false;
   return a[1].toUpperCase() === b[1].toUpperCase() && Number(b[2]) === Number(a[2]) + 10;
 }
+
+const SENIOR = /\b(senior|capstone)\b/i;
+
+/** The name of a two-semester rule without its half: "Senior Project #1", or a
+ *  senior rule ending in a roman "I" or "II". Null when it is not that half. */
+function half(label: string, which: 1 | 2): string | null {
+  const numbered = which === 1 ? /#\s*1\b/ : /#\s*2\b/;
+  if (numbered.test(label)) return label.replace(numbered, "#N").trim().toLowerCase();
+  const roman = which === 1 ? /\bI\s*$/ : /\bII\s*$/;
+  return SENIOR.test(label) && roman.test(label) ? label.replace(roman, "#N").trim().toLowerCase() : null;
+}
+
+/** Which course comes first where Penn Labs has no prerequisite text. Only
+ *  pairs on which every one of Penn's published plans of study that names both
+ *  agrees (catalog.upenn.edu, read 2026-12: CIS 1600 before CIS 1210 in 13 of
+ *  13, MATH 1400 before 1410 in 30 of 30). Used as a preference that never
+ *  delays the finish. */
+const KNOWN_ORDER: [string, string][] = [
+  ["CIS 1200", "CIS 1210"], ["CIS 1600", "CIS 1210"], ["CIS 1600", "CIS 2620"], ["MATH 1400", "MATH 1410"],
+  ["MATH 1410", "ESE 2030"], ["PHYS 0140", "PHYS 0141"], ["PHYS 0150", "PHYS 0151"],
+  // The next two are named by no published plan; reviewers read them as
+  // sequences, and being preferences they cost nothing if wrong.
+  ["ACCT 1010", "ACCT 1020"], ["CIS 4600", "CIS 4610"],
+];
 
 export const pennPolicy: Policy = {
   crossDegree: { maxPerDegree: 1 },
@@ -188,14 +214,20 @@ export const pennPolicy: Policy = {
   sequences: {
     immediatelyBefore(first, second) {
       if (first.degreeId !== second.degreeId || first.id === second.id) return false;
-      if (!/#\s*1\b/.test(first.label)) return false;
-      const a = first.label.replace(/#\s*1\b/, "#N").trim().toLowerCase();
-      const b = second.label.replace(/#\s*2\b/, "#N").trim().toLowerCase();
-      return a === b && /#N/.test(b.toUpperCase());
+      const x = half(first.label, 1), y = half(second.label, 2);
+      if (x !== null && y !== null) return x === y;
+      // Two rules under one senior label, told apart only by their course
+      // (BE 4950 and BE 4960, both "Senior Design Project").
+      if (first.label !== second.label || !SENIOR.test(first.label)) return false;
+      const only = (s: typeof first) => s.anyOf.length === 1 && s.anyOf[0].kind === "courses" && s.anyOf[0].codes.length === 1
+        ? s.anyOf[0].codes[0]
+        : "";
+      return isSequencePair(only(first), only(second));
     },
+    knownOrder: KNOWN_ORDER,
     isSequencePair,
     isSecondHalf(slot) {
-      return /#\s*2\b/.test(slot.label);
+      return half(slot.label, 2) !== null;
     },
     prerequisiteOrdering: true,
   },

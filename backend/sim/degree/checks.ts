@@ -8,8 +8,11 @@ import {
 import type { Student } from "./students.ts";
 
 export const RULES = [
-  "repeat-taken", "duplicate", "not-in-catalog", "not-offered", "wrong-slot", "overfill", "sequence", "below-level",
-  "odd-course", "load", "avoid", "missed-fill", "unstable", "crash", "timeout",
+  "equivalent", "language-order", "language-jump", "halves-order", "level-order", "unfit-pick", "bare-title",
+  "short-reads-complete", "finish-early",
+  "record-has-option", "foundation-late", "part-without-first", "lopsided", "vague-wording",
+  "senior-early", "repeat-taken", "duplicate", "not-in-catalog", "not-offered", "wrong-slot", "overfill", "sequence", "below-level",
+  "odd-course", "load", "avoid", "missed-fill", "silent-gap", "double-count", "unstable", "crash", "timeout",
 ] as const;
 export type RuleName = (typeof RULES)[number];
 
@@ -26,14 +29,35 @@ export interface Output {
   plan: {
     chosen: string;
     scenarios: { id: string; maxLoad: number }[];
+    notes?: string[];
     schedule: {
       term: string;
       courses: { code: string; title: string; credits: number; countsToward: string[]; slotIds: string[] }[];
       registeredCredits?: number;
     }[];
     unfilled: { slotId: string; label: string; degreeLabel: string; reason: string }[];
+    coverage?: { degreeId: string; slots: number; filled: number; complete: boolean }[];
   };
 }
+
+/** Subjects whose numbers under 1000 are a language sequence (this reader's
+ *  own list). */
+const LANGUAGES = new Set(
+  ("AMHR ARAB ARMN BENG CHIN DTCH FILP FREN GREK GRMN GUJR HEBR HIND HUNG IGBO INDO IRIS ITAL JPAN KORN LATN MALG " +
+    "MLYM MRTI PERS PLSH PORT PRTG PUNJ QUEC RUSS SKRT SPAN SWAH SWED TAML TELU THAI TIGR TURK UKRN URDU VIET YDSH YORB ZULU")
+    .split(" "),
+);
+
+/** Sequences reviewers named; the checker's own list. */
+const SEQUENCES: [string, string][] = [
+  ["CIS 1100", "CIS 1200"], ["CIS 1200", "CIS 1210"], ["CIS 1600", "CIS 1210"], ["CIS 4600", "CIS 4610"],
+  ["MATH 1400", "MATH 1410"], ["ACCT 1010", "ACCT 1020"], ["CHEM 1012", "CHEM 1022"], ["BIOL 1101", "BIOL 1102"],
+  ["STAT 1010", "STAT 1020"],
+];
+
+const isSeniorWork = (p: { code: string; title: string; countsToward: string[] }) =>
+  /senior (design|project)|\bthesis\b/i.test(p.title) ||
+  p.countsToward.some((x) => /senior (design|project|thesis|capstone)|capstone/i.test(x.split(" · ").pop()!));
 
 export interface CheckResult {
   findings: Finding[];
@@ -91,8 +115,12 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
 
   // CIS 4000 + CIS 4010 (and lab or design pairs like it) are one two-semester
   // course under one title.
+  // A trailing letter marks the halves too (CBE 3300A and CBE 3300B).
+  const letterHalf = (c: string) => /^(.*\d)([AB])$/.exec(c);
   const halves = (a: string, b: string) =>
-    subjectOf(a) === subjectOf(b) && Math.abs(numberOf(a) - numberOf(b)) === 10 && title(a) === title(b);
+    subjectOf(a) === subjectOf(b) && title(a) === title(b) &&
+    (Math.abs(numberOf(a) - numberOf(b)) === 10 ||
+      (!!letterHalf(a) && !!letterHalf(b) && letterHalf(a)![1] === letterHalf(b)![1]));
 
   const planned = output.plan.schedule.flatMap((t) => t.courses.map((c) => ({ ...c, code: norm(c.code), term: t.term })));
 
@@ -207,6 +235,180 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
       });
       add("odd-course", "warn", `${p.code} "${course?.title}" (${odd}) under ${p.countsToward.join(" + ")}, ${named.length ? `though the rule names it as ${named[0]}` : "not named by the rule"}`, [p.code]);
     }
+  }
+
+  // equivalent: two versions of one course (undergraduate and graduate number,
+  // or with and without its lab), both planned or one already on the record.
+  const bare = (t: string) => normTitle(t.replace(/\b(with|without|w\/o|w\/)\s*(a\s+)?lab(oratory)?\b\.?/ig, ""));
+  const marked = (t: string) => /\b(with|without|w\/o|w\/)\s*(a\s+)?lab/i.test(t);
+  const versions = (a: string, b: string) => {
+    if (subjectOf(a) !== subjectOf(b) || twins(catalog, a).includes(b) || !title(a) || bare(title(a)) !== bare(title(b))) return false;
+    const x = numberOf(a), y = numberOf(b);
+    return marked(title(a)) !== marked(title(b)) || (x % 1000 === y % 1000 && (x < 5000) !== (y < 5000));
+  };
+  for (const [i, p] of planned.entries()) {
+    const other = onRecord.find((c) => versions(p.code, c)) ?? planned.slice(0, i).find((q) => versions(p.code, q.code))?.code;
+    if (other) add("equivalent", "fail", `${p.code} "${title(p.code)}" planned beside ${other} "${title(other)}"`, [other, p.code]);
+  }
+
+  // order inside one subject, between planned courses
+  const language = (c: string) => LANGUAGES.has(subjectOf(c)) && numberOf(c) < 1000;
+  const stem = (c: string) => normTitle(title(c).replace(/\b(I|II|III|IV)\b/g, ""));
+  for (const a of planned) {
+    for (const b of planned) {
+      if (subjectOf(a.code) !== subjectOf(b.code) || !(numberOf(a.code) < numberOf(b.code))) continue;
+      if (language(a.code) && language(b.code) && b.term <= a.term) {
+        add("language-order", "warn", `${b.code} in ${b.term}, not after ${a.code} in ${a.term}`, [a.code, b.code]);
+      }
+      if (numberOf(b.code) - numberOf(a.code) === 10 && stem(a.code) && stem(a.code) === stem(b.code) && b.term <= a.term) {
+        add("halves-order", "warn", `${b.code} "${title(b.code)}" in ${b.term}, not after ${a.code} "${title(a.code)}" in ${a.term}`, [a.code, b.code]);
+      }
+      if (Math.floor(numberOf(a.code) / 1000) < Math.floor(numberOf(b.code) / 1000) && b.term < a.term && !isSeniorWork(a)) {
+        add("level-order", "warn", `${b.code} in ${b.term} before ${a.code} in ${a.term}`, [a.code, b.code]);
+      }
+    }
+  }
+  for (const [first, second] of SEQUENCES) {
+    const a = planned.find((p) => p.code === first), b = planned.find((p) => p.code === second);
+    if (a && b && b.term <= a.term) add("halves-order", "warn", `${second} in ${b.term}, not after ${first} in ${a.term}`, [first, second]);
+  }
+  // senior design: part II before part I, by the requirement each one fills
+  const senior = (which: RegExp) => planned.filter((p) => p.countsToward.some((x) => /senior/i.test(x) && which.test(x)));
+  for (const one of senior(/(\sI|#\s*1)$/)) {
+    for (const two of senior(/(\sII|#\s*2)$/)) {
+      if (two.term <= one.term) add("halves-order", "warn", `${two.code} (part II) in ${two.term}, not after ${one.code} (part I) in ${one.term}`, [one.code, two.code]);
+    }
+  }
+  for (const p of planned) {
+    if (language(p.code) && numberOf(p.code) >= 200 &&
+      !onRecord.some((c) => subjectOf(c) === subjectOf(p.code)) &&
+      !planned.some((q) => subjectOf(q.code) === subjectOf(p.code) && numberOf(q.code) < numberOf(p.code))) {
+      add("language-jump", "warn", `${p.code} "${title(p.code)}" with no ${subjectOf(p.code)} before it`, [p.code]);
+    }
+    if ((p.title === p.code && !title(p.code)) || p.title === "(title not listed)") add("bare-title", "warn", `${p.code} has no title`, [p.code]);
+    // unfit-pick: a pick the rule does not name that no advisor would make.
+    const namedHere = p.slotIds.some((id) => {
+      const f = findSlot(student, id);
+      return !!f && twins(catalog, p.code).some((t) => readOptions(f.rule).codes.has(t) || f.only === t);
+    });
+    const colleges = student.structured.audits.map((a) => String(a.audit.goals.college ?? ""));
+    const why = subjectOf(p.code) === "NURS" && !colleges.includes("NU") ? "a Nursing school course"
+      : cu(p.code) <= 0.5 && /\blab(oratory)?\b/i.test(title(p.code)) && !p.countsToward.some((x) => /lab/i.test(x.split(" · ").pop()!)) ? "a lab on its own"
+      : numberOf(p.code) >= 5000 && /\b(thesis|dissertation)\b/i.test(title(p.code)) ? "a graduate thesis"
+      : "";
+    if (why && !namedHere) add("unfit-pick", "warn", `${p.code} "${title(p.code)}" is ${why}, under ${p.countsToward.join(" + ")}`, [p.code]);
+  }
+
+  // short-reads-complete: units still owed, yet a degree reads as covered.
+  for (const u of output.plan.unfilled.filter((x) => x.slotId === "policy|totalFloor")) {
+    for (const c of output.plan.coverage ?? []) {
+      const label = student.structured.audits.find((a) => a.degreeId === c.degreeId)?.label;
+      if ((u.degreeLabel === "both degrees" || u.degreeLabel === label) && c.slots > 0 && (c.complete || c.filled >= c.slots)) {
+        add("short-reads-complete", "fail", `${label}: ${c.filled} of ${c.slots} covered while "${u.label}" is unfilled`, []);
+      }
+    }
+  }
+
+  // senior-early: senior project, design or thesis anywhere but the last two
+  // fall and spring semesters that hold courses. A fall-and-spring pair that
+  // ends the plan's last full year counts even when a fall term follows.
+  const long = [...new Set(planned.map((p) => p.term).filter((t) => !t.endsWith("20")))].sort();
+  if (long.length > 2) {
+    const work = planned.filter(isSeniorWork);
+    const floor = long[long.length - 2];
+    for (const p of work) {
+      const partner = work.some((q) => q !== p && q.term >= floor && q.term > p.term) && p.term >= long[long.length - 3];
+      const pairOfLast = long[long.length - 1].endsWith("30") && p.term >= long[long.length - 3];
+      if (p.term < floor && !partner && !pairOfLast) {
+        add("senior-early", "warn", `${p.code} planned in ${p.term} of ${long[0]}..${long[long.length - 1]}`, [p.code]);
+      }
+    }
+  }
+
+  // record-has-option: a course planned for a requirement that already lists
+  // one on the record which Penn shows under no requirement.
+  for (const audit of student.structured.audits) {
+    const used = new Set<string>();
+    const walk = (r: AuditRule) => {
+      (r.applied ?? []).forEach((x) => used.add(x.code));
+      (r.children ?? []).forEach(walk);
+    };
+    audit.audit.blocks.forEach((b) => b.rules.forEach(walk));
+    for (const p of planned) {
+      for (const id of p.slotIds.filter((x) => x.startsWith(`${audit.degreeId}|`))) {
+        const found = findSlot(student, id);
+        if (!found || found.only) continue;
+        const listed = (found.rule.advice ?? []).map((x) => x.code);
+        // One record course answers for one requirement: the one the planner
+        // already held it for does not make the next a fault.
+        const held = listed.find((c) =>
+          !twins(catalog, c).some((t) => used.has(t)) && twins(catalog, c).some((t) => onRecord.includes(t)) &&
+          !output.plan.unfilled.some((u) => u.reason.includes(c) && /already on your record/.test(u.reason))
+        );
+        const { need, unit } = remaining(found.rule);
+        if (held && !twins(catalog, held).includes(p.code) && need <= (unit === "cu" ? cu(held) : 1)) {
+          add("record-has-option", "fail", `${p.code} planned for "${found.rule.label.trim()}" though ${held} is on the record and unapplied`, [p.code, held]);
+        }
+      }
+    }
+  }
+
+  // foundation-late: an under-2000 course after a 3000+ one while an earlier
+  // term had room for it.
+  const plannedScenario = output.plan.scenarios.find((s) => s.id === output.plan.chosen);
+  const loadOf = new Map(output.plan.schedule.map((t) => [t.term, t.courses.reduce((s, c) => s + c.credits, 0) + (t.registeredCredits ?? 0)]));
+  for (const p of planned) {
+    if (numberOf(p.code) >= 2000 || language(p.code) || isSeniorWork(p)) continue;
+    const higher = planned.filter((q) => numberOf(q.code) >= 3000 && q.term < p.term && !isSeniorWork(q));
+    if (!higher.length || !plannedScenario) continue;
+    const offered = catalog.courses.get(p.code)?.offered;
+    const room = output.plan.schedule.map((t) => t.term).find((t) =>
+      t < p.term && higher.some((q) => q.term >= t) && (loadOf.get(t) ?? 0) + cu(p.code) <= plannedScenario.maxLoad + 1e-9 &&
+      (!offered || offered[t.endsWith("10") ? "spring" : t.endsWith("20") ? "summer" : "fall"])
+    );
+    if (room) add("foundation-late", "warn", `${p.code} in ${p.term} after ${higher[0].code}, with room in ${room}`, [p.code]);
+  }
+
+  // part-without-first: a second half with its first neither on the record nor
+  // planned, though some requirement lists the first.
+  const everywhere = [...onRecord, ...planned.map((p) => p.code)];
+  for (const p of planned) {
+    const named = SEQUENCES.find(([, second]) => second === p.code)?.[0];
+    const part = sequencePart(title(p.code));
+    const first = named ?? (part && part[1] === 2
+      ? [...listedSomewhere].find((c) => {
+        const o = sequencePart(title(c));
+        return subjectOf(c) === subjectOf(p.code) && !!o && o[1] === 1 && o[0] === part[0];
+      })
+      : undefined);
+    // Engineers reach the second physics course through MEAM 1100 as well.
+    if (first?.startsWith("PHYS") && everywhere.includes("MEAM 1100")) continue;
+    if (first && listedSomewhere.has(first) && !twins(catalog, first).some((t) => everywhere.includes(t))) {
+      add("part-without-first", "warn", `${p.code} planned with no ${first} on the record or in the plan`, [p.code, first]);
+    }
+  }
+
+  // lopsided: more than four courses of one subject in a term, or a term of two
+  // units or less before one of five or more while course units are still owed.
+  const owed = output.plan.unfilled.some((u) => u.slotId === "policy|totalFloor");
+  for (const t of output.plan.schedule) {
+    const by = new Map<string, number>();
+    for (const c of t.courses) by.set(subjectOf(c.code), (by.get(subjectOf(c.code)) ?? 0) + 1);
+    const worst = [...by].find(([, n]) => n > 4);
+    if (worst) add("lopsided", "warn", `${worst[1]} ${worst[0]} courses in ${t.term}`, []);
+    const small = !t.term.endsWith("20") && (loadOf.get(t.term) ?? 0) <= 2 &&
+      output.plan.schedule.some((u) => u.term > t.term && !u.term.endsWith("20") && (loadOf.get(u.term) ?? 0) >= 5);
+    if (owed && small) add("lopsided", "warn", `${loadOf.get(t.term)} cu in ${t.term} before a full term`, []);
+  }
+
+  // vague-wording: a sentence the student cannot act on.
+  for (const note of output.plan.notes ?? []) {
+    if (/took too long|than could be looked up/.test(note) || /could not be placed[^:]*$/.test(note)) {
+      add("vague-wording", "warn", note.slice(0, 160), []);
+    }
+  }
+  for (const u of output.plan.unfilled) {
+    if (/can be filled from Penn's catalogue$/.test(u.reason)) add("vague-wording", "warn", `${u.label}: ${u.reason}`, []);
   }
 
   // sequence

@@ -9,6 +9,7 @@ import {
   type Audit, type AuditBlock, type AuditRule, type Catalog, eligibility, ensureDetails, hasOptions, loadAttributes,
   loadLists, newCatalog, norm, numberOf, ODD_TITLE, type Options, readOptions, sequencePart, subjectOf, twins,
 } from "./catalogIndex.ts";
+import type { RawPack } from "./graduation.ts";
 
 export const CURRENT_TERM = "202630";
 const NEXT_TERM = "202710";
@@ -32,6 +33,14 @@ export interface Truth {
   /** "degreeId|blockId|ruleId" -> the courses that satisfied the rule. */
   satisfiedBy: Record<string, string[]>;
   traps: string[];
+}
+
+/** Options for the runs that fix who the student is. */
+export interface Forced {
+  codes?: string[];
+  progress?: number;
+  /** A brand-new student: nothing taken, registered or asked for. */
+  fresh?: boolean;
 }
 
 export interface Student {
@@ -68,6 +77,8 @@ export interface Sources {
   fixture: Record<string, Audit>;
   /** Pack code -> the audit converted from it, with nothing taken. */
   packAudits: Record<string, { title: string; college: string; audit: PackAudit }>;
+  /** The packs as published, for the graduation check's own reading. */
+  packs: Record<string, RawPack>;
 }
 
 /** An audit converted from a pack keeps each "choose N of these" group, which
@@ -100,7 +111,7 @@ async function getJson(fetchImpl: typeof fetch, url: string): Promise<unknown> {
   return await res.json();
 }
 
-export async function loadSources(fetchImpl: typeof fetch): Promise<Sources> {
+export async function loadSources(fetchImpl: typeof fetch, everyProgram = false): Promise<Sources> {
   const fixture = JSON.parse(
     readFileSync(new URL("../../test/fixtures/degree-audits-synthetic.json", import.meta.url), "utf8"),
   ) as Record<string, Audit>;
@@ -111,7 +122,8 @@ export async function loadSources(fetchImpl: typeof fetch): Promise<Sources> {
     programs: { code: string; goals: Record<string, string> }[];
   };
   const codes = new Set<string>(PACK_ALWAYS);
-  for (const [college, n] of PACK_PICKS) {
+  if (everyProgram) for (const p of index.programs) codes.add(p.code);
+  else for (const [college, n] of PACK_PICKS) {
     // Minors are left out: a minor alone is not a degree anyone audits.
     const list = index.programs.filter((p) => p.goals.college === college && !/MINOR/.test(p.code))
       .map((p) => p.code).sort();
@@ -156,7 +168,8 @@ export async function loadSources(fetchImpl: typeof fetch): Promise<Sources> {
     walkAll(audit, (r) => readOptions(r).codes.forEach((c) => named.add(c)));
   }
   await ensureDetails(catalog, fetchImpl, named);
-  return { catalog, fixture, packAudits };
+  const raw = Object.fromEntries(packs.map((p) => [p.code, p as unknown as RawPack]));
+  return { catalog, fixture, packAudits, packs: raw };
 }
 
 export function walkAll(audit: Audit, f: (r: AuditRule, b: AuditBlock) => void): void {
@@ -253,7 +266,10 @@ function convertRule(r: PRule, cat: Catalog, prefix: string): PackRuleNode | nul
   }
   base.children = (r.children ?? []).map((c) => convertRule(c, cat, prefix)).filter((c): c is PackRuleNode => c !== null);
   if (base.children.length === 0) return null;
-  if (r.type === "group" && r.pick) base.pickGroups = r.pick.groups;
+  if (r.type === "group" && r.pick) {
+    base.pickGroups = r.pick.groups;
+    base.needCourses = r.pick.groups;
+  }
   return base;
 }
 
@@ -304,19 +320,32 @@ function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x)) as T;
 }
 
-/** Picks which children of each "choose N" group this student is following. */
-function resolvePicks(rules: PackRuleNode[], rng: () => number): PackRuleNode[] {
-  return rules.map((r) => {
-    let kids = (r.children ?? []) as PackRuleNode[];
+/** Picks which children of each "choose N" group this student is following.
+ *  The others stay in the audit (the planner must choose too); the record is
+ *  only invented for the followed ones. */
+function resolvePicks(rules: PackRuleNode[], rng: () => number, notFollowed: WeakSet<AuditRule>): void {
+  for (const r of rules) {
+    const kids = (r.children ?? []) as PackRuleNode[];
+    let followed = kids;
     if (r.pickGroups !== undefined) {
       const real = kids.filter((k) => k.status !== "info");
       const chosen = new Set(shuffle(real, rng).slice(0, Math.max(1, r.pickGroups)));
-      kids = kids.filter((k) => k.status === "info" || chosen.has(k));
+      followed = kids.filter((k) => k.status === "info" || chosen.has(k));
+      for (const k of real) if (!chosen.has(k)) notFollowed.add(k);
       delete r.pickGroups;
     }
-    r.children = resolvePicks(kids, rng);
-    return r;
-  });
+    resolvePicks(followed, rng, notFollowed);
+  }
+}
+
+/** A "choose N" group with N followed children met is itself met. */
+function settleChoices(rules: AuditRule[]): void {
+  for (const r of rules) {
+    const real = (r.children ?? []).filter((c) => c.status !== "info");
+    settleChoices(real);
+    if (r.needCourses != null && (r.advice?.length ?? 0) === 0 && real.length > r.needCourses &&
+      real.filter((c) => c.status !== "open").length >= r.needCourses) r.status = "met";
+  }
 }
 
 function shuffle<T>(list: T[], rng: () => number): T[] {
@@ -330,11 +359,12 @@ function shuffle<T>(list: T[], rng: () => number): T[] {
 const pick = <T>(list: T[], rng: () => number): T => list[Math.floor(rng() * list.length)];
 const int = (rng: () => number, lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));
 
-function leavesOf(degreeId: string, audit: Audit): Leaf[] {
+function leavesOf(degreeId: string, audit: Audit, notFollowed: WeakSet<AuditRule>): Leaf[] {
   const out: Leaf[] = [];
   for (const block of audit.blocks) {
     if (block.type === "DEGREE" || block.type === "N/A" || block.type === "CL_SYNTHETIC_BLOCK") continue;
     const go = (rule: AuditRule) => {
+      if (notFollowed.has(rule)) return;
       if (rule.status === "info" || / - See /.test(rule.label) || /^Minimum Credits/i.test(rule.label)) return;
       if (/^Major Required|^Concentration Undeclared/i.test(rule.label)) return;
       const real = (rule.children ?? []).filter((c) => c.status !== "info");
@@ -392,7 +422,7 @@ export interface Plan0 {
   audits: { degreeId: string; label: string; audit: Audit }[];
 }
 
-function baseAudits(tier: "fixture" | "pack", src: Sources, rng: () => number): Plan0 {
+function baseAudits(tier: "fixture" | "pack", src: Sources, rng: () => number, notFollowed: WeakSet<AuditRule>, forced?: Forced): Plan0 {
   if (tier === "fixture") {
     const cs = { degreeId: "cs", label: "computer science", audit: clone(src.fixture.cs) };
     if (rng() < 0.4) return { tier, description: "BSE computer science", audits: [cs] };
@@ -415,9 +445,9 @@ function baseAudits(tier: "fixture" | "pack", src: Sources, rng: () => number): 
     };
   }
   const codes = Object.keys(src.packAudits).sort();
-  const first = pick(codes, rng);
-  const picks = [first];
-  if (rng() < 0.25) {
+  const first = forced?.codes?.[0] ?? pick(codes, rng);
+  const picks = forced?.codes ? [...forced.codes] : [first];
+  if (!forced?.codes && rng() < 0.25) {
     const other = codes.filter((c) => src.packAudits[c].college !== src.packAudits[first].college);
     const second = pick(other, rng);
     if (second) picks.push(second);
@@ -427,21 +457,24 @@ function baseAudits(tier: "fixture" | "pack", src: Sources, rng: () => number): 
     description: picks.join(" + "),
     audits: picks.map((code, i) => {
       const audit = clone(src.packAudits[code].audit);
-      for (const b of audit.blocks) b.rules = resolvePicks(b.rules as PackRuleNode[], rng);
+      for (const b of audit.blocks) resolvePicks(b.rules as PackRuleNode[], rng, notFollowed);
       return { degreeId: `d${i}-${code}`, label: src.packAudits[code].title.toLowerCase(), audit };
     }),
   };
 }
 
-export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | "pack"): Student {
+export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | "pack", forced?: Forced): Student {
   const rng = mulberry32(seed);
   const cat = src.catalog;
   const tierRoll = rng();
   const tier = forceTier ?? (tierRoll < 0.6 ? "fixture" : "pack");
-  const base = baseAudits(tier, src, rng);
+  const notFollowed = new WeakSet<AuditRule>();
+  const base = baseAudits(tier, src, rng, notFollowed, forced);
 
-  const allMet = rng() < 0.04;
-  const progress = allMet ? 1 : 0.05 + rng() * 0.9;
+  const rolledAllMet = rng() < 0.04;
+  const rolled = rolledAllMet ? 1 : 0.05 + rng() * 0.9;
+  const allMet = forced?.progress === undefined ? rolledAllMet : false;
+  const progress = forced?.progress ?? rolled;
   const traps: string[] = [];
   if (allMet) traps.push("f:everything-met");
 
@@ -470,7 +503,7 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
 
   const usedPerDegree = new Map<string, Set<string>>();
   const firstHalf = new Map<string, string>(); // degree -> senior project part 1
-  const leaves = base.audits.flatMap((a) => leavesOf(a.degreeId, a.audit));
+  const leaves = base.audits.flatMap((a) => leavesOf(a.degreeId, a.audit, notFollowed));
   for (const leaf of leaves) {
     const { rule } = leaf;
     // Start from nothing: everything the template recorded is regenerated.
@@ -497,6 +530,7 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
       continue;
     }
     const met = rng() < progress;
+    if (forced?.fresh) rule.status = "open";
     if (!hasOptions(leaf.options)) {
       // The fixture drops the options of a met rule; keep it met.
       rule.status = met || rule.status === "met" ? "met" : "open";
@@ -582,7 +616,7 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
       const c = candidates(cat, l.options);
       return [...c.explicit, ...c.other.slice(0, 40)];
     }))].filter((c) => !used.has(c)).sort();
-  if (!allMet) {
+  if (!allMet && !forced?.fresh) {
     if (rng() < 0.2) { // a: a cross-listed twin of an open option is what was taken
       const withTwin = anyOpen().filter((c) => twins(cat, c).length > 1);
       if (withTwin.length) {
@@ -643,7 +677,7 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
   const registered = order.splice(0, registeredN);
   const inProgress = order.splice(0, Math.min(int(rng, 0, 5), order.length));
   // c: a course registered for next term is one of an open rule's options.
-  if (!allMet && rng() < 0.2) {
+  if (!allMet && !forced?.fresh && rng() < 0.2) {
     const open = openLeaves().filter((l) => !l.perAdvice);
     if (open.length) {
       const leaf = pick(open, rng);
@@ -666,8 +700,13 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
   // the history alone, so it is left out; so is anything a twin only matches.)
   for (const leaf of leaves) {
     if (leaf.perAdvice || leaf.rule.status !== "open" || /#\s*2\b/.test(leaf.rule.label)) continue;
-    const entry = appliedTo.find((a) => a.leaf === leaf);
-    if (!entry) continue;
+    // A requirement the walk above never reached (a prerequisite added to the
+    // record afterwards) still has the course applied to it on a real audit.
+    let entry = appliedTo.find((a) => a.leaf === leaf);
+    if (!entry) {
+      if (!record.some((c) => !historyOnly.has(c) && leaf.options.codes.has(c))) continue;
+      appliedTo.push(entry = { leaf, codes: [] });
+    }
     const taken = usedPerDegree.get(leaf.degreeId)!;
     const full = leaf.rule.needCredits ?? leaf.rule.needCourses ?? 1;
     let have = entry.codes.reduce((s, c) => s + (leaf.rule.needCredits != null ? courseCredits(cat, c) : 1), 0);
@@ -724,6 +763,7 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
     // Courses applied only under the template's synthetic blocks are stale.
     a.audit.blocks = a.audit.blocks.filter((b) => b.type !== "CL_SYNTHETIC_BLOCK");
   }
+  for (const a of base.audits) for (const b of a.audit.blocks) settleChoices(b.rules);
   for (const { leaf, codes } of appliedTo) {
     if (codes.length) satisfied[`${leaf.degreeId}|${leaf.block.id}|${leaf.rule.id}`] = codes;
   }
@@ -741,13 +781,16 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
     }
   }
 
+  if (forced?.fresh) Object.assign(intent, { targetTerm: null, maxLoad: null, allowSummer: null, waive: [], avoid: [] });
+
   const sorted = (l: string[]) => [...l].sort();
   return {
     id: `s${seed}`,
     seed,
     tier: base.tier,
     description: `${base.description}, ${Math.round(progress * 100)}% along`,
-    structured: { audits: base.audits, history, currentTerm: CURRENT_TERM },
+    // A brand-new student's first term is the fall after this "current" summer.
+    structured: { audits: base.audits, history, currentTerm: forced?.fresh ? "202620" : CURRENT_TERM },
     intent,
     truth: {
       taken: sorted(order.filter((c) => !notDone.has(c))),
