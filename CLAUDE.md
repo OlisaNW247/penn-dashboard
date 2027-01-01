@@ -7474,9 +7474,14 @@ none is a ship line.
   is planned again.
 - **The closed loop after it: six rounds of simulate, fix, review
   (2026-12-31 to 2027-01-01, `olisa/degree-tab`; Olisa: "This should be a
-  closed loop that doesn't really need my input"). Local commits only
-  (`de8c04a7`, `ce7aa402`, then the one carrying this entry): NOT pushed, NOT
-  deployed; production `degree-advisor` still runs the `2ea1f2e0` planner.**
+  closed loop that doesn't really need my input"). Commits `de8c04a7`,
+  `ce7aa402`, `fe9a22fe`. **Pushed on 2027-01-01 at Olisa's "Push it"
+  (GitHub's Deno job passed on `fe9a22fe`, the first real-Deno run of the
+  loop's work; the Swift job was still queued and no Swift changed) and
+  deployed to `degree-advisor` on 2027-01-02 at his "Deploy it" (the deploy
+  answer's path reads version 19; `OPTIONS` 200, unsigned POST 401). No real
+  question has been asked of it; a saved plan keeps its old courses until it
+  is planned again.**
   Three judges were added to the simulator, then the planner was changed
   until they stopped finding new things.
   - **The judges.** (1) A graduation check (`sim/degree/graduation.ts`): does
@@ -7544,9 +7549,8 @@ none is a ship line.
     note, by an existing test's design. not-in-catalog 108, bare titles 110
     (courses Penn Labs does not list). Attribute codes with digits still
     cannot be searched. Mean planning time is about +20% on the answer-key
-    set (`degree_cpu_budget.test.ts` passes). Nothing after `2ea1f2e0` has
-    run under real Deno; the tests ran under the Node shim
-    (`~/lhf-bench/degree-sim-tools/`). Response meanings shifted with no new
+    set (`degree_cpu_budget.test.ts` passes). Locally the tests run under the Node shim
+    (`~/lhf-bench/degree-sim-tools/`); GitHub's Deno is the judge. Response meanings shifted with no new
     fields: `finishTerm` and `meetsTarget` include owed electives, and there
     are more unfilled rows and notes, so the phone's summary line and rings
     will read later and lower for the same student; unseen on a phone.
