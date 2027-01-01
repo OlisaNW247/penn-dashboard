@@ -75,7 +75,12 @@ const SUBJECTS = ["CIS", "ECON", "MATH", "PHYS", "CHEM", "ENGL", "HIST", "PSYC",
 const PAST_TERMS = ["fall 2025", "spring 2026", "spring 2025", "fall 2024"];
 const DEPTS = ["seas", "sas", "wharton"];
 
-type NameStyle = "exact" | "short" | "tagged" | "unrelated";
+/** "impostor" is a number that the card's owner knows as somebody else's: the
+ *  student who registered it is not the person on the card. */
+type NameStyle = "exact" | "short" | "tagged" | "unrelated" | "impostor";
+
+/** What a victim has saved the number under. No first name above matches. */
+const SOMEONE_ELSE = ["Grandma", "Dentist", "Landlord", "Coach Pat"];
 
 interface Card {
   number: string;
@@ -252,6 +257,25 @@ async function makeWorld(seed: number, n: number): Promise<World> {
     s.past = [...past.values()];
   }
 
+  // A few impersonators: students in nobody's group who registered a number
+  // that somebody else knows as a third person's. Each has the victim saved
+  // properly and the victim has "Grandma" at that number, so the oracle
+  // expects no friendship and the question must be answered no. Its own
+  // stream, so the rest of the world is the one it was without them.
+  const t = stream(seed, "impostors");
+  for (const x of shuffled(t, [...loners]).slice(0, Math.max(1, Math.round(n / 60)))) {
+    const impostor = students[x];
+    const victim = students[pick(t, social)];
+    if (victim.byStudent.has(x) || impostor.byStudent.has(victim.i)) continue;
+    const known: Card = { number: impostor.number, given: pick(t, SOMEONE_ELSE), family: "", student: x, style: "impostor" };
+    const own: Card = { number: victim.number, given: victim.first, family: "", student: victim.i, style: "exact" };
+    for (const [owner, card] of [[victim, known], [impostor, own]] as const) {
+      owner.byStudent.set(card.student!, card);
+      owner.cards.push(card);
+      owner.cardHashes.push(await sha256Hex(card.number));
+    }
+  }
+
   // Who joins when: friends of people already on are far likelier to come.
   const order: number[] = [];
   const weight = students.map(() => 1);
@@ -304,6 +328,9 @@ interface Phone {
   spent: boolean;
   pastSent: boolean;
   uploads: number;
+  /** Candidates waiting on "is this them?", by id, with the pass that asked. */
+  questions: Map<string, number>;
+  passes: number;
 }
 const freshPhone = (uploads = 0): Phone => ({
   joined: false,
@@ -314,6 +341,8 @@ const freshPhone = (uploads = 0): Phone => ({
   spent: false,
   pastSent: false,
   uploads,
+  questions: new Map(),
+  passes: 0,
 });
 
 // --- shapes ----------------------------------------------------------------------
@@ -366,7 +395,16 @@ export interface Metrics {
     newAndEarlier: Record<string, number>;
     bothNew: Record<string, number>;
   };
-  nameCheck: { candidatesDecided: number; rejected: number; mutualPairsOnSmooth: number; stuckPairs: number; stuckShare: number };
+  nameCheck: {
+    candidatesDecided: number;
+    rejected: number;
+    asked: number;
+    answeredYes: number;
+    impostorsRejected: number;
+    mutualPairsOnSmooth: number;
+    stuckPairs: number;
+    stuckShare: number;
+  };
   oneSided: { directedContacts: number; studentsWithOne: number; unanswerableNudge: number; theirUploads: number };
   uploads: { total: number; largestHashes: number; largestBytes: number };
   requests: Record<string, number>;
@@ -460,8 +498,19 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
   const active = (i: number) => phones[i].joined && phones[i].visible && !suspended.has(i);
   const mutual = (a: number, b: number) => students[a].byStudent.has(b) && students[b].byStudent.has(a);
   // By construction of the world, not by re-running the phone's name rule: only
-  // an unrelated saved name must fail.
-  const nameOK = (a: number, b: number) => students[a].byStudent.get(b)!.style !== "unrelated";
+  // an unrelated or somebody else's saved name must fail it.
+  const nameAgrees = (a: number, b: number) => {
+    const s = students[a].byStudent.get(b)!.style;
+    return s !== "unrelated" && s !== "impostor";
+  };
+  /** Pairs "a>b" where a was asked about b and said yes. */
+  const saidYes = new Set<string>();
+  /** a has accepted b, by the name or by answering. */
+  const nameOK = (a: number, b: number) => nameAgrees(a, b) || saidYes.has(`${a}>${b}`);
+  /** Whether the student ever answers this question. A true owner does with
+   *  probability 0.85, otherwise leaves it; a number that is somebody else's
+   *  is always answered, with no. */
+  const answers = (a: number, b: number) => students[a].byStudent.get(b)!.style === "impostor" || stream(seed, "answer", a, b)() < 0.85;
   const isBlocked = (a: number, b: number) => blocked.has(pairKey(a, b));
   const eligible = (a: number, b: number) =>
     a !== b && active(a) && active(b) && mutual(a, b) && !isBlocked(a, b) && nameOK(a, b) && nameOK(b, a);
@@ -478,6 +527,7 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
 
   const requests: Record<string, number> = {};
   let largestHashes = 0, largestBytes = 0, totalUploads = 0, decided = 0, rejected = 0, samples = 0;
+  let asked = 0, answeredYes = 0, impostorsRejected = 0;
   const taps = { sent: 0, waiting: 0, capped: 0 };
   const behaviour = { switchedOff: 0, hidAClass: 0, blocks: 0, reports: 0, suspended: 0, left: 0, rejoined: 0 };
 
@@ -571,6 +621,7 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
     if (!p.joined) return;
     if (!force && p.lastPass !== null && now - p.lastPass < 10 * MIN) return;
     p.lastPass = now;
+    p.passes++;
     const ask = (body: Record<string, unknown>) => call(s.name, "friends", body, { who: i, phone: true });
     if (!p.visible) {
       await list(i, true);
@@ -583,7 +634,8 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
     if (!fullDue) {
       answer = await list(i, true);
       if (nudgeIsNews(p, answer.nudge === true)) fullDue = forNudge = true;
-      if (answer.candidates.length > 0) fullDue = true;
+      // Only a candidate not yet looked at: one waiting on the student does not.
+      if (answer.candidates.some((c) => !p.questions.has(c.id))) fullDue = true;
     }
     const tagged = new Map<string, string>();
     let uploaded = false;
@@ -619,14 +671,42 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
         if (!hash) continue;
         const cards = s.cards.filter((_, k) => s.cardHashes[k] === hash);
         const yes = cards.some((card) => nameMatches(card.given, card.family, c.firstName));
-        await ask({ action: yes ? "confirm" : "reject", userId: c.id });
-        decided++;
-        if (!yes) rejected++;
         const other = indexById.get(c.id)!;
-        if (yes !== nameOK(i, other)) violate("name_check", [i, other], "the phone's rule and the world disagree");
+        if (yes !== nameAgrees(i, other)) violate("name_check", [i, other], "the phone's rule and the world disagree");
+        if (!yes) {
+          if (!p.questions.has(c.id)) {
+            p.questions.set(c.id, p.passes);
+            asked++;
+          }
+          continue;
+        }
+        p.questions.delete(c.id);
+        await ask({ action: "confirm", userId: c.id });
+        decided++;
         any = true;
       }
       if (any) answer = await list(i, true);
+    }
+    // "is this them?": seen on one open, answered by the next. A question
+    // whose candidate has gone is dropped, as the phone drops it.
+    for (const [id, since] of [...p.questions]) {
+      if (!answer.candidates.some((c) => c.id === id)) {
+        p.questions.delete(id);
+        continue;
+      }
+      const other = indexById.get(id)!;
+      if (since >= p.passes || !answers(i, other)) continue;
+      const no = students[i].byStudent.get(other)!.style === "impostor";
+      await ask({ action: no ? "reject" : "confirm", userId: id });
+      p.questions.delete(id);
+      decided++;
+      if (no) {
+        rejected++;
+        impostorsRejected++;
+      } else {
+        answeredYes++;
+        saidYes.add(`${i}>${other}`);
+      }
     }
     // One `took` call for the current classes, then the past ones if unsent.
     await ask({ action: "took", codes: s.current });
@@ -861,6 +941,8 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
     rows.delete(`${b}>${a}`);
     turn.delete(pairKey(a, b));
     established.delete(pairKey(a, b));
+    saidYes.delete(`${a}>${b}`);
+    saidYes.delete(`${b}>${a}`);
   };
 
   async function reportBy(i: number, j: number): Promise<void> {
@@ -1048,6 +1130,7 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
       const have = new Set(answer.friends.map((f) => f.id));
       for (const card of students[i].cards) {
         if (card.student === undefined || !mutual(i, card.student)) continue;
+        if (card.style === "impostor" || students[card.student].byStudent.get(i)!.style === "impostor") continue;
         mutualAll++;
         if (phones[card.student].joined) onSmooth++;
         if (have.has(students[card.student].id)) seen++;
@@ -1077,7 +1160,8 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
       if (!students[j].byStudent.has(s.i)) {
         oneSided++;
         withOne.add(j); // j is the one whose nudge no upload can answer
-      } else if (s.i < j && active(s.i) && active(j) && !isBlocked(s.i, j)) {
+      } else if (s.i < j && active(s.i) && active(j) && !isBlocked(s.i, j) && s.byStudent.get(j)!.style !== "impostor" &&
+        students[j].byStudent.get(s.i)!.style !== "impostor") {
         pairs++;
         if (!nameOK(s.i, j) || !nameOK(j, s.i)) stuck++;
       }
@@ -1093,6 +1177,9 @@ async function simulate(world: World, seed: number, variant: Variant, probeEvery
       nameCheck: {
         candidatesDecided: decided,
         rejected,
+        asked,
+        answeredYes,
+        impostorsRejected,
         mutualPairsOnSmooth: pairs,
         stuckPairs: stuck,
         stuckShare: pairs ? Math.round((stuck / pairs) * 1000) / 1000 : 0,
@@ -1175,6 +1262,7 @@ function render(report: CampusReport): string {
     opens("both new, nudge ignored", report.noNudge.opensUntilSeen.bothNew),
     "",
     `name check: ${m.nameCheck.candidatesDecided} candidates decided, ${m.nameCheck.rejected} rejected; ` +
+      `${m.nameCheck.asked} asked "is this them?", ${m.nameCheck.answeredYes} yes, ${m.nameCheck.impostorsRejected} impostors refused; ` +
       `${m.nameCheck.stuckPairs} of ${m.nameCheck.mutualPairsOnSmooth} true friend pairs (${pct(m.nameCheck.stuckShare)}) stuck behind a saved name`,
     `one-sided contacts: ${m.oneSided.directedContacts}; ${m.oneSided.studentsWithOne} students are on the receiving end of one`,
     `  students whose nudge survived their own upload: ${m.oneSided.unanswerableNudge}`,

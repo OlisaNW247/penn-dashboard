@@ -28,6 +28,19 @@ extension SampleData {
             updatedAt: now)
     }
 
+    /// `-LHFFriendsAskDemo`: one person saved under a name that is not theirs.
+    static func addFriendsQuestion(to snapshot: inout FriendsSnapshot) {
+        snapshot.candidates.append(FriendsPerson(id: "demo-ben", firstName: "Ben", lastName: "Carter"))
+        snapshot.questions.append(FriendsNameQuestion(id: "demo-ben", firstName: "Ben", lastName: "Carter",
+                                                      savedName: "Roomie"))
+    }
+
+    /// The friend a "yes" in the demo turns into.
+    static func friendsAnswered(_ question: FriendsNameQuestion) -> FriendsFriend {
+        FriendsFriend(id: question.id, firstName: question.firstName, lastName: question.lastName,
+                      shared: [cis], boop: .canSend)
+    }
+
     static func friendsSetup(visible: Bool = true) -> FriendsSetup {
         FriendsSetup(loaded: true, verified: true, email: "m•••@upenn.edu", firstName: "Marco", lastName: "Sample",
                      hasPhone: true, visible: visible, contactsAllowed: true, hiddenCourses: [])

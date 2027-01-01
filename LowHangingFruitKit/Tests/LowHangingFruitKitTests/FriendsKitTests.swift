@@ -350,9 +350,12 @@ struct FriendsSnapshotTests {
         #expect(!FriendsPassRules.nudgeSpent(after: true, wasSpent: false, checkingAfterUpload: false))
         #expect(FriendsPassRules.nudgeSpent(after: true, wasSpent: true, checkingAfterUpload: false))
         #expect(!FriendsPassRules.nudgeSpent(after: false, wasSpent: true, checkingAfterUpload: false))
-        // A waiting candidate uploads now; none does not.
-        #expect(FriendsPassRules.candidatesNeedUpload(1))
-        #expect(!FriendsPassRules.candidatesNeedUpload(0))
+        // A candidate not yet looked at uploads now; none does not, and one
+        // waiting on the student's answer does not either.
+        #expect(FriendsPassRules.candidatesNeedUpload(["a"], asked: []))
+        #expect(!FriendsPassRules.candidatesNeedUpload([], asked: []))
+        #expect(!FriendsPassRules.candidatesNeedUpload(["a"], asked: ["a"]))
+        #expect(FriendsPassRules.candidatesNeedUpload(["a", "b"], asked: ["a"]))
         // Three batches four times an hour is the server's twelve calls.
         #expect(Int(3_600 / FriendsPassRules.fastMatchSpacing) * 3 <= 12)
     }

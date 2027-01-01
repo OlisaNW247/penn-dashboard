@@ -633,6 +633,11 @@ final class AppState: ObservableObject {
     @Published var friendsSetup: FriendsSetup = .empty
     var friendsCache: FriendsCache = .default()
     var friendsCacheLoaded = false
+    /// "is this them?" answers: how many have landed (a pass compares it so a
+    /// list fetched before an answer is not published over it), and the ids
+    /// with a call out, so a double tap sends one decision.
+    var friendsAnswerCount = 0
+    var friendsAnsweringQuestions: Set<String> = []
     /// Friends' pictures (`AppState+FriendsAvatar`), files of their own.
     var friendAvatarCache: FriendAvatarCache = .default()
     /// One fetch per person at a time, so ten rows make one request.

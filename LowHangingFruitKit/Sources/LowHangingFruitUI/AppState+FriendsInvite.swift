@@ -57,7 +57,8 @@ extension AppState {
         guard friendsContacts.authorization == .authorized,
               let cards = try? await friendsContacts.readContacts() else { return }
         friendsInvitable = FriendsNotOnSmooth.make(
-            cards: cards, friends: friends.friends.map(\.person), candidates: friends.candidates)
+            cards: cards, friends: friends.friends.map(\.person), candidates: friends.candidates,
+            answeredFor: Set(friends.questions.map(\.savedName)).union(friendsConfirmedSavedNames))
     }
 
     /// The composer said it sent: the row reads "invited" until the app quits.

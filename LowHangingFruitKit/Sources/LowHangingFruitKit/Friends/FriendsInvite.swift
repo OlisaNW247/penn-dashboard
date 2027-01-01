@@ -125,13 +125,24 @@ public struct FriendsInviteContact: Hashable, Sendable, Identifiable {
 public enum FriendsNotOnSmooth {
     public static let cap = 300
 
+    /// Saved names are compared as typed, ignoring case and outer spaces.
+    static func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespaces).lowercased() }
+
     /// The contacts to offer an invite to: every card with a name and a usable
     /// number, minus the ones that plausibly are a friend or a waiting
     /// candidate (the same first-name rule the pass confirms with), one row
     /// per number, alphabetical, at most `cap`. Computed from what the last
     /// pass already knows; names are never sent anywhere.
+    ///
+    /// `answeredFor` holds saved names that are known to be on Smooth under a
+    /// different verified name: a card waiting on "is this them?", or one the
+    /// student answered yes to. The name rule above cannot recognise those
+    /// (that is why they were asked), and in the two-simulator run such a
+    /// contact sat under "not on smooth" beside its own question.
     public static func make(cards: [ContactCard], friends: [FriendsPerson], candidates: [FriendsPerson],
+                            answeredFor: Set<String> = [],
                             cap: Int = FriendsNotOnSmooth.cap) -> [FriendsInviteContact] {
+        let onSmooth = Set(answeredFor.map(FriendsNotOnSmooth.key))
         let known = friends + candidates
         var seenNumbers = Set<String>()
         var out: [FriendsInviteContact] = []
@@ -139,6 +150,7 @@ public enum FriendsNotOnSmooth {
             let name = [card.givenName, card.familyName]
                 .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
             guard !name.isEmpty else { continue }
+            if onSmooth.contains(key(name)) { continue }
             if known.contains(where: {
                 FriendNameCheck.matches(contactGiven: card.givenName, contactFamily: card.familyName,
                                         verifiedFirst: $0.firstName, verifiedLast: $0.lastName)

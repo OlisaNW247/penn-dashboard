@@ -450,3 +450,32 @@ Deno.test("friends matching: no nudge for a blocked pair, an inactive uploader o
 
   await none(suspendedCaller.w, "user-nobody");
 });
+
+// "is this them?" (the phone asks where the names disagree) leaves one side
+// undecided for as long as the student takes, and the server needs nothing
+// new for it: the confirmed side sees no one until the other row is decided.
+Deno.test("friends matching: a side left undecided for days can still confirm, or reject and reveal nothing", async () => {
+  for (const decision of ["confirmed", "rejected"] as const) {
+    const { w, maya, noor } = await pair();
+    await upload(w, maya, [noor]);
+    await upload(w, noor, [maya]);
+    await confirm(w, maya, noor);
+    const waiting = await listFriends(w.friends(), maya.id);
+    assert.deepStrictEqual(waiting, EMPTY);
+    w.advance(10 * 86_400_000);
+    // The undecided side is still asked, and a fresh upload still tags it.
+    const again = await upload(w, noor, [maya]);
+    assert.strictEqual(again.candidates[0].hash, maya.hash);
+    assert.deepStrictEqual(await listFriends(w.friends(), maya.id), EMPTY);
+    await decideMatch(w.friends(), noor.id, { userId: maya.id }, decision);
+    const mine = await listFriends(w.friends(), maya.id);
+    const theirs = await listFriends(w.friends(), noor.id);
+    if (decision === "confirmed") {
+      assert.deepStrictEqual(mine.friends.map((f) => f.id), [noor.id]);
+      assert.deepStrictEqual(theirs.friends.map((f) => f.id), [maya.id]);
+    } else {
+      assert.deepStrictEqual(mine, waiting);
+      assert.deepStrictEqual(theirs, EMPTY);
+    }
+  }
+});

@@ -65,6 +65,13 @@ time, a room, a section, a grade, your work or your email. You can hide any
 class. A friend is someone who has your number, whose number you have, and
 whose name matches your contact for them.
 
+If the names do not match (you saved them as "Roomie"), Smooth asks you: it
+shows you their name from Penn beside the name you saved, and you answer
+yes or no. This only happens between two people who have each other's
+numbers, so they already see each other's name to that extent. The name you
+saved stays on your phone, in the app's own friends file; it is never sent
+to us.
+
 **Inviting people**
 
 Inviting someone opens your own Messages with a text that you send. We do

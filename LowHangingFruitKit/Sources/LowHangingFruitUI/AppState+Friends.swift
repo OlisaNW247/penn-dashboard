@@ -11,13 +11,15 @@ import LowHangingFruitKit
 // number and send the hashes in batches of 1,000 to `match`, otherwise just ask
 // for `list`; for every candidate (someone who has the student as a contact and
 // whom the student has as one) compare the name they typed with the contact
-// cards and `confirm` or `reject`; send the classes the student took when they
+// cards and `confirm`, or keep a question for the student when the names
+// disagree ("is this them?", answered on the Friends page); send the classes the student took when they
 // changed; publish the snapshot and keep it in a file. Every failure is silent:
 // friends is a small extra, never something the dashboard waits on or
 // apologises for.
 //
-// What never leaves the phone: contact names (they are read for one comparison
-// and dropped), raw phone numbers (only SHA-256 of the E.164 form), and the
+// What never leaves the phone: contact names (read for one comparison; the one
+// kept is the saved name inside an unanswered question, in the friends file and
+// nowhere else), raw phone numbers (only SHA-256 of the E.164 form), and the
 // student's own grades, work or completions. Nothing here runs from a
 // background wake: `friendsPass` refuses one, and the refresh files never name
 // it (a test scans them).
@@ -39,6 +41,12 @@ extension AppState {
     /// an invite), so a friend who joins because of this student shows up in
     /// minutes and not the next day.
     nonisolated static let friendsFastMatchUntilKey = "friendsFastMatchUntilV1"
+    /// Saved contact names the student said yes to in "is this them?". Never
+    /// sent anywhere; cleared with the rest of the friends state.
+    nonisolated static let friendsConfirmedSavedNamesKey = "friendsConfirmedSavedNamesV1"
+    var friendsConfirmedSavedNames: Set<String> {
+        Set(friendsDefaults.stringArray(forKey: Self.friendsConfirmedSavedNamesKey) ?? [])
+    }
     /// The next `list` after an upload checks whether the nudge survived it,
     /// and a nudge that did is ignored: see `FriendsPassRules.nudgeDecision`.
     nonisolated static let friendsNudgeSpentKey = "friendsNudgeSpentV1"
@@ -170,6 +178,7 @@ extension AppState {
         friendsAckedSettings = nil
         friendsDefaults.removeObject(forKey: Self.friendsLastFullMatchKey)
         friendsDefaults.removeObject(forKey: Self.friendsFastMatchUntilKey)
+        friendsDefaults.removeObject(forKey: Self.friendsConfirmedSavedNamesKey)
         friendsDefaults.removeObject(forKey: Self.friendsNudgeSpentKey)
         friendsDefaults.removeObject(forKey: Self.friendsPastSignatureKey)
         friendsDefaults.removeObject(forKey: Self.friendsEverUsedKey)
@@ -177,6 +186,7 @@ extension AppState {
         friendsDefaults.removeObject(forKey: FriendsTapArrival.announcedKey)
         friendsTapAnnouncedMemory = []
         friendsTapHeldID = nil
+        friendsAnsweringQuestions = []
         friendsInvitable = []
         friendsInvited = []
         friendsJoinedNotice = nil
@@ -255,6 +265,7 @@ extension AppState {
         guard let api = friendsAPI else { return }
         loadFriendsCacheIfNeeded()
         let generation = friendsGeneration
+        let answersAtStart = friendsAnswerCount
         refreshFriendsContactsPermission()
 
         friendsIntroDismissed = friendsDefaults.bool(forKey: FriendsIntro.dismissedKey)
@@ -312,7 +323,10 @@ extension AppState {
             // A nudge is the other half of the same run: the earlier joiner
             // has no candidate yet and would not upload for up to an hour.
             if friendsNudgeIsNews(early.nudge) { fullDue = true; uploadedForNudge = true }
-            if FriendsPassRules.candidatesNeedUpload(early.candidates.count) { fullDue = true }
+            if FriendsPassRules.candidatesNeedUpload(early.candidates.map(\.id),
+                                                     asked: Set(friends.questions.map(\.id))) {
+                fullDue = true
+            }
         }
 
         if friendsSetup.contactsAllowed, fullDue, let cards = try? await friendsContacts.readContacts() {
@@ -345,15 +359,25 @@ extension AppState {
 
         // The name check. The server tags a candidate found by this upload with
         // the uploaded hash that matched, so its name is compared with the
-        // contact card(s) saved under that one number and confirmed or
-        // rejected. A candidate with no tag (from `list`, or found by an
-        // earlier upload) is left undecided: no confirm, no reject.
+        // contact card(s) saved under that one number. Agreement confirms.
+        // Disagreement asks the student: rejecting is permanent and silent, and
+        // a friend saved as "Roomie" would never connect. A number whose cards
+        // carry no name leaves nothing to ask with and is rejected. A candidate
+        // with no tag (from `list`, or found by an earlier upload) is left
+        // undecided: no confirm, no reject, no question.
+        var asked: [FriendsNameQuestion] = []
+        var agreed = Set<String>()
         if let index, !current.candidates.isEmpty {
             var decided = false
             for candidate in current.candidates {
                 guard let hash = matchedHashes[candidate.id] else { continue }
                 if index.hasCard(matching: candidate, hash: hash) {
+                    agreed.insert(candidate.id)
                     try? await api.confirm(userId: candidate.id)
+                } else if let saved = index.savedName(for: hash) {
+                    asked.append(FriendsNameQuestion(id: candidate.id, firstName: candidate.firstName,
+                                                     lastName: candidate.lastName, savedName: saved))
+                    continue
                 } else {
                     try? await api.reject(userId: candidate.id)
                 }
@@ -362,12 +386,17 @@ extension AppState {
             }
             if decided, let refreshed = try? await api.list() { current = refreshed }
         }
+        // The student may have answered while this pass was out, and the list
+        // in hand would then put the answered person back: ask again.
+        if answersAtStart != friendsAnswerCount, let fresh = try? await api.list() { current = fresh }
         guard generation == friendsGeneration else { return }
         let previous = friends
         var next = FriendsSnapshot(list: current, at: now)
         // The list answer knows nothing of professors; keep what the last
         // `took` call found until this pass's call replaces it.
         next.tookWithProfessor = previous.tookWithProfessor
+        next.questions = FriendsNameQuestion.carried(previous.questions, asked: asked, agreed: agreed,
+                                                     candidates: current.candidates)
         let joinedThisPass = recordFriendsJoined(previous: previous, current: next)
         recordFriendsTermDigest(snapshot: next, now: now, joinedThisPass: joinedThisPass)
         publishFriends(next)
@@ -397,6 +426,7 @@ extension AppState {
               friends == previous else { return }
         var next = FriendsSnapshot(list: list, at: now)
         next.tookWithProfessor = previous.tookWithProfessor
+        next.questions = FriendsNameQuestion.carried(previous.questions, candidates: list.candidates)
         // The app is in front, so the dashboard line is enough: no notification
         // is left queued for a later pass to post.
         if recordFriendsJoined(previous: previous, current: next) { friendsJoinedToNotify.removeLast() }
@@ -408,6 +438,52 @@ extension AppState {
             lastFriendsNudgePassAt = now
             await friendsPass(force: true, nudgeDriven: true, now: now)
         }
+    }
+
+    // MARK: "is this them?"
+
+    /// The student's yes or no to a saved name that did not match. Yes confirms
+    /// and re-reads the list, so a friend who was already waiting appears at
+    /// once and is announced like any new one. No rejects, which the server
+    /// keeps for good. A failed call leaves the row where it was.
+    func friendsAnswerNameQuestion(_ id: String, yes: Bool) async -> FriendsResult {
+        guard let question = friends.questions.first(where: { $0.id == id }),
+              friendsAnsweringQuestions.insert(id).inserted else { return .ok }
+        defer { friendsAnsweringQuestions.remove(id) }
+        let generation = friendsGeneration
+        if !friendsUsesFixtures {
+            guard let api = friendsAPI else { return .failed(.offline) }
+            do {
+                if yes { try await api.confirm(userId: id) } else { try await api.reject(userId: id) }
+            } catch {
+                return .failed(FriendsError.map(error, call: .other))
+            }
+        }
+        guard generation == friendsGeneration else { return .ok }
+        friendsAnswerCount += 1
+        // Remembered on the phone only, so this contact is not offered an
+        // invite later: the saved name still does not match the friend's.
+        if yes, !friendsUsesFixtures {
+            friendsDefaults.set(Array(friendsConfirmedSavedNames.union([question.savedName])).sorted(),
+                                forKey: Self.friendsConfirmedSavedNamesKey)
+        }
+        var next = friends
+        next.questions.removeAll { $0.id == id }
+        next.candidates.removeAll { $0.id == id }
+        if yes, friendsUsesFixtures { next.friends.append(SampleData.friendsAnswered(question)) }
+        publishFriends(next)
+        if yes { await friendsRefreshTaps(minimumAge: 0) }
+        return .ok
+    }
+
+    /// `-LHFFriendsAskDemo`: with the two demo arguments, one question on the
+    /// sample friends, answered in memory.
+    var friendsAskDemoArgument: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-LHFFriendsAskDemo")
+        #else
+        return false
+        #endif
     }
 
     // MARK: Settings the server has acknowledged
@@ -495,6 +571,7 @@ extension AppState {
             } else {
                 friends = SampleData.friendsSnapshot(now: now)
                 friends.tookWithProfessor = friends.professorNames(from: SampleData.friendsTook(codes: ["CIS 1210"]))
+                if friendsAskDemoArgument { SampleData.addFriendsQuestion(to: &friends) }
             }
         }
         if !friendsSetup.loaded { friendsSetup = SampleData.friendsSetup() }
@@ -766,6 +843,7 @@ extension AppState {
         var next = friends
         next.friends.removeAll { $0.id == id }
         next.candidates.removeAll { $0.id == id }
+        next.questions.removeAll { $0.id == id }
         next.boops.removeAll { $0.from == id }
         publishFriends(next)
     }

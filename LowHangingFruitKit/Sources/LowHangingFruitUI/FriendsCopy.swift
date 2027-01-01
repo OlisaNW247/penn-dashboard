@@ -42,6 +42,14 @@ enum FriendsCopy {
     static let unblock = "unblock"
     static let nobodyYet = "nobody you know yet."
     static let noFriends = "none yet"
+    static let isThisThem = "is this them?"
+    static let yes = "yes"
+    static let no = "no"
+    /// `"Roomie" · Ben Carter`: both names as written, never lowercased, since
+    /// the first is the student's own and the question is whether they match.
+    static func nameQuestion(saved: String, first: String, last: String) -> String {
+        "\"\(saved)\" \u{00B7} " + [first, last].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     static let leaveConfirmTitle = "leave friends?"
     static let leaveConfirmButton = "leave"
     static let cancel = "cancel"
@@ -229,7 +237,8 @@ enum FriendsCopy {
          tookWhatYouPlan, booped, block, report, reportTitle, reportSend, notePlaceholder, allow, reportAndBlock,
          dismiss, close, classesHeader, inYourClasses, settingsHeader, removePhoto, profilePhoto,
          couldntSavePhoto, usePhoto, contactsCanSee, noFriendsHere, invite, invited, shareToClassChat, inviteTitle,
-         searchContacts, turnOnToSee, seeWhosInYourClasses, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline]
+         searchContacts, turnOnToSee, seeWhosInYourClasses, inviteNoContacts, seeWhoTookYourClasses, shareSchedule, scheduleTagline,
+         isThisThem, yes, no]
             + FriendsReportReason.allCases.map(reasonLabel)
     }
 }

@@ -46,7 +46,7 @@ final class FakeFriendsAPI: FriendsAPI, @unchecked Sendable {
     }
     func status() async throws -> FriendsStatus { try record(.status); return statusAnswer }
     func leave() async throws { try record(.leave) }
-    func list() async throws -> FriendsList { try record(.list); return listAnswer }
+    func list() async throws -> FriendsList { try record(.list); return decided ?? listAnswer }
     func settings(visible: Bool?, hiddenCourses: [String]?) async throws -> FriendsSettings {
         try record(.settings(visible: visible, hiddenCourses: hiddenCourses))
         return FriendsSettings(visible: visible ?? statusAnswer.visible, hiddenCourses: hiddenCourses ?? [])
@@ -55,7 +55,7 @@ final class FakeFriendsAPI: FriendsAPI, @unchecked Sendable {
     func match(hashes: [String]) async throws -> FriendsList {
         try record(.match(hashes: hashes))
         noteMatch(hashes.count)
-        return matchAnswer
+        return decided ?? matchAnswer
     }
     func confirm(userId: String) async throws { try record(.confirm(userId: userId)) }
     func reject(userId: String) async throws { try record(.reject(userId: userId)) }
@@ -76,6 +76,12 @@ final class FakeFriendsAPI: FriendsAPI, @unchecked Sendable {
     }
     func pushToken(_ token: String, environment: String) async throws { try record(.pushToken(token, environment: environment)) }
     func pushTokenDelete(_ token: String) async throws { try record(.pushTokenDelete(token)) }
+
+    /// What `list` and `match` answer once a confirm or reject has landed.
+    var afterDecision: FriendsList?
+    private var decided: FriendsList? {
+        count("confirm") + count("reject") > 0 ? afterDecision : nil
+    }
 
     // Avatars: the version the fake hands out, and the pictures it holds by id.
     var avatarVersion: Int? = 7
@@ -375,7 +381,7 @@ struct FriendsPassTests {
         #expect(state.friendsSetup.loaded)
     }
 
-    @Test("the full pass: batches of 1,000, names checked, confirm and reject, nothing of a contact's name in any request")
+    @Test("the full pass: batches of 1,000, names checked, confirm or ask, nothing of a contact's name in any request")
     func fullPass() async throws {
         var cards = numbers(2_500)
         cards.append(ContactCard(givenName: "Maya", familyName: "econ", phoneNumbers: ["+1 215 555 9999"]))
@@ -391,9 +397,9 @@ struct FriendsPassTests {
 
         #expect(api.matchSizes == [1000, 1000, 501])
         #expect(api.count("confirm") == 1)
-        #expect(api.count("reject") == 1)
+        // "Jordan" is saved as "Contact 7": the student is asked, never rejected.
+        #expect(api.count("reject") == 0)
         #expect(api.allBodies.contains { $0.contains("u-maya") && $0.contains("confirm") })
-        #expect(api.allBodies.contains { $0.contains("u-jordan") && $0.contains("reject") })
         #expect(state.friends.friends.map(\.id) == ["u-maya"])
         #expect(state.friends.classCount(for: "cis1210") == 1)
         #expect(FriendsCache(directory: dir).load().friends.map(\.id) == ["u-maya"])
@@ -424,8 +430,8 @@ struct FriendsPassTests {
         let (state, _) = try makeState(api: api, contacts: FakeContacts(cards: cards))
         await state.friendsPass(now: now)
         #expect(api.allBodies.filter { $0.contains("\"confirm\"") }.count == 2)
-        #expect(api.allBodies.filter { $0.contains("\"reject\"") }.count == 2)
-        #expect(api.allBodies.contains { $0.contains("\"reject\"") && $0.contains("u-impostor") })
+        // "Alex" is a name to ask about; the card with no name is still rejected.
+        #expect(api.allBodies.filter { $0.contains("\"reject\"") }.count == 1)
         #expect(api.allBodies.contains { $0.contains("\"reject\"") && $0.contains("u-jordan") })
         #expect(api.allBodies.contains { $0.contains("\"confirm\"") && $0.contains("u-maya") })
     }

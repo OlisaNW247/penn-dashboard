@@ -7642,6 +7642,23 @@ none is a ship line.
   friend at full adoption. **Open, Olisa's:** a friend saved under an
   unrelated name ("Roomie") never connects; the model assumed 8% of cards
   and lost 15 to 17% of pairs.
+  **Answered 2027-01-01: ask the student.** A saved name that does not
+  match is no longer a silent `reject`: the pass keeps a
+  `FriendsNameQuestion` in the snapshot and the Friends page shows "is this
+  them?" (`"Roomie" · Ben Carter`, yes / no, three at a time). Yes is
+  `confirm`, no is `reject`; the server is unchanged. The saved name never
+  leaves the phone (a test scans request bodies, the widget snapshot and
+  which source files name the field). A card with no name at all is still
+  rejected; a waiting question does not count as a reason to upload; a
+  contact asked about or answered yes to is kept out of "not on smooth"
+  (`friendsConfirmedSavedNamesV1`, phone only). In the simulation the stuck
+  share fell from 17% to 2 to 3% with four planted impostors refused; in
+  the box one question was answered yes and the friend's "joined" line
+  followed. `-LHFFriendsAskDemo` shows it on demo data. The box's course
+  fixtures now stand for "now" whatever the date (the new year made the
+  handlers ask for 2027A and "same professor" went quiet in the rig).
+  5,417 tests / 591 suites green alone on Olisa's Mac that day, the three
+  date-dependent reds of December gone with the date, unexplained.
 - **Degree chat, second pass from real conversations (2026-12-13, later;
   uncommitted when written, server half NOT deployed).** Olisa asked "what
   classes do I have for next sem" and was told "2 cu planned" over 4.5 cu of

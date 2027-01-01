@@ -57,6 +57,11 @@ struct FriendsPage: View {
                         .padding(.top, 8)
                 }
 
+                if !state.friends.questions.isEmpty {
+                    section(FriendsCopy.isThisThem)
+                    ForEach(state.friends.questions.prefix(FriendsNameQuestion.shownCap)) { questionRow($0) }
+                }
+
                 if !groups.isEmpty {
                     section(FriendsCopy.inYourClasses)
                     ForEach(groups) { group in
@@ -304,6 +309,41 @@ struct FriendsPage: View {
 
     private func friendRow(_ friend: FriendsFriend) -> some View {
         FriendsTapRow(friend: friend, line: $line)
+    }
+
+    private func questionRow(_ question: FriendsNameQuestion) -> some View {
+        FriendsRowShell(pad: 9) {
+            Text(FriendsCopy.nameQuestion(saved: question.savedName, first: question.firstName,
+                                          last: question.lastName))
+                .font(.lhfSans(16, weight: .semibold))
+                .foregroundStyle(Color.smoothInk)
+                .lineLimit(2)
+        } trailing: {
+            HStack(spacing: 8) {
+                answerButton(FriendsCopy.yes, question, yes: true)
+                answerButton(FriendsCopy.no, question, yes: false)
+            }
+        }
+    }
+
+    private func answerButton(_ title: String, _ question: FriendsNameQuestion, yes: Bool) -> some View {
+        Button {
+            Task {
+                line = (await state.friendsAnswerNameQuestion(question.id, yes: yes))
+                    .error.map(FriendsCopy.message(for:))
+            }
+        } label: {
+            Text(title)
+                .font(.lhfSans(14, weight: .bold))
+                .foregroundStyle(yes ? Color.smoothCobaltInk : Color.smoothMuted)
+                .padding(.horizontal, 13)
+                .frame(height: 34)
+                .background(yes ? Color.smoothCobalt.opacity(0.30) : Color.smoothSurface.opacity(0.5),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(question.savedName)")
     }
 
     private func section(_ title: String) -> some View {

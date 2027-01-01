@@ -33,11 +33,28 @@ export function startBox(options: BoxOptions): { port: number; close: () => Prom
   const fixtureFetch = (async (input: string | URL | Request) => {
     const m = /\/(\d{4}[ABC])\/courses\/([A-Z0-9-]+)\/$/.exec(new URL(new Request(input).url).pathname);
     if (!m) return reply(404, {});
+    // The box is a closed world dated by its fixtures, but the handlers ask
+    // for the semester the real calendar is in. On 2027-01-01 that became
+    // 2027A, which has no file, and "same professor" went quiet in the rig.
+    // So a semester later than every fixture of the course is answered with
+    // the newest one: the fixtures' latest term stands for "now".
+    const candidates = [m[1]];
     try {
-      return reply(200, JSON.parse(await Deno.readTextFile(`${options.fixtures}/${m[1]}-${m[2]}.json`)));
-    } catch {
-      return reply(404, {});
+      const have: string[] = [];
+      for await (const f of Deno.readDir(options.fixtures)) {
+        const fm = /^(\d{4}[ABC])-(.+)\.json$/.exec(f.name);
+        if (fm && fm[2] === m[2]) have.push(fm[1]);
+      }
+      have.sort();
+      const newest = have[have.length - 1];
+      if (newest && m[1] > newest) candidates.push(newest);
+    } catch { /* no fixtures folder: the exact name below decides */ }
+    for (const sem of candidates) {
+      try {
+        return reply(200, JSON.parse(await Deno.readTextFile(`${options.fixtures}/${sem}-${m[2]}.json`)));
+      } catch { /* try the next */ }
     }
+    return reply(404, {});
   }) as typeof fetch;
 
   let store = new MemoryFriendsStore();

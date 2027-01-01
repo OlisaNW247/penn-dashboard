@@ -1,9 +1,49 @@
 import Foundation
 
+/// "is this them?": a candidate whose verified name does not look like the name
+/// the student saved for that number ("Roomie" for Ben Carter). Rejecting was
+/// permanent and silent, so the student is asked instead.
+///
+/// `savedName` is the one piece of a contact card the phone keeps. It is here
+/// so the question survives a relaunch, and it goes nowhere else: no request,
+/// no log, no widget, no notification, no chat context.
+public struct FriendsNameQuestion: Codable, Hashable, Sendable, Identifiable {
+    /// The candidate's id, which `confirm` and `reject` take.
+    public let id: String
+    public let firstName: String
+    public let lastName: String
+    public let savedName: String
+
+    public init(id: String, firstName: String, lastName: String, savedName: String) {
+        self.id = id
+        self.firstName = firstName
+        self.lastName = lastName
+        self.savedName = savedName
+    }
+
+    /// The page shows this many; the rest wait their turn.
+    public static let shownCap = 3
+
+    /// The questions that still stand after a pass. Only a current candidate
+    /// can be asked about (the server takes a decision for nobody else), a name
+    /// that now agrees ends the question, and the older ones keep their place
+    /// so a row does not jump under a finger.
+    public static func carried(_ previous: [FriendsNameQuestion], asked: [FriendsNameQuestion] = [],
+                               agreed: Set<String> = [], candidates: [FriendsPerson]) -> [FriendsNameQuestion] {
+        let current = Set(candidates.map(\.id))
+        var out = previous
+        for question in asked {
+            if let index = out.firstIndex(where: { $0.id == question.id }) { out[index] = question }
+            else { out.append(question) }
+        }
+        return out.filter { current.contains($0.id) && !agreed.contains($0.id) }
+    }
+}
+
 /// What the phone knows about the student's friends right now: names and class
-/// codes only, the `list` answer kept as the screens draw it. No contact card
-/// content is in it (a contact's name is used for one comparison and dropped),
-/// no number and no hash.
+/// codes only, the `list` answer kept as the screens draw it. The one piece of
+/// a contact card in it is the saved name inside an unanswered question
+/// (`FriendsNameQuestion`); there is no number and no hash.
 public struct FriendsSnapshot: Codable, Hashable, Sendable {
     public var candidates: [FriendsPerson]
     public var friends: [FriendsFriend]
@@ -15,12 +55,15 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
     /// professor, keyed by class code. From one `took` call per foreground
     /// pass, kept here so the card reads it without asking anyone.
     public var tookWithProfessor: [String: [String]]
+    /// Candidates waiting for the student to say whether it is them.
+    public var questions: [FriendsNameQuestion]
 
     public static let empty = FriendsSnapshot(candidates: [], friends: [], boops: [], updatedAt: nil)
 
     public init(candidates: [FriendsPerson] = [], friends: [FriendsFriend] = [],
                 boops: [FriendsBoop] = [], updatedAt: Date? = nil, locked: [String: Int] = [:],
-                tookWithProfessor: [String: [String]] = [:]) {
+                tookWithProfessor: [String: [String]] = [:], questions: [FriendsNameQuestion] = []) {
+        self.questions = questions
         self.candidates = candidates
         self.friends = friends
         self.boops = boops
@@ -34,7 +77,7 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
                   locked: list.locked)
     }
 
-    enum CodingKeys: String, CodingKey { case candidates, friends, boops, updatedAt, locked, tookWithProfessor }
+    enum CodingKeys: String, CodingKey { case candidates, friends, boops, updatedAt, locked, tookWithProfessor, questions }
 
     /// A file written before `locked` existed has no such key, and must still
     /// load: the cache is the card's first paint.
@@ -46,9 +89,10 @@ public struct FriendsSnapshot: Codable, Hashable, Sendable {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         locked = (try? c.decodeIfPresent([String: Int].self, forKey: .locked)) ?? [:]
         tookWithProfessor = (try? c.decodeIfPresent([String: [String]].self, forKey: .tookWithProfessor)) ?? [:]
+        questions = (try? c.decodeIfPresent([FriendsNameQuestion].self, forKey: .questions)) ?? []
     }
 
-    public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty && locked.isEmpty }
+    public var isEmpty: Bool { candidates.isEmpty && friends.isEmpty && boops.isEmpty && locked.isEmpty && questions.isEmpty }
 
     /// Friends in a class while the switch is off, from the server's counts.
     public func lockedCount(for code: String) -> Int {
@@ -273,10 +317,14 @@ public enum FriendsPassRules {
         return now < lastFull || now.timeIntervalSince(lastFull) >= spacing
     }
 
-    /// A candidate waiting to be name-checked needs a fresh upload whatever
-    /// the spacing says, because only a `match` answer says which contact
-    /// card to check it against.
-    public static func candidatesNeedUpload(_ waiting: Int) -> Bool { waiting > 0 }
+    /// A candidate the phone has not looked at yet needs a fresh upload
+    /// whatever the spacing says, because only a `match` answer says which
+    /// contact card to check it against. One already waiting on the student's
+    /// answer does not count: it stays a candidate until they tap, and counting
+    /// it would upload the address book on every pass until then.
+    public static func candidatesNeedUpload(_ candidates: [String], asked: Set<String>) -> Bool {
+        candidates.contains { !asked.contains($0) }
+    }
 
     /// How often a nudged light refresh may force a pass. A friend whose
     /// number the student does not have keeps the nudge on for good, so it
@@ -364,11 +412,22 @@ public struct FriendsContactIndex: Sendable {
         cardsByHash = byHash
     }
 
+    /// What the student calls the person behind this number, for the question
+    /// asked when the names disagree. Nil when no card there has any name,
+    /// because there is then nothing to ask with.
+    public func savedName(for hash: String) -> String? {
+        (cardsByHash[hash] ?? []).lazy.map { card in
+            [card.givenName, card.familyName]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.joined(separator: " ")
+        }.first { !$0.isEmpty }
+    }
+
     /// Whether the contact card(s) saved under `hash` plausibly are
     /// `candidate`. The server tells the phone which uploaded hash matched a
     /// candidate, so the name is compared with that number's cards and no
-    /// others: a stranger claiming "Maya" with a number saved as "Alex" is
-    /// rejected even though some other contact is a Maya. An unknown hash has
+    /// others: a stranger claiming "Maya" with a number saved as "Alex" does
+    /// not pass even though some other contact is a Maya. An unknown hash has
     /// no cards and so never matches.
     public func hasCard(matching candidate: FriendsPerson, hash: String) -> Bool {
         (cardsByHash[hash] ?? []).contains {

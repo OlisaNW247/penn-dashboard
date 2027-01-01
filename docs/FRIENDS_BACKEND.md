@@ -160,6 +160,19 @@ Contact names never leave the phone. A friendship exists when both sides
 have confirmed. A modified client can skip its own name check; that only
 removes its own protection.
 
+**"is this them?"** When the names disagree the phone no longer rejects: a
+rejection is permanent and silent, and in the campus simulation a saved name
+like "Roomie" kept 17% of true friend pairs apart. The candidate is left
+undecided on the server and the student is asked, on the Friends page, with
+the verified name beside their own saved name: yes calls `confirm`, no calls
+`reject`. The server needed no change: an undecided row shows the other side
+nothing, however long it stands (pinned in `friendsMatching.test.ts`). The
+saved name is kept in the phone's friends file and is in no request. A
+waiting question does not make the phone upload its contacts again. A number
+whose cards carry no name at all is still rejected, as there is nothing to
+ask with. What this trades: an impersonator who used to be refused by the
+phone is now refused by the student, who can tap yes by mistake.
+
 A friend who joins later appears because the phone re-runs `match` when
 the app opens (the whole list, since the server keeps nothing about
 non-users to diff against; at most daily is plenty). So the earlier joiner

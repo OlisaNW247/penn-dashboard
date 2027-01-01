@@ -3,7 +3,7 @@ import Foundation
 /// The phone's half of the anti-impersonation rule. The server hands back a
 /// candidate's first and last name as the candidate typed them and compares
 /// nothing; this decides, against the name on the student's own contact card,
-/// whether to `confirm` or `reject`.
+/// whether to `confirm` at once or to ask the student (`FriendsNameQuestion`).
 ///
 /// What it compares is the first name. Contacts are saved however people save
 /// them ("maya econ", "Maya (CIS 1200)", "Maxwell"), so the last name says
