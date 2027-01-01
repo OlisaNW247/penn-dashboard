@@ -218,7 +218,20 @@ interface Applicable {
   share: SlotShare | null; // null: an overlay, which needs no share
 }
 
-function applicable(a: Slot, b: Slot): Applicable[] | null {
+/** The solver asks about the same pair of requirements very many times, and
+ *  the answer cannot change once the packs are attached. */
+function perPair<T>(ask: (a: Slot, b: Slot) => T): (a: Slot, b: Slot) => T {
+  const seen = new WeakMap<Slot, WeakMap<Slot, T>>();
+  return (a, b) => {
+    let row = seen.get(a);
+    if (!row) seen.set(a, row = new WeakMap());
+    let v = row.get(b);
+    if (v === undefined) row.set(b, v = ask(a, b));
+    return v;
+  };
+}
+
+function applicableNow(a: Slot, b: Slot): Applicable[] | null {
   if (!a.pack || !b.pack) return null;
   if (a.degreeId !== b.degreeId || a.id === b.id) return null;
   const out: Applicable[] = [];
@@ -235,12 +248,20 @@ function applicable(a: Slot, b: Slot): Applicable[] | null {
 }
 
 export function packShares(a: Slot, b: Slot): boolean | null {
+  if (!a.pack || !b.pack) return null;
   const ap = applicable(a, b);
   if (ap === null) return null;
   return ap.length > 0;
 }
 
 export function packShareCap(a: Slot, b: Slot): { key: string; cu: number } | null {
+  return a.pack && b.pack ? shareCap(a, b) : null;
+}
+
+const applicable = perPair(applicableNow);
+const shareCap = perPair(shareCapNow);
+
+function shareCapNow(a: Slot, b: Slot): { key: string; cu: number } | null {
   const ap = applicable(a, b);
   if (!ap || ap.length === 0) return null;
   let best: { key: string; cu: number } | null = null;

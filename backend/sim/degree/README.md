@@ -37,6 +37,12 @@ Options: `--n 300`, `--seed 1`, `--tier fixture|pack|both`, `--out <dir>`,
 `--only s42` (rerun one student and print its findings; use the same `--tier`
 and default seed rules, the id is the seed).
 
+Every student is also planned with the tidying passes switched off
+(`tidyControl`), for the tidy-later rule. The scorecard counts the tidying
+steps the planner's own safety check threw away. Some students (seeds ending
+3 or 7) pin a course or limit one term. `test/degree_postpass.test.ts` fuzzes
+the same safety on 1500 invented requests.
+
 `--baseline <dir>` also runs every student through another copy of the planner
 (the path of its `degreePlanner` directory, for example one extracted with
 `git archive HEAD backend/supabase/functions/_shared`) and adds a finish-term
@@ -76,17 +82,17 @@ the planner's matcher.
 | rule | meaning |
 |---|---|
 | equivalent | two versions of one course: undergraduate and graduate number, or with and without its lab (fail) |
-| language-order, language-jump | a language sequence out of order; a 200-level or higher language course with nothing before it (warn) |
-| halves-order | the second half of a numbered pair, senior design II or a named sequence, not after the first (warn) |
+| language-order, language-jump | two levels of a language (a multiple of 100 apart: 0100, 0200; not 0100 and 0160, which are separate tracks) out of order; a 200-level or higher language course with nothing before it (warn) |
+| halves-order | the second half of a numbered pair, senior design II or a named sequence (physics across its with- and without-lab numbers, intro to proofs before algebra and analysis, and so on) not after the first; a lab before its lecture (warn) |
 | level-order | a higher level of a subject scheduled before a lower one (warn; many are harmless) |
 | unfit-pick | a pick the rule does not name: Nursing course outside Nursing, a lab on its own, a graduate thesis (warn) |
 | bare-title | a course with no title to show (warn) |
 | short-reads-complete | course units still owed but a degree reads as fully covered (fail) |
 | finish-early | a finish term with no room for the units still owed (fail) |
-| senior-early | senior project, design or thesis before the last two fall/spring terms that hold courses (a fall and spring pair followed by one more fall is allowed) (warn) |
+| senior-early | senior project, design or thesis earlier than the fall before the last spring of the chosen scenario's finish (that fall and spring, with one more fall after them, is allowed) (warn) |
 | record-has-option | a course planned for a requirement that lists one already on the record and applied nowhere (fail) |
-| foundation-late | an under-2000 course after a 3000+ one while an earlier term had room (warn) |
-| part-without-first | a second half with its first neither on the record nor planned, though a requirement lists the first (warn) |
+| foundation-late | the major's own introductory course (or a second-year one left to the last two terms) sits two or more fall/spring terms after a breadth-only course it could have traded places with (warn) |
+| part-without-first | a second half with its first neither on the record nor planned, though a requirement lists the first, or the first is the same title ten numbers below (warn) |
 | lopsided | more than four courses of one subject in a term, or 2 cu or less before a full term while units are owed (warn) |
 | vague-wording | a sentence the student cannot act on: time-outs, "could not be placed" with no cause (warn) |
 | silent-gap | the graduation check (below) found something unmet that the planner did not report, and the plan still names a finish term |
@@ -100,7 +106,10 @@ the planner's matcher.
 | sequence | II not after I, I after II was taken, or a named prerequisite later (warn) |
 | below-level | a 1000-level course after two 2000+ in the subject, unless the rule names it (warn) |
 | odd-course | independent study, research or a 6000+ number the rule does not name (warn) |
-| load | planned plus registered over the chosen scenario's or the student's maximum |
+| load | planned plus registered over the chosen scenario's, the student's or the term's maximum; 2 cu in a summer, 4 only in the fuller scenarios |
+| pair-split | the halves of two-semester senior work not a fall and the spring after |
+| writing-late | the first-year writing seminar after the first two fall or spring terms with room for it (warn) |
+| tidy-later | the plan finishes later than the same student's plan with tidying switched off |
 | avoid | planned a course the student asked to avoid |
 | missed-fill | the planner said nothing fits, but a course does (warn). A lower bound: only courses the simulator has attributes for are seen |
 | unstable | two runs, two schedules |

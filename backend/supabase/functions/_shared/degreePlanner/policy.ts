@@ -55,6 +55,7 @@ export interface Policy {
     immediatelyBefore(first: Slot, second: Slot): boolean;
     /** [first, later] course pairs. */
     knownOrder: [string, string][];
+    knownTogether: [string, string][];
     /** Are these two courses the matching halves of one two-semester design
      *  course? See `isSequencePair`. */
     isSequencePair(first: string, second: string): boolean;
@@ -118,17 +119,25 @@ function half(label: string, which: 1 | 2): string | null {
   return SENIOR.test(label) && roman.test(label) ? label.replace(roman, "#N").trim().toLowerCase() : null;
 }
 
-/** Which course comes first where Penn Labs has no prerequisite text. Only
- *  pairs on which every one of Penn's published plans of study that names both
- *  agrees (catalog.upenn.edu, read 2026-12: CIS 1600 before CIS 1210 in 13 of
- *  13, MATH 1400 before 1410 in 30 of 30). Used as a preference that never
- *  delays the finish. */
+/** Which course comes first where Penn Labs has no prerequisite text.
+ *  Preferences only: no pair here may delay a finish. Checked 2026-12 against
+ *  the plan-of-study grids in sim/degree/snapshot/plans.json.gz; no pair is
+ *  contradicted by a grid or by course data. */
 const KNOWN_ORDER: [string, string][] = [
+  // Every grid that names both agrees (catalog.upenn.edu).
   ["CIS 1200", "CIS 1210"], ["CIS 1600", "CIS 1210"], ["CIS 1600", "CIS 2620"], ["MATH 1400", "MATH 1410"],
   ["MATH 1410", "ESE 2030"], ["PHYS 0140", "PHYS 0141"], ["PHYS 0150", "PHYS 0151"],
-  // The next two are named by no published plan; reviewers read them as
-  // sequences, and being preferences they cost nothing if wrong.
-  ["ACCT 1010", "ACCT 1020"], ["CIS 4600", "CIS 4610"],
+  ["CIS 4600", "CIS 4610"], ["NURS 1010", "NURS 1020"],
+  // UNVERIFIED: no grid names both and the course data has no prerequisite
+  // text. From a reviewer's general knowledge of the sequences.
+  ["ACCT 1010", "ACCT 1020"], ["PHYS 0140", "PHYS 0151"], ["PHYS 0150", "PHYS 0141"],
+  ["MATH 3000", "MATH 3600"], ["MATH 3000", "MATH 3700"], ["CHEM 2410", "CHEM 2510"],
+];
+
+/** A lecture and its laboratory: the lab is not taken before it, and best in
+ *  the same term. Ten grids name each pair, all in one term. Preferences. */
+const KNOWN_TOGETHER: [string, string][] = [
+  ["CHEM 1012", "CHEM 1101"], ["CHEM 1022", "CHEM 1102"], ["BIOL 1121", "BIOL 1123"],
 ];
 
 export const pennPolicy: Policy = {
@@ -225,6 +234,7 @@ export const pennPolicy: Policy = {
       return isSequencePair(only(first), only(second));
     },
     knownOrder: KNOWN_ORDER,
+    knownTogether: KNOWN_TOGETHER,
     isSequencePair,
     isSecondHalf(slot) {
       return half(slot.label, 2) !== null;

@@ -245,3 +245,34 @@ Deno.test("engine: waived requirements are listed in a note", async () => {
   });
   assert(out.plan.notes.some((n) => n.startsWith("treated as done: ") && n.includes("Foreign Language")));
 });
+
+// The second full plan is skipped once the compute budget is half spent. The
+// student hears about prerequisites only if the details show one out of order.
+async function slowCompute(prerequisites: string): Promise<string[]> {
+  clearCatalogCache();
+  const real = performance.now.bind(performance);
+  let t = 0;
+  performance.now = () => (t += 300);
+  try {
+    const inner = pennFetch();
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const res = await inner(input, init);
+      if (!/\/courses\/[A-Z]+-\d{4}\/$/.test(String(input)) || !res.ok) return res;
+      return new Response(JSON.stringify({ ...await res.json(), prerequisites }), { status: 200 });
+    }) as typeof fetch;
+    const out = await runEngine({ structured: structured(), intent: intent(), fetchImpl, now: NOW, pennData: null });
+    return out.plan.notes;
+  } finally {
+    performance.now = real;
+  }
+}
+
+Deno.test("engine: a skipped second plan is not mentioned when no prerequisite is out of order", async () => {
+  const notes = await slowCompute("");
+  assert(!notes.some((n) => /out of order|took too long|not checked/.test(n)), notes.join(" | "));
+});
+
+Deno.test("engine: a skipped second plan is mentioned when a prerequisite is out of order", async () => {
+  const notes = await slowCompute(explicitCodes().join(", "));
+  assert(notes.some((n) => n.includes("out of order")), notes.join(" | "));
+});

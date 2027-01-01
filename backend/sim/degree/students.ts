@@ -22,6 +22,8 @@ export interface Intent {
   maxLoad: number | null;
   allowSummer: boolean | null;
   waive: string[];
+  pins?: { code: string; term: string }[];
+  termLoads?: { term: string; maxCu: number }[];
   avoid: string[];
   prefer: string[];
 }
@@ -782,6 +784,15 @@ export function makeStudent(seed: number, src: Sources, forceTier?: "fixture" | 
   }
 
   if (forced?.fresh) Object.assign(intent, { targetTerm: null, maxLoad: null, allowSummer: null, waive: [], avoid: [] });
+  // Some students pin a course or limit a term. Drawn from its own stream so
+  // that nothing else about a seed changes.
+  if (!forced?.fresh && (seed % 10 === 3 || seed % 10 === 7)) {
+    const own = mulberry32(seed ^ 0x5f5f);
+    const codes = openCodes();
+    const term = pick(["202710", "202730", "202810", "202830"], own);
+    if (seed % 10 === 7) intent.termLoads = [{ term, maxCu: pick([2, 3, 4], own) }];
+    else if (codes.length) intent.pins = [{ code: pick([...codes].sort(), own), term }];
+  }
 
   const sorted = (l: string[]) => [...l].sort();
   return {

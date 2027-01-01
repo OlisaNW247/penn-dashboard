@@ -196,7 +196,7 @@ Deno.test("choose N: a Minimum Credits or See row is not a met alternative", () 
   assertEquals(codesNeeded(chooseAudit(rows)), ["ABC 2000", "ABC 2001"]);
   // A met alternative still counts toward the choice.
   const met = [region("ABC 2000"), region("ABC 2001"), { ...region("ABC 2002"), status: "met", advice: [], applied: [{ code: "ABC 2002", credits: 1 }] }];
-  assertEquals(codesNeeded(chooseAudit(met)).length >= 1, true);
+  assertEquals(codesNeeded(chooseAudit(met)), ["ABC 2000", "ABC 2001"]);
 });
 
 Deno.test("choose N: nested groups are all planned unless the program's template says choose", () => {
@@ -378,4 +378,65 @@ Deno.test("round 3 placement: a course far below one already taken is passed ove
     { taken: ["MATH 2410"] },
   );
   assert(!r3codes(r).includes("MATH 1400"), r3codes(r).join(","));
+});
+
+// ---- round 4 --------------------------------------------------------------
+
+Deno.test("round 5 language: levels keep their order only where that costs no term", () => {
+  const codes = ["ARAB 0100", "ARAB 0200", "ARAB 0300"];
+  const free = r3plan(r3each(codes), codes.map((c) => r3course(c)));
+  assert(r3term(free, "ARAB 0100")! <= r3term(free, "ARAB 0200")!);
+  assert(r3term(free, "ARAB 0200")! <= r3term(free, "ARAB 0300")!);
+  // Fall, spring, fall in order would end a year on; the finish comes first.
+  const fall = { offered: { fall: true, spring: false, summer: false } };
+  const spring = { offered: { fall: false, spring: true, summer: false } };
+  const tight = r3plan(r3each(codes), [r3course(codes[0], fall), r3course(codes[1], spring), r3course(codes[2], fall)]);
+  assert(tight.scenarios.find((x) => x.id === tight.chosen)!.finishTerm === "202710");
+});
+
+Deno.test("round 4 labs: a lab is never before its lecture", () => {
+  const codes = ["CHEM 1102", "CHEM 1022", "XYZ 1000", "XYZ 1020"];
+  const r = r3plan(r3each(codes), codes.map((c) => r3course(c)));
+  assert(r3term(r, "CHEM 1022")! <= r3term(r, "CHEM 1102")!);
+});
+
+Deno.test("round 4 physics: part II without lab never precedes part I with it", () => {
+  const codes = ["PHYS 0151", "PHYS 0140", "XYZ 1000", "XYZ 1020", "XYZ 1040", "XYZ 1060", "XYZ 1080"];
+  const r = r3plan(r3each(codes), codes.map((c) => r3course(c)));
+  assert(r3term(r, "PHYS 0140")! < r3term(r, "PHYS 0151")!);
+});
+
+Deno.test("round 4 halves: ten numbers apart under one title is a second half", () => {
+  const algebra = { title: "Abstract Algebra" };
+  const r = r3plan(
+    [r3slot("x", ["MATH 5030", "MATH 3100", "MATH 3200", "MATH 3300"])],
+    [r3course("MATH 5020", algebra), r3course("MATH 5030", algebra), r3course("MATH 3100"), r3course("MATH 3200"), r3course("MATH 3300")],
+  );
+  assert(!r3codes(r).includes("MATH 5030"), r3codes(r).join(","));
+});
+
+Deno.test("round 4 thesis: numbers ten apart run fall then spring", () => {
+  const codes = ["XYZ 1000", "XYZ 1020", "XYZ 1040", "XYZ 1060", "XYZ 1080", "XYZ 1100"];
+  const r = r3plan(
+    [...r3each(codes), r3slot("a", ["BE 4980"]), r3slot("b", ["BE 4970"])],
+    [...codes.map((c) => r3course(c)), r3course("BE 4970", { title: "Sr Thesis/Biomed" }), r3course("BE 4980", { title: "Senior Thesis-Biomed" })],
+  );
+  assert(r3term(r, "BE 4970")! < r3term(r, "BE 4980")!);
+});
+
+Deno.test("round 4 balancing: breadth courses give way to the major's introductions", () => {
+  const major = Array.from({ length: 6 }, (_, i) => `ZED ${1000 + i * 20}`);
+  const breadth = Array.from({ length: 6 }, (_, i) => `ABC ${1000 + i * 20}`);
+  const r = r3plan(
+    [...r3each(major), ...breadth.map((c) => r3slot(`Humanities ${c}`, [c]))],
+    [...major, ...breadth].map((c) => r3course(c)),
+  );
+  const first = r.schedule[0].courses.map((c) => c.code);
+  assert(first.filter((c) => c.startsWith("ZED")).length >= 4, first.join(","));
+  assert(Math.min(...r.schedule.map((t) => t.courses.length)) >= 2, "no term is left nearly empty");
+});
+
+Deno.test("round 4 notes: a short lookup is only mentioned where a requirement is short", () => {
+  const r = r3plan(r3each(["ABC 1000"]), [r3course("ABC 1000")]);
+  assert(!r.notes.some((n) => /looked up|took too long|out of order/.test(n)), r.notes.join(" | "));
 });

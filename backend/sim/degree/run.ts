@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runEngine } from "../../supabase/functions/_shared/degreePlanner/engine.ts";
 import { clearCatalogCache } from "../../supabase/functions/_shared/degreePlanner/catalog.ts";
 import { clearPackCache } from "../../supabase/functions/_shared/degreePlanner/packData.ts";
+import { tidyControl, tidyStats } from "../../supabase/functions/_shared/degreePlanner/planner.ts";
 import { makeFetch, type Recorder } from "./recordFetch.ts";
 import { loadSources, makeStudent, type Sources, type Student } from "./students.ts";
 import { ensureDetails, readOptions } from "./catalogIndex.ts";
@@ -78,6 +79,8 @@ interface Result {
   /** Compute of one warm run (the second), for the mean. */
   warmMs: number;
   grade: Graduation | null;
+  /** Schedules tidied for this student, and tidying steps thrown away. */
+  tidy?: { schedules: number; layout: number; defer: number };
 }
 
 async function evaluate(student: Student, src: Sources, rec: Recorder): Promise<Result> {
@@ -86,8 +89,23 @@ async function evaluate(student: Student, src: Sources, rec: Recorder): Promise<
   });
   let first;
   let second;
+  let tidy;
+  let untidied;
   try {
+    const before = { ...tidyStats };
     first = await engine(student, rec.fetch);
+    tidy = {
+      schedules: tidyStats.schedules - before.schedules, layout: tidyStats.layout - before.layout,
+      defer: tidyStats.defer - before.defer,
+    };
+    clearCatalogCache();
+    clearPackCache();
+    tidyControl.off = true;
+    try {
+      untidied = await engine(student, rec.fetch);
+    } finally {
+      tidyControl.off = false;
+    }
     clearCatalogCache();
     clearPackCache();
     second = await engine(student, rec.fetch);
@@ -106,6 +124,12 @@ async function evaluate(student: Student, src: Sources, rec: Recorder): Promise<
   if (scheduleKey(output) !== scheduleKey(second.out as unknown as Output)) {
     checked.findings.push(fail("unstable", "the same student gave two different schedules"));
   }
+  // Tidying must not cost a term: the same student without it is the measure.
+  const plain = untidied!.out as unknown as Output;
+  const was = finishOf(plain), is = finishOf(output);
+  if (plain.plan.chosen === output.plan.chosen && was !== null && (is === null || is > was)) {
+    checked.findings.push({ rule: "tidy-later", severity: "fail", studentId: student.id, tier: student.tier, detail: `finish ${was} untidied, ${is} tidied`, courses: [] });
+  }
   const ms = Math.max(first.ms, second.ms);
   if (ms > 5000) {
     checked.findings.push({ rule: "timeout", severity: "warn", studentId: student.id, tier: student.tier, detail: "over 5 s of compute", courses: [] });
@@ -118,7 +142,7 @@ async function evaluate(student: Student, src: Sources, rec: Recorder): Promise<
   found("double-count", grade.illegalShares);
   found("overfill", grade.overchosen);
   if (grade.early) checked.findings.push({ rule: "finish-early", severity: "fail", studentId: student.id, tier: student.tier, detail: grade.early, courses: [] });
-  return { student, output, findings: checked.findings, uncheckable: checked.uncheckable, ms, warmMs: second.ms, grade };
+  return { student, output, findings: checked.findings, uncheckable: checked.uncheckable, ms, warmMs: second.ms, grade, tidy };
 }
 
 /** Finish term of the chosen scenario, or null. */
@@ -283,7 +307,12 @@ function scorecard(results: Result[], misses: number) {
     }
   }
   const unfilledReasons = [...why].sort((a, b) => b[1].rows - a[1].rows).slice(0, 12).map(([reason, v]) => ({ reason, ...v }));
+  const sum = (k: "schedules" | "layout" | "defer") => results.reduce((s, r) => s + (r.tidy?.[k] ?? 0), 0);
   return {
+    fallbacks: {
+      schedules: sum("schedules"), layout: sum("layout"), defer: sum("defer"),
+      students: results.filter((r) => r.tidy && r.tidy.layout + r.tidy.defer > 0).length,
+    },
     unfilledReasons,
     totalOnly,
     grades,
@@ -303,6 +332,8 @@ function markdown(card: ReturnType<typeof scorecard>): string {
     "# Degree planner simulator scorecard", "",
     `${t.students} students (${t.byTier.fixture} fixture, ${t.byTier.pack} pack), ${t.plans} plans, ` +
     `${t.averageScheduledCourses} courses scheduled on average, ${t.replayMisses} replay misses, ${t.uncheckable} uncheckable.`,
+    "", `Tidying steps thrown away by the safety check: layout ${card.fallbacks.layout}, senior work ${card.fallbacks.defer}, ` +
+      `of ${card.fallbacks.schedules} schedules tidied (${card.fallbacks.students} students).`,
     "", "Counts are students with at least one finding.", "",
     "| rule | students | fixture fail | fixture warn | pack fail | pack warn |", "|---|---|---|---|---|---|",
     ...card.rules.map((r) => `| ${r.rule} | ${r.students}/${t.students} | ${r.fixtureFail} | ${r.fixtureWarn} | ${r.packFail} | ${r.packWarn} |`),
@@ -390,6 +421,7 @@ async function main() {
   if (opts.only) for (const f of results[0].findings) console.log(`${f.severity} ${f.rule}: ${f.detail}`);
   if (rec.misses.length) console.log(`replay misses:\n  ${rec.misses.slice(0, 20).join("\n  ")}`);
   console.log(`graduation: ${VERDICTS.map((v) => `${v} ${card.grades[v].all}`).join(", ")} (honest, total cu only: ${card.totalOnly})`);
+  console.log(`fallbacks: ${JSON.stringify(card.fallbacks)}`);
   console.log(`planning time: mean ${(results.reduce((s, r) => s + r.warmMs, 0) / results.length).toFixed(1)} ms, slowest student: ${Math.round(Math.max(...results.map((r) => r.ms)))} ms`);
   if (diff) console.log(`finish vs baseline: ${JSON.stringify({ ...diff, laterOther: diff.laterOther.length, lost: diff.lost.length, coursesLater: diff.coursesLater.length })}`);
   console.log(`snapshot: ${(statSync(STORE).size / 1e6).toFixed(1)} MB gzip`);

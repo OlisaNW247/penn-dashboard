@@ -95,6 +95,7 @@ for (const [n, p] of picks.entries()) {
     ...(history.length ? history.map(([t, c]) => `- ${t}: ${c.join(", ")}`) : ["- nothing yet"]), "",
     "## What was left", "", ...openRules(student), "",
     "## Plan", "",
+    ...(out.plan.schedule.length ? [] : ["No courses to schedule: every requirement that names courses is done or on the record. What is left is listed below.", ""]),
     ...out.plan.schedule.flatMap((t) => [
       `### ${t.term} (${t.credits} cu${t.registeredCredits ? `, plus ${t.registeredCredits} registered` : ""})`, "",
       ...t.courses.map((c) => `- ${c.code} ${c.title} (${c.credits} cu) for ${c.countsToward.map((x) => x.split(" · ").pop()).join(" + ")}${c.note ? ` [${c.note}]` : ""}`),

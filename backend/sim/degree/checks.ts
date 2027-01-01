@@ -12,7 +12,7 @@ export const RULES = [
   "short-reads-complete", "finish-early",
   "record-has-option", "foundation-late", "part-without-first", "lopsided", "vague-wording",
   "senior-early", "repeat-taken", "duplicate", "not-in-catalog", "not-offered", "wrong-slot", "overfill", "sequence", "below-level",
-  "odd-course", "load", "avoid", "missed-fill", "silent-gap", "double-count", "unstable", "crash", "timeout",
+  "odd-course", "pair-split", "writing-late", "tidy-later", "load", "avoid", "missed-fill", "silent-gap", "double-count", "unstable", "crash", "timeout",
 ] as const;
 export type RuleName = (typeof RULES)[number];
 
@@ -52,11 +52,20 @@ const LANGUAGES = new Set(
 const SEQUENCES: [string, string][] = [
   ["CIS 1100", "CIS 1200"], ["CIS 1200", "CIS 1210"], ["CIS 1600", "CIS 1210"], ["CIS 4600", "CIS 4610"],
   ["MATH 1400", "MATH 1410"], ["ACCT 1010", "ACCT 1020"], ["CHEM 1012", "CHEM 1022"], ["BIOL 1101", "BIOL 1102"],
-  ["STAT 1010", "STAT 1020"],
+  ["STAT 1010", "STAT 1020"], ["PHYS 0140", "PHYS 0141"], ["PHYS 0150", "PHYS 0151"], ["PHYS 0140", "PHYS 0151"],
+  ["PHYS 0150", "PHYS 0141"], ["MATH 3000", "MATH 3600"], ["MATH 3000", "MATH 3700"], ["NURS 1010", "NURS 1020"],
+  ["CHEM 2410", "CHEM 2510"],
 ];
 
+/** A laboratory must not come before its lecture. */
+const LABS: [string, string][] = [["CHEM 1012", "CHEM 1101"], ["CHEM 1022", "CHEM 1102"], ["BIOL 1121", "BIOL 1123"]];
+
+const BREADTH =
+  /humanities|social science|societ|cultur|gen(eral)? ?ed|sector|exploration|technology in business|free elective|professional elective|engineering elective|natural science|science, or/i;
+const HALFLESS = /topic|seminar|stud(y|ies)|special|research|independent|thesis|project|workshop|elective/i;
+
 const isSeniorWork = (p: { code: string; title: string; countsToward: string[] }) =>
-  /senior (design|project)|\bthesis\b/i.test(p.title) ||
+  /senior (design|project)|\bthesis\b/i.test(p.title) || p.countsToward.some((x) => /design project i{1,2}\b/i.test(x)) ||
   p.countsToward.some((x) => /senior (design|project|thesis|capstone)|capstone/i.test(x.split(" · ").pop()!));
 
 export interface CheckResult {
@@ -257,7 +266,9 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
   for (const a of planned) {
     for (const b of planned) {
       if (subjectOf(a.code) !== subjectOf(b.code) || !(numberOf(a.code) < numberOf(b.code))) continue;
-      if (language(a.code) && language(b.code) && b.term <= a.term) {
+      // Levels are a hundred apart within a track: CHIN 0160 (Business Chinese
+      // I) beside 0100, or Modern Greek 0180 beside Classical 0100, are not.
+      if (language(a.code) && language(b.code) && (numberOf(b.code) - numberOf(a.code)) % 100 === 0 && b.term <= a.term) {
         add("language-order", "warn", `${b.code} in ${b.term}, not after ${a.code} in ${a.term}`, [a.code, b.code]);
       }
       if (numberOf(b.code) - numberOf(a.code) === 10 && stem(a.code) && stem(a.code) === stem(b.code) && b.term <= a.term) {
@@ -271,6 +282,10 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
   for (const [first, second] of SEQUENCES) {
     const a = planned.find((p) => p.code === first), b = planned.find((p) => p.code === second);
     if (a && b && b.term <= a.term) add("halves-order", "warn", `${second} in ${b.term}, not after ${first} in ${a.term}`, [first, second]);
+  }
+  for (const [lecture, lab] of LABS) {
+    const a = planned.find((p) => p.code === lecture), b = planned.find((p) => p.code === lab);
+    if (a && b && b.term < a.term) add("halves-order", "warn", `lab ${lab} in ${b.term}, before its lecture ${lecture} in ${a.term}`, [lecture, lab]);
   }
   // senior design: part II before part I, by the requirement each one fills
   const senior = (which: RegExp) => planned.filter((p) => p.countsToward.some((x) => /senior/i.test(x) && which.test(x)));
@@ -309,19 +324,20 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
     }
   }
 
-  // senior-early: senior project, design or thesis anywhere but the last two
-  // fall and spring semesters that hold courses. A fall-and-spring pair that
-  // ends the plan's last full year counts even when a fall term follows.
+  // senior-early: senior project, design or thesis anywhere but the last
+  // fall and spring the plan covers, counted to its finish term (which owed
+  // electives may push past the last course). A year-long pair runs fall to
+  // spring, so a plan ending in a fall keeps the year before.
   const long = [...new Set(planned.map((p) => p.term).filter((t) => !t.endsWith("20")))].sort();
-  if (long.length > 2) {
-    const work = planned.filter(isSeniorWork);
-    const floor = long[long.length - 2];
-    for (const p of work) {
-      const partner = work.some((q) => q !== p && q.term >= floor && q.term > p.term) && p.term >= long[long.length - 3];
-      const pairOfLast = long[long.length - 1].endsWith("30") && p.term >= long[long.length - 3];
-      if (p.term < floor && !partner && !pairOfLast) {
-        add("senior-early", "warn", `${p.code} planned in ${p.term} of ${long[0]}..${long[long.length - 1]}`, [p.code]);
-      }
+  const finish = (output.plan.scenarios.find((x) => x.id === output.plan.chosen) as { finishTerm?: string | null } | undefined)
+    ?.finishTerm ?? long[long.length - 1];
+  if (long.length > 2 && finish) {
+    // The last spring at or before the finish, and the fall before it.
+    const year = Number(finish.slice(0, 4));
+    const spring = finish.endsWith("10") || finish.endsWith("20") ? `${year}10` : `${year}10`;
+    const fall = `${Number(spring.slice(0, 4)) - 1}30`;
+    for (const p of planned.filter(isSeniorWork)) {
+      if (p.term < fall) add("senior-early", "warn", `${p.code} planned in ${p.term}; the plan finishes ${finish}`, [p.code]);
     }
   }
 
@@ -353,37 +369,69 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
     }
   }
 
-  // foundation-late: an under-2000 course after a 3000+ one while an earlier
-  // term had room for it.
+  // foundation-late: the major's own introductory course, or a second-year one
+  // left to the last two terms, sits two or more fall/spring terms after a
+  // breadth course it could have traded places with (both offered in the other's season, both terms still within the load).
   const plannedScenario = output.plan.scenarios.find((s) => s.id === output.plan.chosen);
   const loadOf = new Map(output.plan.schedule.map((t) => [t.term, t.courses.reduce((s, c) => s + c.credits, 0) + (t.registeredCredits ?? 0)]));
+  const core = (p: { countsToward: string[] }) => p.countsToward.some((x) => !BREADTH.test(x.split(" · ").pop()!));
+  const offeredIn = (code: string, t: string) => {
+    const o = catalog.courses.get(code)?.offered;
+    return !o || o[t.endsWith("10") ? "spring" : t.endsWith("20") ? "summer" : "fall"];
+  };
   for (const p of planned) {
-    if (numberOf(p.code) >= 2000 || language(p.code) || isSeniorWork(p)) continue;
-    const higher = planned.filter((q) => numberOf(q.code) >= 3000 && q.term < p.term && !isSeniorWork(q));
-    if (!higher.length || !plannedScenario) continue;
-    const offered = catalog.courses.get(p.code)?.offered;
-    const room = output.plan.schedule.map((t) => t.term).find((t) =>
-      t < p.term && higher.some((q) => q.term >= t) && (loadOf.get(t) ?? 0) + cu(p.code) <= plannedScenario.maxLoad + 1e-9 &&
-      (!offered || offered[t.endsWith("10") ? "spring" : t.endsWith("20") ? "summer" : "fall"])
+    if (numberOf(p.code) >= 3000 || (numberOf(p.code) >= 2000 && long.indexOf(p.term) < long.length - 2) || language(p.code) || isSeniorWork(p) || !core(p) || !plannedScenario) continue;
+    const max = plannedScenario.maxLoad + 1e-9;
+    const swap = planned.find((q) =>
+      !core(q) && !language(q.code) && !isSeniorWork(q) && subjectOf(q.code) !== "WRIT" &&
+      long.indexOf(p.term) - long.indexOf(q.term) >= 2 && long.indexOf(q.term) >= 0 &&
+      offeredIn(p.code, q.term) && offeredIn(q.code, p.term) &&
+      loadOf.get(q.term)! - cu(q.code) + cu(p.code) <= max && loadOf.get(p.term)! - cu(p.code) + cu(q.code) <= max
     );
-    if (room) add("foundation-late", "warn", `${p.code} in ${p.term} after ${higher[0].code}, with room in ${room}`, [p.code]);
+    if (swap) add("foundation-late", "warn", `${p.code} in ${p.term} while ${swap.code} holds room in ${swap.term}`, [p.code, swap.code]);
   }
 
   // part-without-first: a second half with its first neither on the record nor
   // planned, though some requirement lists the first.
   const everywhere = [...onRecord, ...planned.map((p) => p.code)];
+  // Codes a still-open requirement names outright (itself, or beside one or two
+  // others), planned or not: a planned course is on `everywhere`, so the
+  // planned ones alone could never show a missing half, and a first half named
+  // only by a met or a long menu rule is not one the student still owes.
+  // A rule that names both halves and needs fewer than all of them offers a
+  // choice, not a sequence.
+  const naming: { codes: Set<string>; all: boolean }[] = [];
+  const walk = (rules: AuditRule[]) => {
+    for (const r of rules) {
+      const codes = readOptions(r).codes;
+      if (r.status !== "complete" && codes.size <= 3) naming.push({ codes, all: (r.needCourses ?? 0) >= codes.size });
+      walk(r.children ?? []);
+    }
+  };
+  for (const a of student.structured.audits) {
+    for (const b of (a.audit as { blocks: { rules: AuditRule[] }[] }).blocks) walk(b.rules);
+  }
   for (const p of planned) {
+    const auditCodes = new Set(naming.filter((n) => n.all || !n.codes.has(p.code)).flatMap((n) => [...n.codes]));
     const named = SEQUENCES.find(([, second]) => second === p.code)?.[0];
     const part = sequencePart(title(p.code));
     const first = named ?? (part && part[1] === 2
-      ? [...listedSomewhere].find((c) => {
+      ? [...auditCodes].find((c) => {
         const o = sequencePart(title(c));
         return subjectOf(c) === subjectOf(p.code) && !!o && o[1] === 1 && o[0] === part[0];
       })
       : undefined);
+    // Ten numbers below under the same title: the other half.
+    const below = `${subjectOf(p.code)} ${String(numberOf(p.code) - 10).padStart(4, "0")}`;
+    if (!first && auditCodes.has(below) && title(below) === title(p.code) && !HALFLESS.test(title(p.code)) &&
+      !twins(catalog, below).some((t) => everywhere.includes(t))) {
+      add("part-without-first", "warn", `${p.code} "${title(p.code)}" planned with no ${below}`, [p.code, below]);
+    }
     // Engineers reach the second physics course through MEAM 1100 as well.
     if (first?.startsWith("PHYS") && everywhere.includes("MEAM 1100")) continue;
-    if (first && listedSomewhere.has(first) && !twins(catalog, first).some((t) => everywhere.includes(t))) {
+    // The first physics course comes with its lab, without it, or as honours.
+    if (first?.startsWith("PHYS") && ["PHYS 0140", "PHYS 0150", "PHYS 0170"].some((c) => everywhere.includes(c))) continue;
+    if (first && auditCodes.has(first) && !twins(catalog, first).some((t) => everywhere.includes(t))) {
       add("part-without-first", "warn", `${p.code} planned with no ${first} on the record or in the plan`, [p.code, first]);
     }
   }
@@ -435,9 +483,40 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
     for (const m of text.matchAll(/\b([A-Z]{2,5})[ -](\d{3,4})\b/g)) {
       const pre = `${m[1]} ${m[2]}`;
       const later = termOf.get(pre);
-      if (later && later > p.term && !done.has(pre)) {
-        add("sequence", "warn", `${p.code} in ${p.term} names prerequisite ${pre}, planned later in ${later}`, [p.code, pre]);
+      if (later && later >= p.term && !done.has(pre)) {
+        add("sequence", "warn", `${p.code} in ${p.term} names prerequisite ${pre}, planned no earlier, in ${later}`, [p.code, pre]);
       }
+    }
+  }
+
+  // pair-split: the two halves of senior work are a fall and the spring after.
+  const nextLong = (t: string) => t.endsWith("30") ? `${Number(t.slice(0, 4)) + 1}10` : `${t.slice(0, 4)}30`;
+  for (const a of planned) {
+    if (!isSeniorWork(a)) continue;
+    for (const b of planned) {
+      const x = sequencePart(title(a.code)), y = sequencePart(title(b.code));
+      const halvesOf = subjectOf(a.code) === subjectOf(b.code) && isSeniorWork(b) &&
+        (x && y ? x[0] === y[0] && x[1] === 1 && y[1] === 2 : halves(a.code, b.code) && numberOf(a.code) < numberOf(b.code));
+      if (halvesOf && (!a.term.endsWith("30") || b.term !== nextLong(a.term))) {
+        add("pair-split", "fail", `${a.code} in ${a.term} and ${b.code} in ${b.term} are not a fall and the spring after`, [a.code, b.code]);
+      }
+    }
+  }
+
+  // writing-late: the first-year seminar, outside the first two fall or spring
+  // terms that have room for it.
+  const seminar = planned.find((p) => subjectOf(p.code) === "WRIT" && numberOf(p.code) < 1000);
+  if (seminar) {
+    const max = output.plan.scenarios.find((s) => s.id === output.plan.chosen)?.maxLoad ?? 7;
+    const roomy: string[] = [];
+    let t = nextLong(student.structured.currentTerm);
+    for (let i = 0; i < 24 && roomy.length < 2; i++, t = nextLong(t)) {
+      const registered = output.plan.schedule.find((x) => x.term === t)?.registeredCredits ?? 0;
+      const cap = Math.min(max, student.intent.termLoads?.find((m) => m.term === t)?.maxCu ?? Infinity);
+      if (registered + 1 <= cap + 1e-9) roomy.push(t);
+    }
+    if (seminar.term > roomy[roomy.length - 1]) {
+      add("writing-late", "warn", `${seminar.code} in ${seminar.term}, after ${roomy.join(" and ")}`, [seminar.code]);
     }
   }
 
@@ -460,9 +539,11 @@ export function checkPlan(student: Student, output: Output, catalog: Catalog): C
     const registered = [...new Set((student.structured.history[t.term] ?? []).map(norm))]
       .reduce((s, c) => s + (auditCu.get(c) ?? cu(c)), 0);
     const summer = t.term.endsWith("20");
-    let limit = summer ? 4 : scenario?.maxLoad ?? 7;
+    // Only the fuller scenarios reach Penn's 4 cu a summer.
+    let limit = summer ? (["fullSummer", "best"].includes(output.plan.chosen) ? 4 : 2) : scenario?.maxLoad ?? 7;
+    limit = Math.min(limit, student.intent.termLoads?.find((m) => m.term === t.term)?.maxCu ?? Infinity);
     if (student.intent.maxLoad !== null) limit = Math.min(limit, student.intent.maxLoad);
-    if (added + registered > limit + 1e-9) {
+    if (added > 0 && added + registered > limit + 1e-9) {
       add("load", "fail", `${t.term}: ${added} planned + ${registered} registered = ${added + registered} cu, over ${limit}`, t.courses.map((c) => c.code));
     }
   }
