@@ -77,10 +77,25 @@ function make(s: number): { req: PlanRequest; cat: CatalogSnapshot } {
     slots.push(slot("Writing Course", ["WRIT 0020"]));
   }
   const terms = ["202630", "202710", "202720", "202730", "202810", "202820", "202830", "202910"];
+  // Two rules under one capstone label, the second course often fall only.
+  if (R() < 0.3) {
+    const fallOnly = R() < 0.7;
+    courses.push(course("XYZ 4800"), course("XYZ 4810", { offered: { fall: true, spring: !fallOnly, summer: false } }));
+    slots.push(slot("Capstone", ["XYZ 4800"], { id: "d|b|cap1" }), slot("Capstone", ["XYZ 4810"], { id: "d|b|cap2" }));
+    made.push("XYZ 4800", "XYZ 4810");
+  }
   const req = request(slots);
+  // A second degree that lists some of the same courses.
+  if (R() < 0.4) {
+    const also = made.filter(() => R() < 0.3).map((c, i) => slot(`Also ${c}`, [c], { id: `e|b|${i}`, degreeId: "e", degreeLabel: "two" }));
+    req.degrees.push({ id: "e", label: "two", college: "WU", slots: also, applied: [] });
+  }
   if (R() < 0.4) req.maxLoad = [3, 4, 5, 6.5][I(4)];
   if (R() < 0.3) req.allowSummer = R() < 0.5;
-  if (R() < 0.3) req.pins = [{ code: made[I(made.length)], term: terms[I(terms.length)] }];
+  if (R() < 0.4) {
+    req.pins = Array.from({ length: 1 + I(3) }, () => ({ code: made[I(made.length)], term: terms[I(terms.length)] }))
+      .filter((p, i, all) => all.findIndex((q) => q.code === p.code) === i);
+  }
   if (R() < 0.3) req.termMax = [{ term: terms[I(terms.length)], maxCu: 1 + I(4) }];
   if (R() < 0.3) req.registered = { "202630": 1 + I(5) };
   if (R() < 0.4) Object.assign(req.degrees[0], { minCredits: 20 + I(25), creditsSoFar: I(12) });
@@ -124,6 +139,9 @@ Deno.test("post-pass fuzz: tidying breaks no rule, loses no course and costs no 
     const r = plan(structuredClone(req), cat);
     for (const v of violations(r, req, cat)) bad.push(`${s}: ${v}`);
     if (r.chosen !== plain.chosen) continue;
+    if (!codes(r).length && codes(plain).length) bad.push(`${s}: tidied schedule is empty`);
+    const missed = (x: PlanResult) => (req.pins ?? []).filter((p) => termOf(x, p.code) !== p.term).length;
+    if (missed(r) > missed(plain)) bad.push(`${s}: tidying missed more pins`);
     const was = finish(plain), is = finish(r);
     if (was && (!is || is > was)) bad.push(`${s}: finish ${was} became ${is}`);
     assertEquals(codes(r).sort(), codes(plain).sort(), `seed ${s}`);
@@ -232,8 +250,37 @@ Deno.test("choose 1: a course only the other side names is not picked as an elec
 });
 
 Deno.test("writing: the first-year seminar lands in the first two terms", () => {
-  const major = Array.from({ length: 14 }, (_, i) => course(`ABC ${1000 + i * 20}`));
+  // Upper-level courses, which the seminar may trade places with; early
+  // courses of a major never give up their term to it.
+  const major = Array.from({ length: 14 }, (_, i) => course(`ABC ${3000 + i * 20}`));
   const seminar = course("WRIT 0020", { title: "Craft of Prose" });
   const r = plan(request([...each(major), slot("Writing Course", ["WRIT 0020"])], { maxLoad: 4 }), snap([...major, seminar]));
   assert(termOf(r, "WRIT 0020")! <= "202710", termOf(r, "WRIT 0020"));
+});
+
+Deno.test("capstone: two rules under one label are not a pair the second course cannot keep", () => {
+  const list = [course("HIST 4000"), course("HIST 4010", { offered: { fall: true, spring: false, summer: false } })];
+  const r = plan(request(list.map((c, i) => slot("Capstone", [c.code], { id: `d|b|${i}` }))), snap(list));
+  assertEquals(codes(r).sort(), ["HIST 4000", "HIST 4010"]);
+  assert(finish(r) !== null, JSON.stringify(r.notes));
+});
+
+Deno.test("pin: a guessed order gives way to it, and no prerequisite is claimed", () => {
+  // Two courses a term over five: the plan ends in the same term either way.
+  const list = ["ARAB 0100", "ARAB 0200", "ABC 1000", "ABC 1020", "ABC 1040"].map((c) => course(c));
+  const r = plan(request(each(list), { pins: [{ code: "ARAB 0200", term: "202630" }], maxLoad: 2 }), snap(list));
+  assertEquals(termOf(r, "ARAB 0200"), "202630", JSON.stringify(r.notes));
+  assert(!r.notes.some((n) => n.includes("prerequisites")), JSON.stringify(r.notes));
+});
+
+Deno.test("pin: a course its requirement does not need is explained, not dropped", () => {
+  const list = [course("ABC 1000"), course("ABC 2000")];
+  const req = request([slot("either", ["ABC 1000", "ABC 2000"])], { pins: [{ code: "ABC 2000", term: "202710" }] });
+  req.degrees.push({
+    id: "e", label: "two", college: "WU", applied: [],
+    slots: [slot("only", ["ABC 1000"], { id: "e|b|only", degreeId: "e", degreeLabel: "two" })],
+  });
+  const r = plan(req, snap(list));
+  assertEquals(codes(r), ["ABC 1000"]);
+  assert(r.notes.some((n) => n.startsWith("could not put ABC 2000") && n.includes("another way")), JSON.stringify(r.notes));
 });

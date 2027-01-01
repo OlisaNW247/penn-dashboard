@@ -7472,6 +7472,93 @@ none is a ship line.
   so the two files' local failures were the shim. No real question has been
   asked of this version; a plan already saved keeps its old courses until it
   is planned again.
+- **The closed loop after it: six rounds of simulate, fix, review
+  (2026-12-31 to 2027-01-01, `olisa/degree-tab`; Olisa: "This should be a
+  closed loop that doesn't really need my input"). Local commits only
+  (`de8c04a7`, `ce7aa402`, then the one carrying this entry): NOT pushed, NOT
+  deployed; production `degree-advisor` still runs the `2ea1f2e0` planner.**
+  Three judges were added to the simulator, then the planner was changed
+  until they stopped finding new things.
+  - **The judges.** (1) A graduation check (`sim/degree/graduation.ts`): does
+    the plan, laid on the audit, finish the degree, and if not, does the plan
+    say so (graduates / honest-gap / silent-gap). (2) Every program
+    (`--every-program`: 1,164 invented students over all 388 packs,
+    `snapshot/penn-all.json.gz`). (3) An answer key (`--answer-key`,
+    `answerKey.ts`, `snapshot/plans.json.gz`): Penn's published plan-of-study
+    grids for 34 programs, built into the simulator only; `PENN_DATA_REF` is
+    unmoved and the planner still reads no plan files in production. Plus
+    `--baseline <dir of an older degreePlanner>` (finish term compared per
+    student, so a fix that delays graduation shows), `review.ts` (24 readable
+    plans in `out/reviewN/` for a reviewer playing a Penn advisor) and
+    `test/degree_postpass.test.ts` (a 1,500-request fuzz of the reordering
+    step with its invariants). Extract a baseline with `git archive c4f55dee
+    backend/supabase/functions/_shared | tar -x -C <dir>`.
+  - **What was wrong, committed planner → round 6** (students with a finding,
+    every-program set): a plan that left a requirement out and said nothing,
+    587 → 0; "choose N of these" planned in full, 198 → 0; an undergraduate
+    and graduate (or lab and no-lab) version of one course both planned,
+    22 → 0; a pick that did not fit the rule's own words, 454 → 0; a plan
+    short of the degree's total units reading as complete, 435 → 0, and its
+    finish term too early, 547 → 0 (this is why about half of all finish
+    terms are later than the deployed planner's: owed electives are counted
+    now); language courses out of order 13 → 7; foundation courses late
+    212 → 25. Answer key, order agreement with Penn's grids: 56.5% → 88.7%
+    (94.3% when the planner is given the plan files). The 24 sample plans,
+    good / usable / bad by the advisor-style reviewer: 0/6/18 → 4/18/2.
+  - **What changed in the planner** (`planner.ts`, `requirements.ts`,
+    `engine.ts`, `policy.ts`, `packJoin.ts`): the pack's total-unit minimum
+    becomes an unfilled row and moves the finish; "choose N" is read from the
+    audit and pack; version pairs are one course; an order pass (`orderOf`,
+    `relayout`, `deferSenior`, `writingEarly`, a foundation swap) lays
+    courses out part I before II, ladder in order, seminar early, senior work
+    last; a requirement whose option is already on the record is left for the
+    advisor and not counted as filled; reasons and notes say what was left and
+    why. **Every reordering step runs behind a gate (`tidyCheck`, `step`):
+    the hard rules (prerequisites, pins, pairs, load and summer caps, finish,
+    foundation courses not later) are compared before and after, and a step
+    that worsens any is undone.** `KNOWN_ORDER` / `KNOWN_TOGETHER`, the
+    language ladder and number-guessed pairs are preferences only: they yield
+    to a stated prerequisite, a pin and the finish term.
+  - **Traps from the loop.** (a) Sorting by course level first made 81 of 300
+    students finish later; level is a tie-break, never an ordering rule. (b)
+    A new check (`part-without-first`) could never fire and reported a clean
+    0 for a round; write a test that makes a new check fire before believing
+    its zero. (c) The reordering pass broke rules the old planner kept
+    (a prerequisite in the same term 273 times in 6,000, senior halves split
+    137, a finish a year later 53): the fix was the gate, not patching each
+    case. (d) Same-label "Capstone" rules forced fall-then-spring gave an
+    empty schedule when the second course is fall only; a guessed order
+    overrode a student's pin. Both found only by a second fuzz with pins and
+    several degrees, which the first fuzz never generated. (e) The first
+    advisor review's "requirements vanish" findings were the export cutting
+    option lists short. (f) On battery the Mac slept mid-run and the
+    "timeouts" were sleep; run under `caffeinate -i`, plugged in.
+  - **Still open.** No real prerequisite data: Penn Labs leaves the field
+    empty for most courses, so an elective can be picked without its
+    prerequisite (CHEM 2410 with no general chemistry, CIS 2620 without
+    1600) and level-order is still flagged for 253 of 1,164. Foundation
+    courses placed late by the first scheduling pass, before tidying, are not
+    moved (MATH 1400, PHYS 0151 in two sample plans). A plan ends in seven
+    semesters when nothing asks for eight, so engineering design lands in
+    junior year. 19-MEAM plans MATH 1400 after MATH 2410 with a placement
+    note, by an existing test's design. not-in-catalog 108, bare titles 110
+    (courses Penn Labs does not list). Attribute codes with digits still
+    cannot be searched. Mean planning time is about +20% on the answer-key
+    set (`degree_cpu_budget.test.ts` passes). Nothing after `2ea1f2e0` has
+    run under real Deno; the tests ran under the Node shim
+    (`~/lhf-bench/degree-sim-tools/`). Response meanings shifted with no new
+    fields: `finishTerm` and `meetsTarget` include owed electives, and there
+    are more unfilled rows and notes, so the phone's summary line and rings
+    will read later and lower for the same student; unseen on a phone.
+  - **Verdict.** The independent code review failed rounds 4 and 5 and
+    passed round 6: 6,000 random requests with pins, several degrees,
+    summers and target terms, zero hard-rule breaks, nothing thrown, strict
+    `tsc` errors identical to `c4f55dee`. Its open should-fixes: a pin on an
+    option of a requirement left to the advisor is dropped with a wrong
+    reason (fuzz seeds 3599, 4215); the foundation swap ignores Penn's
+    plan-of-study term (55 seeds); two contradictory pins for one course give
+    a false "not offered" note; a course that cannot fit appears only in a
+    note, with no unfilled row.
 - **The chat prompts after the prompt exercises (2026-12-13 to 12-26).** The
   wrong fix for a long or cold answer was more retrieval; it was wording.
   `degreeAdvisor.ts`: a request to recommend or name a course is not a request

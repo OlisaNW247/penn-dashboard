@@ -394,6 +394,8 @@ interface Ctx {
   /** per course: eligible slot indexes, ascending */
   slotsOf: number[][];
   prefer: Set<string>;
+  /** Canonical keys of the courses the student pinned to a term. */
+  pinned: Set<string>;
   /** Courses only a side of a "choose 1" not taken names outright. */
   shadowed: Set<string>;
   /** Canonical keys of the courses the student has already taken. */
@@ -1007,6 +1009,8 @@ interface Constraints {
   /** Orders read off numbers and titles, not named by the audit, a pack or
    *  the policy: kept only where they cost no time. */
   soft: boolean;
+  /** "before>after" for the prerequisites a course's own text names. */
+  stated: Set<string>;
 }
 
 function nextTerm(t: string): string {
@@ -1066,6 +1070,9 @@ function comesBefore(a: CourseInfo, b: CourseInfo, known: [string, string][]): b
 /** `withSoft` adds the orders guessed from numbers and titles (language
  *  levels, a project in two numbers); the first build only notes that there
  *  are some. */
+const fallThenSpring = (first: CourseInfo, second: CourseInfo) =>
+  (noOfferingData(first) || first.offered.fall) && (noOfferingData(second) || second.offered.spring);
+
 function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraints {
   const { policy } = ctx;
   const preds = new Map<number, Set<number>>();
@@ -1073,14 +1080,27 @@ function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraint
   const next = new Map<number, number>();
   const linkedFrom = new Map<number, number>();
 
-  // Sequences: senior project #1 then #2.
+  // [before, after] edges and [fall, spring] pairs that are only preferred,
+  // added last.
+  const softPreds: [number, number][] = [], softNext: [number, number][] = [];
+
+  // Sequences: senior project #1 then #2. Held as a pair only where the
+  // halves are offered in a fall and the spring after: two "Capstone" rules
+  // are not a pair because they share a label, and a pair that cannot be
+  // scheduled would leave both courses out.
   for (const a of items) {
     for (const b of items) {
       if (a.ci === b.ci || next.has(a.ci) || linkedFrom.has(b.ci)) continue;
       const hit = a.slots.some((sa) =>
         b.slots.some((sb) => policy.sequences.immediatelyBefore(ctx.slots[sa].slot, ctx.slots[sb].slot))
       );
-      if (hit) {
+      // A pair read off course numbers (no "#2" in the label) gives way to a
+      // pin on either half.
+      const guessed = () =>
+        !b.slots.some((sb) => policy.sequences.isSecondHalf(ctx.slots[sb].slot)) &&
+        (ctx.pinned.has(a.course.key) || ctx.pinned.has(b.course.key));
+      if (hit && (!fallThenSpring(a.course, b.course) || guessed())) softPreds.push([a.ci, b.ci]);
+      else if (hit) {
         next.set(a.ci, b.ci);
         linkedFrom.set(b.ci, a.ci);
       }
@@ -1089,15 +1109,13 @@ function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraint
 
   // A design project or thesis taken as two numbers ten apart (MEAM 4450 and
   // 4460, BE 4970 and 4980) is one piece of work: fall, then spring.
-  // [before, after] edges and [fall, spring] pairs, added last.
-  const softPreds: [number, number][] = [], softNext: [number, number][] = [];
   const project = (c: CourseInfo) => /thesis|design proj|senior (design|project)/i.test(c.title);
   for (const a of items) {
     for (const b of items) {
       const x = a.course, y = b.course;
       if (x.subject !== y.subject || y.num - x.num !== 10 || !project(x) || !project(y)) continue;
       if (next.has(a.ci) || linkedFrom.has(a.ci) || next.has(b.ci) || linkedFrom.has(b.ci)) continue;
-      if (!(noOfferingData(x) || x.offered.fall) || !(noOfferingData(y) || y.offered.spring)) continue;
+      if (!fallThenSpring(x, y)) continue;
       softNext.push([a.ci, b.ci]);
     }
   }
@@ -1145,6 +1163,7 @@ function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraint
   }
 
   // Prerequisites that name another planned course.
+  const stated = new Set<string>();
   if (policy.sequences.prerequisiteOrdering) {
     for (const x of items) {
       const text = x.course.prerequisites.toUpperCase();
@@ -1154,7 +1173,10 @@ function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraint
         const re = new RegExp(
           `(^|[^A-Z0-9])(${y.course.aliases.map((a) => escapeRe(a.code).replace(" ", "\\s?")).join("|")})(?![0-9])`,
         );
-        if (re.test(text)) preds.get(x.ci)!.add(y.ci);
+        if (re.test(text)) {
+          preds.get(x.ci)!.add(y.ci);
+          stated.add(`${y.ci}>${x.ci}`);
+        }
       }
     }
   }
@@ -1201,7 +1223,7 @@ function buildConstraints(items: Item[], ctx: Ctx, withSoft = false): Constraint
     for (const p of preds.get(x)!) if (!urgent.has(p)) { urgent.add(p); mark(p); }
   };
   for (const a of next.keys()) mark(a);
-  return { preds, next, linkedFrom, hasCapstoneRule, height, urgent, soft };
+  return { preds, next, linkedFrom, hasCapstoneRule, height, urgent, soft, stated };
 }
 
 /** "A mentions B and B mentions A" (an "or" in prerequisite text) is not an
@@ -1415,7 +1437,10 @@ function runSchedule(
     if (pinAt !== undefined && !pinMisses.has(it.ci)) {
       release(it.ci);
       const why = !offeredIn(it, pinAt) ? "it is not offered then"
-        : !predsOk(it.ci, pinAt, undefined) ? "its prerequisites would not be done by then"
+        : !predsOk(it.ci, pinAt, undefined)
+        ? [...cons.preds.get(it.ci)!].some((p) => cons.stated.has(`${p}>${it.ci}`) && !(placed.get(p)! < pinAt))
+          ? "its prerequisites would not be done by then"
+          : "a course the plan takes before it would not be done by then"
         : !room(pinAt, it.course.credits, false) ? "that semester has no room for it"
         : null;
       if (why === null) {
@@ -1593,9 +1618,7 @@ function reorderOnGrid(
       }
     }
   }
-  run.finishIdx = -1;
-  for (const t of placed.values()) run.finishIdx = Math.max(run.finishIdx, t);
-  seed.forEach((cu, i) => { if (cu > EPS) run.finishIdx = Math.max(run.finishIdx, i); });
+  refinish(run, seed);
 }
 
 /**
@@ -1631,6 +1654,9 @@ function tidyCheck(
   known: [string, string][],
   together: [string, string][],
   target: string | undefined,
+  /** Courses an order still has to push back; other foundation courses do not
+   *  move later. */
+  movable: Set<number>,
 ): () => Map<string, number> {
   const { items, cons, ctx } = A;
   const ordered: [number, number][] = [];
@@ -1653,6 +1679,7 @@ function tidyCheck(
         continue;
       }
       load[t] += it.course.credits;
+      if (started.has(it.ci) && !movable.has(it.ci) && isFoundation(it, A)) out.set(`foundation:${it.ci}`, t);
       if (!noOfferingData(it.course) && !it.course.offered[seasonOf(terms[t])]) out.set(`season:${it.ci}`, 1);
       for (const p of cons.preds.get(it.ci) ?? []) {
         const pt = at.get(p);
@@ -1706,6 +1733,44 @@ function worseThan(before: Map<string, number>, after: Map<string, number>): str
   return null;
 }
 
+/** The last term holding a course, registered ones included. */
+function refinish(run: Run, seed: number[]) {
+  run.finishIdx = -1;
+  for (const t of run.placed.values()) run.finishIdx = Math.max(run.finishIdx, t);
+  seed.forEach((cu, i) => { if (cu > EPS) run.finishIdx = Math.max(run.finishIdx, i); });
+}
+
+/** First-year maths, physics, chemistry and introductions: later work
+ *  waits on them, so tidying never makes one later. */
+function isFoundation(it: Item, A: { ctx: Ctx; cons: Constraints }): boolean {
+  const c = it.course;
+  if (!(c.num < 3000) || LANGUAGE_SUBJECTS.has(c.subject) || c.subject === "WRIT") return false;
+  if (A.cons.next.has(it.ci) || A.cons.linkedFrom.has(it.ci)) return false;
+  return c.num < 2000 && (/^(MATH|PHYS|CHEM)$/.test(c.subject) || it.slots.some((s) => !GENERAL_LABEL.test(A.ctx.slots[s].slot.label) && !SENIOR_LABEL.test(A.ctx.slots[s].slot.label)));
+}
+
+/** Courses that may have to move later so that an order the schedule now
+ *  breaks can be kept: the later half of each such pair and all that waits on
+ *  it. */
+function mayMoveLater(
+  run: Run,
+  A: { items: Item[]; cons: Constraints },
+  known: [string, string][],
+): Set<number> {
+  const after = (a: Item, b: Item) => a.ci !== b.ci && (A.cons.preds.get(b.ci)?.has(a.ci) || comesBefore(a.course, b.course, known));
+  const out = new Set<number>();
+  const queue = A.items.filter((b) =>
+    A.items.some((a) => after(a, b) && (run.placed.get(a.ci) ?? -1) >= (run.placed.get(b.ci) ?? Infinity))
+  );
+  while (queue.length) {
+    const x = queue.pop()!;
+    if (out.has(x.ci)) continue;
+    out.add(x.ci);
+    queue.push(...A.items.filter((b) => after(x, b)));
+  }
+  return out;
+}
+
 /** The first-year writing seminar belongs in one of the first two fall or
  *  spring terms with room: it moves there, or trades places with a course
  *  there, where that breaks nothing. */
@@ -1728,19 +1793,23 @@ function writingEarly(
   const fixed = (it: Item) => extras.pins?.has(it.ci) || A.cons.next.has(it.ci) || A.cons.linkedFrom.has(it.ci);
   const seminar = (it: Item) => it.course.subject === "WRIT" && it.course.num < 1000;
   const major = (it: Item) => it.slots.some((s) => !GENERAL_LABEL.test(A.ctx.slots[s].slot.label));
+  const holds = () => {
+    refinish(run, seed);
+    return safe();
+  };
   for (const w of items.filter(seminar)) {
     const from = placed.get(w.ci);
     if (from === undefined || fixed(w) || grid.has(w.ci) || !first.length || from <= first[first.length - 1]) continue;
     const done = first.some((t) => {
       placed.set(w.ci, t);
-      if (safe()) return true;
+      if (holds()) return true;
       // Make room: breadth and higher courses give way first.
       // A course Penn's plan of study places does not give up its term.
       const there = items.filter((o) => placed.get(o.ci) === t && o !== w && !fixed(o) && !seminar(o) && !grid.has(o.ci))
         .sort((a, b) => Number(major(a)) - Number(major(b)) || b.course.num - a.course.num || (a.course.code < b.course.code ? -1 : 1));
       for (const o of there) {
         placed.set(o.ci, from);
-        if (safe()) return true;
+        if (holds()) return true;
         placed.set(o.ci, t);
       }
       placed.set(w.ci, from);
@@ -1748,6 +1817,58 @@ function writingEarly(
     });
     if (!done) placed.set(w.ci, from);
   }
+  refinish(run, seed);
+}
+
+/** An early course of the major left two or more fall or spring terms behind
+ *  a breadth course trades places with it, where that breaks nothing. */
+function foundationEarly(
+  run: Run,
+  A: { items: Item[]; ctx: Ctx; cons: Constraints },
+  terms: string[],
+  seed: number[],
+  extras: SchedExtras,
+  safe: () => boolean,
+) {
+  const placed = run.placed;
+  const long = (t: number) => terms.slice(0, t).filter((x) => seasonOf(x) !== "summer").length;
+  const core = (it: Item) => it.slots.some((s) => !GENERAL_LABEL.test(A.ctx.slots[s].slot.label));
+  const free = (it: Item) =>
+    !extras.pins?.has(it.ci) && !A.cons.next.has(it.ci) && !A.cons.linkedFrom.has(it.ci) &&
+    !LANGUAGE_SUBJECTS.has(it.course.subject) && it.course.subject !== "WRIT" &&
+    !it.slots.some((s) => SENIOR_LABEL.test(A.ctx.slots[s].slot.label));
+  const early = A.items.filter((i) => free(i) && core(i) && i.course.num < 3000)
+    .sort((a, b) => a.course.num - b.course.num || (a.course.code < b.course.code ? -1 : 1));
+  // Same-subject courses taken with the lower number after the higher one.
+  const inverted = () => {
+    let n = 0;
+    for (const a of A.items) {
+      for (const b of A.items) {
+        if (a.course.subject !== b.course.subject || !(a.course.num < b.course.num)) continue;
+        const x = placed.get(a.ci), y = placed.get(b.ci);
+        if (x !== undefined && y !== undefined && x > y) n++;
+      }
+    }
+    return n;
+  };
+  for (const p of early) {
+    const from = placed.get(p.ci);
+    if (from === undefined) continue;
+    const breadth = A.items.filter((q) => {
+      const t = placed.get(q.ci);
+      return t !== undefined && free(q) && !core(q) && long(from) - long(t) >= 2;
+    }).sort((a, b) => placed.get(a.ci)! - placed.get(b.ci)! || (a.course.code < b.course.code ? -1 : 1));
+    for (const q of breadth) {
+      const to = placed.get(q.ci)!, was = inverted();
+      placed.set(p.ci, to);
+      placed.set(q.ci, from);
+      refinish(run, seed);
+      if (inverted() <= was && safe()) break;
+      placed.set(p.ci, from);
+      placed.set(q.ci, to);
+    }
+  }
+  refinish(run, seed);
 }
 
 /** Senior work belongs at the end of everything the plan covers, the terms
@@ -1808,9 +1929,7 @@ function deferSenior(
       }
     }
   }
-  run.finishIdx = -1;
-  for (const t of placed.values()) run.finishIdx = Math.max(run.finishIdx, t);
-  seed.forEach((cu, i) => { if (cu > EPS) run.finishIdx = Math.max(run.finishIdx, i); });
+  refinish(run, seed);
 }
 
 function relayout(
@@ -2216,9 +2335,7 @@ function relayout(
     }
   }
 
-  run.finishIdx = -1;
-  for (const t of placed.values()) run.finishIdx = Math.max(run.finishIdx, t);
-  seed.forEach((cu, i) => { if (cu > EPS) run.finishIdx = Math.max(run.finishIdx, i); });
+  refinish(run, seed);
 }
 
 // ---------------------------------------------------------------------------
@@ -2309,6 +2426,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   const taken = new Set(req.taken.map((c) => canon(normalizeCode(c))));
   const avoid = new Set((req.avoid ?? []).map((c) => canon(normalizeCode(c))));
   const prefer = new Set([...(req.prefer ?? []), ...(req.pins ?? []).map((p) => p.code)].map((c) => canon(normalizeCode(c))));
+  const pinned = new Set((req.pins ?? []).slice(0, 20).map((p) => canon(normalizeCode(p.code))));
   const waive = new Set(req.waive ?? []);
 
   // ---- the student's recorded advisor answers ---------------------------
@@ -2718,7 +2836,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
         slotsOf[f.ci].push(s.idx);
       }
     }
-    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, shadowed, taken, grid, targetLevel, rivals, toFloor };
+    return { policy: pol, slots, courses, kindOf, slotsOf, prefer, pinned, shadowed, taken, grid, targetLevel, rivals, toFloor };
   };
   const ctx = makeCtx(active, policy);
   const { slots, kindOf } = ctx;
@@ -3032,10 +3150,12 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       }
       return inversions * 1000 + offSeason;
     };
-    const score = (r: Run) => [r.unplaced.length, r.finishIdx] as const;
+    // A pin is the student's own word: it counts before the finish term.
+    const score = (r: Run) => [r.unplaced.length, r.pinMisses.size, r.finishIdx] as const;
     const better = (x: Run, y: Run) => {
-      const [xa, xb] = score(x), [ya, yb] = score(y);
-      return xa < ya || (xa === ya && xb < yb);
+      const a = score(x), b = score(y);
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+      return false;
     };
     const lay = (A: Assign): Run => {
     // Two list orders; keep the one that finishes sooner (ties: the first).
@@ -3160,7 +3280,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       else {
         run = lay(strict);
         const now = finishOf().finishTerm;
-        if (run.unplaced.length <= plain.unplaced.length && (was === null || (now !== null && now <= was))) used = strict;
+        const pinsKept = [...run.pinMisses.keys()].every((ci) => plain.pinMisses.has(ci));
+        if (pinsKept && run.unplaced.length <= plain.unplaced.length && (was === null || (now !== null && now <= was))) used = strict;
         else run = plain;
       }
     }
@@ -3179,7 +3300,8 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
         if (tidyControl.off) return;
         tidyStats.schedules++;
         const known = policy.sequences.knownOrder, together = policy.sequences.knownTogether;
-        const check = tidyCheck(run, used, terms, d, seed, hardExtras, known, together, req.targetTerm);
+        const movable = mayMoveLater(run, used, known);
+        const check = tidyCheck(run, used, terms, d, seed, hardExtras, known, together, req.targetTerm, movable);
         const snapshot = () => ({ placed: new Map(run.placed), finishIdx: run.finishIdx });
         const restore = (s: ReturnType<typeof snapshot>) => {
           run.placed.clear();
@@ -3216,22 +3338,31 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
         }
         const held = { ...used, cons: { ...used.cons, preds } };
         const bounds: SchedExtras = { ...hardExtras };
+        bounds.due = new Map();
         if (req.targetTerm !== undefined) {
-          bounds.due = new Map();
           const by = terms.filter((t) => t <= req.targetTerm!).length - 1;
           for (const [ci, t] of run.placed) if (t <= by) bounds.due.set(ci, by);
+        }
+        for (const it of used.items) {
+          const t = run.placed.get(it.ci);
+          if (t !== undefined && !movable.has(it.ci) && isFoundation(it, used)) bounds.due.set(it.ci, t);
         }
         // Each step is judged alone, so one bad one does not cost the others.
         step("layout", () => relayout(run, held, terms, d, seed, bounds, gridSpots, known, together, last));
         step("defer", () => deferSenior(run, held, terms, d, seed, bounds, known, finishOf().last));
         // Judged against the schedule as the passes left it, so the seminar
         // does not undo what they put right.
-        const laid = check(), ends = finishOf().finishTerm;
-        writingEarly(run, used, terms, d, seed, hardExtras, gridSpots, () => {
+        let laid = check();
+        const ends = finishOf().finishTerm;
+        const kept = () => {
           const { finishTerm: now } = finishOf();
           if (ends !== null && (now === null || now > ends)) return false;
-          return worseThan(laid, check()) === null && worseThan(start, check()) === null;
-        });
+          const now_ = check();
+          return worseThan(laid, now_) === null && worseThan(start, now_) === null;
+        };
+        writingEarly(run, used, terms, d, seed, hardExtras, gridSpots, kept);
+        laid = check();
+        foundationEarly(run, used, terms, seed, hardExtras, kept);
         const after = finishOf();
         out.electives = after.electives;
         scenario.finishTerm = after.finishTerm;
@@ -3259,7 +3390,12 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
   });
   const order: Scenario["id"][] = ["student", "standard", "summer", "fullSummer", "approved", "best"];
   const inOrder = order.map((id) => eligible.find((r) => r.scenario.id === id)).filter((r): r is NonNullable<typeof r> => !!r);
-  let chosenRun = inOrder.find((r) => r.scenario.meetsTarget);
+  const missed = (r: (typeof runs)[number]) => r.run.pinMisses.size;
+  // A later scenario that keeps more of the pins is taken where it ends no
+  // later than the first one that meets the target.
+  const meeting = inOrder.filter((r) => r.scenario.meetsTarget);
+  let chosenRun = meeting.filter((r) => r.scenario.finishTerm! <= meeting[0].scenario.finishTerm!)
+    .sort((a, b) => missed(a) - missed(b))[0];
   if (!chosenRun) {
     const finished = eligible.filter((r) => r.scenario.finishTerm !== null);
     const pool = finished.length ? finished : eligible;
@@ -3267,6 +3403,7 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
       if (finished.length) {
         const fa = a.scenario.finishTerm!, fb = b.scenario.finishTerm!;
         if (fa !== fb) return fa < fb ? -1 : 1;
+        if (missed(a) !== missed(b)) return missed(a) - missed(b);
       } else if (a.run.placed.size !== b.run.placed.size) {
         return b.run.placed.size - a.run.placed.size;
       }
@@ -3438,7 +3575,12 @@ export function plan(req: PlanRequest, catalog: CatalogSnapshot, policy: Policy 
     if (p.why) notes.push(`could not put ${p.code} in ${where}: ${p.why}`);
     else if (p.ci !== undefined && placedAt === p.idx) notes.push(`${p.code} is in ${where}, as you asked`);
     else if (p.ci !== undefined && placedAt === undefined && !chosenRun.run.unplaced.includes(p.ci) && !items.some((i) => i.ci === p.ci)) {
-      notes.push(`${p.code} is not needed for any open requirement, so it was not scheduled in ${where}`);
+      const listed = chosenSlots.find((x) =>
+        x.slot.anyOf.some((e) => e.kind === "courses" && e.codes.some((c) => canon(normalizeCode(c)) === canon(p.code)))
+      );
+      notes.push(listed
+        ? `could not put ${p.code} in ${where}: the plan meets ${listed.slot.label.trim() || listed.slot.blockTitle} another way`
+        : `${p.code} is not needed for any open requirement, so it was not scheduled in ${where}`);
     } else if (p.ci !== undefined) {
       const reason = chosenRun.run.pinMisses.get(p.ci) ?? "it did not fit";
       notes.push(`could not put ${p.code} in ${where} (${reason})${placedAt !== undefined ? `; it is in ${termLabel(terms[placedAt])}` : ""}`);
